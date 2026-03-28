@@ -1,0 +1,132 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { SavingsRepository } from '../savings.repository'
+import { prisma } from '../../config/prisma'
+
+vi.mock('../../config/prisma', () => ({
+    prisma: {
+        savingsGoal: {
+            create: vi.fn(),
+            findMany: vi.fn(),
+            findUnique: vi.fn(),
+            update: vi.fn(),
+            delete: vi.fn(),
+            aggregate: vi.fn(),
+        }
+    }
+}))
+
+describe('SavingsRepository', () => {
+    let sut: SavingsRepository
+
+    beforeEach(() => {
+        sut = new SavingsRepository()
+        vi.clearAllMocks()
+    })
+
+    describe('create', () => {
+        it('should call prisma.savingsGoal.create with correct data', async () => {
+            const data = { name: 'Emergency', targetAmount: 10000 as any, currentAmount: 500 as any, userId: 'user-id', cardId: 'card-1' }
+            const mockSavings = { id: 'savings-1', ...data }
+
+            vi.mocked(prisma.savingsGoal.create).mockResolvedValueOnce(mockSavings as any)
+
+            const result = await sut.create(data)
+
+            expect(prisma.savingsGoal.create).toHaveBeenCalledWith({
+                data,
+                include: { card: true },
+            })
+            expect(result).toEqual(mockSavings)
+        })
+    })
+
+    describe('findAll', () => {
+        it('should call prisma.savingsGoal.findMany with correct parameters', async () => {
+            const mockSavings = [{ id: 'savings-1' }]
+
+            vi.mocked(prisma.savingsGoal.findMany).mockResolvedValueOnce(mockSavings as any)
+
+            const result = await sut.findAll('user-id')
+
+            expect(prisma.savingsGoal.findMany).toHaveBeenCalledWith({
+                where: { userId: 'user-id' },
+                include: { card: true },
+                orderBy: { createdAt: 'desc' },
+            })
+            expect(result).toEqual(mockSavings)
+        })
+    })
+
+    describe('findById', () => {
+        it('should call prisma.savingsGoal.findUnique with correct id', async () => {
+            const mockSavings = { id: 'savings-1' }
+
+            vi.mocked(prisma.savingsGoal.findUnique).mockResolvedValueOnce(mockSavings as any)
+
+            const result = await sut.findById('savings-1')
+
+            expect(prisma.savingsGoal.findUnique).toHaveBeenCalledWith({
+                where: { id: 'savings-1' },
+                include: { card: true },
+            })
+            expect(result).toEqual(mockSavings)
+        })
+    })
+
+    describe('update', () => {
+        it('should call prisma.savingsGoal.update with correct data', async () => {
+            const data = { name: 'Updated Savings' }
+            const mockSavings = { id: 'savings-1', name: 'Updated Savings' }
+
+            vi.mocked(prisma.savingsGoal.update).mockResolvedValueOnce(mockSavings as any)
+
+            const result = await sut.update('savings-1', data)
+
+            expect(prisma.savingsGoal.update).toHaveBeenCalledWith({
+                where: { id: 'savings-1' },
+                data,
+                include: { card: true },
+            })
+            expect(result).toEqual(mockSavings)
+        })
+    })
+
+    describe('delete', () => {
+        it('should call prisma.savingsGoal.delete with correct id', async () => {
+            const mockSavings = { id: 'savings-1' }
+
+            vi.mocked(prisma.savingsGoal.delete).mockResolvedValueOnce(mockSavings as any)
+
+            const result = await sut.delete('savings-1')
+
+            expect(prisma.savingsGoal.delete).toHaveBeenCalledWith({ where: { id: 'savings-1' } })
+            expect(result).toEqual(mockSavings)
+        })
+    })
+
+    describe('getTotalByUserId', () => {
+        it('should return aggregated sum of currentAmount', async () => {
+            vi.mocked(prisma.savingsGoal.aggregate).mockResolvedValueOnce({
+                _sum: { currentAmount: 5000 }
+            } as any)
+
+            const result = await sut.getTotalByUserId('user-id')
+
+            expect(prisma.savingsGoal.aggregate).toHaveBeenCalledWith({
+                where: { userId: 'user-id' },
+                _sum: { currentAmount: true },
+            })
+            expect(result).toBe(5000)
+        })
+
+        it('should return 0 if no sum is returned', async () => {
+            vi.mocked(prisma.savingsGoal.aggregate).mockResolvedValueOnce({
+                _sum: { currentAmount: null }
+            } as any)
+
+            const result = await sut.getTotalByUserId('user-id')
+
+            expect(result).toBe(0)
+        })
+    })
+})

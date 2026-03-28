@@ -1,0 +1,188 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// --- CORE MODELS ---
+
+enum CardType {
+  CREDIT
+  DEBIT
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+}
+
+enum TransactionStatus {
+  PAID
+  PENDING
+  CANCELLED
+}
+
+enum RecurrenceType {
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+  NONE
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  passwordHash  String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // SaaS Settings
+  settings      Setting?
+  
+  // Relations
+  cards         Card[]
+  categories    Category[]
+  transactions  Transaction[]
+  goals         Goal[]
+  savingsGoals  SavingsGoal[]
+
+  @@index([email])
+}
+
+model Setting {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  spendingGoal   Decimal  @default(5000) @db.Decimal(10, 2)
+  currency       String   @default("BRL")
+  firstDayOfWeek Int      @default(0)
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model Card {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  name        String   // Ex: Nubank Platinum
+  bankName    String   // Ex: nubank, inter, etc.
+  lastDigits  String   @db.VarChar(4)
+  type        CardType
+  color       String
+  limit       Decimal? @db.Decimal(10, 2)
+  dueDate     Int?     // Dia do vencimento (1-31)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  transactions Transaction[]
+  savings      SavingsGoal[]
+
+  @@index([userId])
+  @@index([userId, type])
+}
+
+model Category {
+  id        String          @id @default(cuid())
+  userId    String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  name      String
+  color     String
+  type      TransactionType
+  icon      String?         // Phosphor icon name
+
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  transactions Transaction[]
+
+  @@index([userId])
+  @@index([userId, type])
+}
+
+model Transaction {
+  id                 String            @id @default(cuid())
+  userId             String
+  user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  description        String
+  amount             Decimal           @db.Decimal(10, 2)
+  type               TransactionType
+  status             TransactionStatus @default(PAID)
+  date               DateTime
+  
+  // Recurrence Logic
+  recurrence         RecurrenceType    @default(NONE)
+  parentId           String?           // For related recurring/installment items
+  parent             Transaction?      @relation("InstallmentGroup", fields: [parentId], references: [id], onDelete: Cascade)
+  children           Transaction[]     @relation("InstallmentGroup")
+
+  // Installment Logic
+  installments       Int?              // Ex: 12
+  currentInstallment Int?              // Ex: 1, 2, 3...
+  
+  // Relations
+  categoryId         String
+  category           Category          @relation(fields: [categoryId], references: [id])
+  cardId             String?
+  card               Card?             @relation(fields: [cardId], references: [id])
+
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  @@index([userId])
+  @@index([userId, date])
+  @@index([cardId])
+  @@index([categoryId])
+  @@index([parentId])
+  @@index([status])
+}
+
+model Goal {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  name          String
+  targetAmount  Decimal  @db.Decimal(10, 2)
+  currentAmount Decimal  @default(0) @db.Decimal(10, 2)
+  deadline      DateTime?
+  icon          String?
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model SavingsGoal {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  name          String
+  targetAmount  Decimal  @db.Decimal(10, 2)
+  currentAmount Decimal  @default(0) @db.Decimal(10, 2)
+  
+  // Linked account for this reserve
+  cardId        String
+  card          Card     @relation(fields: [cardId], references: [id])
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([userId])
+  @@index([cardId])
+}

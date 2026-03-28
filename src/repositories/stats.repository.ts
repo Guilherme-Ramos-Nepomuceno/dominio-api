@@ -1,0 +1,70 @@
+import { injectable } from 'tsyringe'
+import { prisma } from '../config/prisma'
+import { IStatsRepository } from '../types/protocols/stats-repository.protocol'
+
+@injectable()
+export class StatsRepository implements IStatsRepository {
+    async getMonthlyTransactions(userId: string, year: number, month: number) {
+        const startDate = new Date(year, month - 1, 1)
+        const endDate = new Date(year, month, 0, 23, 59, 59, 999)
+
+        return prisma.transaction.findMany({
+            where: {
+                userId,
+                date: { gte: startDate, lte: endDate },
+            },
+            include: { category: true, card: true },
+            orderBy: { date: 'desc' },
+        })
+    }
+
+    async getAllTransactionsByCard(userId: string, cardId: string) {
+        return prisma.transaction.findMany({
+            where: { userId, cardId },
+            include: { category: true },
+            orderBy: { date: 'asc' },
+        })
+    }
+
+    async getCardsByUserId(userId: string) {
+        return prisma.card.findMany({
+            where: { userId },
+            include: { savings: true },
+        })
+    }
+
+    async getSavingsTotals(userId: string): Promise<number> {
+        const result = await prisma.savingsGoal.aggregate({
+            where: { userId },
+            _sum: { currentAmount: true },
+        })
+        return Number(result._sum.currentAmount || 0)
+    }
+
+    async getAccountBalance(userId: string, cardId: string): Promise<number> {
+        const incomeResult = await prisma.transaction.aggregate({
+            where: {
+                userId,
+                cardId,
+                status: 'PAID',
+                category: { type: 'INCOME' },
+            },
+            _sum: { amount: true },
+        })
+
+        const expenseResult = await prisma.transaction.aggregate({
+            where: {
+                userId,
+                cardId,
+                status: 'PAID',
+                category: { type: 'EXPENSE' },
+            },
+            _sum: { amount: true },
+        })
+
+        const income = Number(incomeResult._sum.amount || 0)
+        const expense = Number(expenseResult._sum.amount || 0)
+
+        return income - expense
+    }
+}

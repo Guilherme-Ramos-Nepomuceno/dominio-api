@@ -1,0 +1,13 @@
+import { Setting } from '@prisma/client'
+
+export interface UpdateSettingDTO {
+    currency?: string
+    language?: string
+    theme?: string
+    spendingGoal?: number
+}
+
+export interface ISettingUseCase {
+    get(userId: string): Promise<Setting>
+    upsert(userId: string, data: UpdateSettingDTO): Promise<Setting>
+}

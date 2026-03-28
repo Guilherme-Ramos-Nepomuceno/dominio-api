@@ -1,0 +1,22 @@
+export interface HttpRequest {
+    body?: any
+    params?: any
+    query?: any
+    userId?: string
+    [key: string]: any
+}
+
+export interface HttpResponse {
+    statusCode: number
+    body: any
+}
+
+export const ok = (body: any): HttpResponse => ({ statusCode: 200, body })
+export const created = (body: any): HttpResponse => ({ statusCode: 201, body })
+export const noContent = (): HttpResponse => ({ statusCode: 204, body: null })
+export const badRequest = (message: string): HttpResponse => ({ statusCode: 400, body: { message } })
+export const unauthorized = (message = 'Não autorizado'): HttpResponse => ({ statusCode: 401, body: { message } })
+export const forbidden = (message = 'Acesso negado'): HttpResponse => ({ statusCode: 403, body: { message } })
+export const notFound = (message = 'Recurso não encontrado'): HttpResponse => ({ statusCode: 404, body: { message } })
+export const conflict = (message: string): HttpResponse => ({ statusCode: 409, body: { message } })
+export const serverError = (error: Error): HttpResponse => ({ statusCode: 500, body: { message: error.message, stack: error.stack } })

@@ -1,0 +1,109 @@
+import { describe, it, expect, vi, beforeEach, Mocked } from 'vitest'
+import { AuthService } from '../auth.service'
+import { IUserRepository } from '../../types/protocols/user-repository.protocol'
+import { AppError } from '../../errors/AppError'
+import bcrypt from 'bcryptjs'
+import jwt from 'jsonwebtoken'
+import { User } from '@prisma/client'
+
+vi.mock('bcryptjs')
+vi.mock('jsonwebtoken')
+
+const mockDate = new Date()
+
+const mockUser: User = {
+    id: 'user-id',
+    email: 'test@example.com',
+    passwordHash: 'hashed-password',
+    name: 'Test User',
+    createdAt: mockDate,
+    updatedAt: mockDate,
+}
+
+describe('AuthService', () => {
+    let mockUserRepository: Mocked<IUserRepository>
+    let sut: AuthService
+
+    beforeEach(() => {
+        mockUserRepository = {
+            create: vi.fn(),
+            findByEmail: vi.fn(),
+            findById: vi.fn(),
+            update: vi.fn(),
+            delete: vi.fn(),
+        }
+
+        sut = new AuthService(mockUserRepository)
+
+        vi.clearAllMocks()
+    })
+
+    describe('register', () => {
+        it('should throw AppError if email already exists', async () => {
+            mockUserRepository.findByEmail.mockResolvedValueOnce(mockUser)
+
+            await expect(sut.register('test@example.com', 'password')).rejects.toThrow(new AppError('E-mail já cadastrado', 409))
+        })
+
+        it('should create user and return auth response', async () => {
+            mockUserRepository.findByEmail.mockResolvedValueOnce(null)
+            vi.mocked(bcrypt.hash).mockResolvedValueOnce('hashed-password' as never)
+            mockUserRepository.create.mockResolvedValueOnce(mockUser)
+            vi.mocked(jwt.sign).mockReturnValueOnce('mocked-token' as never)
+
+            const response = await sut.register('test@example.com', 'password', 'Test User')
+
+            expect(mockUserRepository.create).toHaveBeenCalledWith({
+                email: 'test@example.com',
+                passwordHash: 'hashed-password',
+                name: 'Test User'
+            })
+            expect(response.token).toBe('mocked-token')
+            expect(response.user.id).toBe('user-id')
+        })
+    })
+
+    describe('login', () => {
+        it('should throw AppError if user is not found', async () => {
+            mockUserRepository.findByEmail.mockResolvedValueOnce(null)
+
+            await expect(sut.login('test@example.com', 'password')).rejects.toThrow(new AppError('Credenciais inválidas', 401))
+        })
+
+        it('should throw AppError if password does not match', async () => {
+            mockUserRepository.findByEmail.mockResolvedValueOnce(mockUser)
+            vi.mocked(bcrypt.compare).mockResolvedValueOnce(false as never)
+
+            await expect(sut.login('test@example.com', 'wrong-password')).rejects.toThrow(new AppError('Credenciais inválidas', 401))
+            expect(bcrypt.compare).toHaveBeenCalledWith('wrong-password', 'hashed-password')
+        })
+
+        it('should return auth response on successful login', async () => {
+            mockUserRepository.findByEmail.mockResolvedValueOnce(mockUser)
+            vi.mocked(bcrypt.compare).mockResolvedValueOnce(true as never)
+            vi.mocked(jwt.sign).mockReturnValueOnce('mocked-token' as never)
+
+            const response = await sut.login('test@example.com', 'password')
+
+            expect(response.token).toBe('mocked-token')
+            expect(response.user.id).toBe('user-id')
+        })
+    })
+
+    describe('validateToken', () => {
+        it('should throw AppError if token is invalid or expired', () => {
+            vi.mocked(jwt.verify).mockImplementationOnce(() => { throw new Error('jwt expired') })
+
+            expect(() => sut.validateToken('invalid-token')).toThrow(new AppError('Token inválido ou expirado', 401))
+        })
+
+        it('should return userId on successful validation', () => {
+            vi.mocked(jwt.verify).mockReturnValueOnce({ sub: 'user-id' } as never)
+
+            const response = sut.validateToken('valid-token')
+
+            expect(response.userId).toBe('user-id')
+            expect(jwt.verify).toHaveBeenCalledWith('valid-token', expect.any(String))
+        })
+    })
+})

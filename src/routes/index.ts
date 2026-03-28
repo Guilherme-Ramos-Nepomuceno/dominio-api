@@ -1,0 +1,132 @@
+import { Router } from 'express'
+import { container } from '../containers'
+import { TOKENS } from '../containers/constants'
+import { expressRouteAdapter } from '../adapters/express-route.adapter'
+import { expressMiddlewareAdapter } from '../adapters/express-middleware.adapter'
+import { Controller } from '../presentation/protocols'
+
+const routes = Router()
+
+// Adapters
+const route = expressRouteAdapter
+const auth = expressMiddlewareAdapter(container.resolve(TOKENS.AuthMiddleware) as any)
+
+// Auth
+const registerController = container.resolve(TOKENS.RegisterController) as Controller
+const loginController = container.resolve(TOKENS.LoginController) as Controller
+
+routes.post('/auth/register', route(registerController))
+routes.post('/auth/login', route(loginController))
+
+// User
+const getProfileController = container.resolve(TOKENS.GetProfileController) as Controller
+const updateProfileController = container.resolve(TOKENS.UpdateProfileController) as Controller
+const deleteAccountController = container.resolve(TOKENS.DeleteAccountController) as Controller
+
+routes.get('/users/me', auth, route(getProfileController))
+routes.put('/users/me', auth, route(updateProfileController))
+routes.delete('/users/me', auth, route(deleteAccountController))
+
+// Card
+const listCardsController = container.resolve(TOKENS.ListCardsController) as Controller
+const getCardController = container.resolve(TOKENS.GetCardController) as Controller
+const createCardController = container.resolve(TOKENS.CreateCardController) as Controller
+const updateCardController = container.resolve(TOKENS.UpdateCardController) as Controller
+const deleteCardController = container.resolve(TOKENS.DeleteCardController) as Controller
+
+routes.get('/cards', auth, route(listCardsController))
+routes.get('/cards/:id', auth, route(getCardController))
+routes.post('/cards', auth, route(createCardController))
+routes.put('/cards/:id', auth, route(updateCardController))
+routes.delete('/cards/:id', auth, route(deleteCardController))
+
+// Category
+const listCategoriesController = container.resolve(TOKENS.ListCategoriesController) as Controller
+const getCategoryController = container.resolve(TOKENS.GetCategoryController) as Controller
+const createCategoryController = container.resolve(TOKENS.CreateCategoryController) as Controller
+const updateCategoryController = container.resolve(TOKENS.UpdateCategoryController) as Controller
+const deleteCategoryController = container.resolve(TOKENS.DeleteCategoryController) as Controller
+
+routes.get('/categories', auth, route(listCategoriesController))
+routes.get('/categories/:id', auth, route(getCategoryController))
+routes.post('/categories', auth, route(createCategoryController))
+routes.put('/categories/:id', auth, route(updateCategoryController))
+routes.delete('/categories/:id', auth, route(deleteCategoryController))
+
+// Transaction
+const listTransactionsController = container.resolve(TOKENS.ListTransactionsController) as Controller
+const getTransactionController = container.resolve(TOKENS.GetTransactionController) as Controller
+const createTransactionController = container.resolve(TOKENS.CreateTransactionController) as Controller
+const updateTransactionController = container.resolve(TOKENS.UpdateTransactionController) as Controller
+const deleteTransactionController = container.resolve(TOKENS.DeleteTransactionController) as Controller
+const markAsPaidController = container.resolve(TOKENS.MarkAsPaidController) as Controller
+const cancelTransactionController = container.resolve(TOKENS.CancelTransactionController) as Controller
+const payFullInvoiceController = container.resolve(TOKENS.PayFullInvoiceController) as Controller
+const payPartialInvoiceController = container.resolve(TOKENS.PayPartialInvoiceController) as Controller
+const getPendingController = container.resolve(TOKENS.GetPendingController) as Controller
+const transferController = container.resolve(TOKENS.TransferController) as Controller
+
+routes.get('/transactions', auth, route(listTransactionsController))
+routes.get('/transactions/:id', auth, route(getTransactionController))
+routes.post('/transactions', auth, route(createTransactionController))
+routes.put('/transactions/:id', auth, route(updateTransactionController))
+routes.delete('/transactions/:id', auth, route(deleteTransactionController))
+routes.patch('/transactions/:id/paid', auth, route(markAsPaidController))
+routes.patch('/transactions/:id/cancel', auth, route(cancelTransactionController))
+routes.post('/transactions/pay-invoice/full', auth, route(payFullInvoiceController))
+routes.post('/transactions/pay-invoice/partial', auth, route(payPartialInvoiceController))
+routes.get('/transactions/pending/visible', auth, route(getPendingController))
+routes.post('/transactions/transfer', auth, route(transferController))
+
+// Goal
+const listGoalsController = container.resolve(TOKENS.ListGoalsController) as Controller
+const getGoalController = container.resolve(TOKENS.GetGoalController) as Controller
+const createGoalController = container.resolve(TOKENS.CreateGoalController) as Controller
+const updateGoalController = container.resolve(TOKENS.UpdateGoalController) as Controller
+const deleteGoalController = container.resolve(TOKENS.DeleteGoalController) as Controller
+
+routes.get('/goals', auth, route(listGoalsController))
+routes.get('/goals/:id', auth, route(getGoalController))
+routes.post('/goals', auth, route(createGoalController))
+routes.put('/goals/:id', auth, route(updateGoalController))
+routes.delete('/goals/:id', auth, route(deleteGoalController))
+
+// Savings
+const listSavingsController = container.resolve(TOKENS.ListSavingsController) as Controller
+const getSavingsController = container.resolve(TOKENS.GetSavingsController) as Controller
+const createSavingsController = container.resolve(TOKENS.CreateSavingsController) as Controller
+const updateSavingsController = container.resolve(TOKENS.UpdateSavingsController) as Controller
+const deleteSavingsController = container.resolve(TOKENS.DeleteSavingsController) as Controller
+
+routes.get('/savings', auth, route(listSavingsController))
+routes.get('/savings/:id', auth, route(getSavingsController))
+routes.post('/savings', auth, route(createSavingsController))
+routes.put('/savings/:id', auth, route(updateSavingsController))
+routes.delete('/savings/:id', auth, route(deleteSavingsController))
+
+// Settings
+const getSettingController = container.resolve(TOKENS.GetSettingController) as Controller
+const upsertSettingController = container.resolve(TOKENS.UpsertSettingController) as Controller
+
+routes.get('/settings', auth, route(getSettingController))
+routes.put('/settings', auth, route(upsertSettingController))
+
+// Sync
+const bulkSyncController = container.resolve(TOKENS.BulkSyncController) as Controller
+
+routes.post('/sync/bulk', auth, route(bulkSyncController))
+
+// Stats
+const getMonthDataController = container.resolve(TOKENS.GetMonthDataController) as Controller
+const getTotalBalanceController = container.resolve(TOKENS.GetTotalBalanceController) as Controller
+const getCardInvoicesController = container.resolve(TOKENS.GetCardInvoicesController) as Controller
+const getCategoryBreakdownController = container.resolve(TOKENS.GetCategoryBreakdownController) as Controller
+const getCategoryAlertsController = container.resolve(TOKENS.GetCategoryAlertsController) as Controller
+
+routes.get('/stats/month-data/:year/:month', auth, route(getMonthDataController))
+routes.get('/stats/total-balance/:year/:month', auth, route(getTotalBalanceController))
+routes.get('/stats/card-invoices/:year/:month', auth, route(getCardInvoicesController))
+routes.get('/stats/category-breakdown/:year/:month', auth, route(getCategoryBreakdownController))
+routes.get('/stats/category-alerts/:year/:month', auth, route(getCategoryAlertsController))
+
+export { routes }

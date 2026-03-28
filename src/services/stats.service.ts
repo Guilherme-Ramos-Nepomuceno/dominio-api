@@ -1,0 +1,190 @@
+import { injectable, inject } from 'tsyringe'
+import { IStatsRepository } from '../types/protocols/stats-repository.protocol'
+import { ISettingRepository } from '../types/protocols/setting-repository.protocol'
+import { IStatsUseCase, MonthDataResponse, TotalBalanceResponse, CardInvoiceResponse, CategoryBreakdownResponse, CategoryAlertsResponse } from '../types/usecases/stats.usecase'
+import { TOKENS } from '../containers/constants'
+
+@injectable()
+export class StatsService implements IStatsUseCase {
+    constructor(
+        @inject(TOKENS.StatsRepository)
+        private statsRepository: IStatsRepository,
+        @inject(TOKENS.SettingRepository)
+        private settingRepository: ISettingRepository,
+    ) { }
+
+    async getMonthData(userId: string, year: number, month: number): Promise<MonthDataResponse> {
+        const transactions = await this.statsRepository.getMonthlyTransactions(userId, year, month)
+
+        const paidTransactions = transactions.filter(
+            (t: any) => t.status !== 'PENDING' && t.status !== 'CANCELLED',
+        )
+
+        const transferDescriptions = ['Transferência entre contas']
+
+        const income = paidTransactions
+            .filter((t: any) => {
+                if (transferDescriptions.some((d: string) => t.description?.includes(d))) return false
+                return t.category.type === 'INCOME'
+            })
+            .reduce((sum: number, t: any) => sum + Number(t.amount), 0)
+
+        const expense = paidTransactions
+            .filter((t: any) => {
+                if (transferDescriptions.some((d: string) => t.description?.includes(d))) return false
+                return t.category.type === 'EXPENSE'
+            })
+            .reduce((sum: number, t: any) => sum + Number(t.amount), 0)
+
+        const balance = income - expense
+
+        return {
+            month: `${year}-${String(month).padStart(2, '0')}`,
+            income,
+            expense,
+            balance,
+            transactionCount: paidTransactions.length,
+        }
+    }
+
+    async getTotalBalance(userId: string, year: number, month: number): Promise<TotalBalanceResponse> {
+        const monthData = await this.getMonthData(userId, year, month)
+        const totalSavings = await this.statsRepository.getSavingsTotals(userId)
+
+        return {
+            checkingBalance: monthData.balance,
+            totalBalance: monthData.balance + totalSavings,
+            totalSavings,
+            income: monthData.income,
+            expense: monthData.expense,
+        }
+    }
+
+    async getCardInvoices(userId: string, year: number, month: number): Promise<CardInvoiceResponse[]> {
+        const cards = await this.statsRepository.getCardsByUserId(userId)
+        const creditCards = cards.filter((c: any) => c.type === 'CREDIT')
+
+        const invoices = await Promise.all(
+            creditCards.map(async (card: any) => {
+                const allTransactions = await this.statsRepository.getAllTransactionsByCard(userId, card.id)
+
+                const expenseTransactions = allTransactions.filter(
+                    (t: any) => t.category.type === 'EXPENSE',
+                )
+
+                const monthTransactions: any[] = []
+
+                expenseTransactions.forEach((t: any) => {
+                    const transactionDate = new Date(t.date)
+                    const tYear = transactionDate.getFullYear()
+                    const tMonth = transactionDate.getMonth() + 1
+                    const installments = t.installments && t.installments > 1 ? t.installments : 1
+
+                    if (installments === 1) {
+                        if (tYear === year && tMonth === month) {
+                            monthTransactions.push({
+                                ...t,
+                                amount: Number(t.amount),
+                            })
+                        }
+                    } else {
+                        const monthDiff = (year - tYear) * 12 + (month - tMonth)
+                        if (monthDiff >= 0 && monthDiff < installments) {
+                            const installmentAmount = Number(t.amount) / installments
+                            monthTransactions.push({
+                                ...t,
+                                amount: installmentAmount,
+                                currentInstallment: monthDiff + 1,
+                                originalDate: t.date,
+                            })
+                        }
+                    }
+                })
+
+                const total = monthTransactions.reduce((sum: number, t: any) => sum + t.amount, 0)
+                const pendingTransactions = monthTransactions.filter((t: any) => t.status === 'PENDING')
+                const totalPending = pendingTransactions.reduce((sum: number, t: any) => sum + t.amount, 0)
+
+                return {
+                    card: {
+                        id: card.id,
+                        name: card.name,
+                        bankName: card.bankName,
+                        lastDigits: (card as any).lastDigits,
+                        color: card.color,
+                        limit: card.limit ? Number(card.limit) : null,
+                        dueDate: (card as any).dueDate,
+                    },
+                    transactions: monthTransactions.sort(
+                        (a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime(),
+                    ),
+                    total,
+                    totalPending,
+                    pendingCount: pendingTransactions.length,
+                }
+            }),
+        )
+
+        return invoices
+    }
+
+    async getCategoryBreakdown(userId: string, year: number, month: number): Promise<CategoryBreakdownResponse> {
+        const transactions = await this.statsRepository.getMonthlyTransactions(userId, year, month)
+        const settings = await this.settingRepository.findByUserId(userId)
+        const spendingGoal = settings ? Number(settings.spendingGoal) : 0
+
+        const paidTransactions = transactions.filter(
+            (t: any) => t.status !== 'PENDING' && t.status !== 'CANCELLED',
+        )
+
+        const categoryMap = new Map<string, { name: string; color: string; type: string; total: number; count: number }>()
+
+        paidTransactions.forEach((t: any) => {
+            const existing = categoryMap.get(t.categoryId)
+            const amount = Number(t.amount)
+
+            if (existing) {
+                existing.total += amount
+                existing.count += 1
+            } else {
+                categoryMap.set(t.categoryId, {
+                    name: t.category.name,
+                    color: t.category.color,
+                    type: t.category.type,
+                    total: amount,
+                    count: 1,
+                })
+            }
+        })
+
+        const categories = Array.from(categoryMap.entries()).map(([id, data]: [string, any]) => ({
+            categoryId: id,
+            ...data,
+        }))
+
+        return { categories, spendingGoal }
+    }
+
+    async getCategoryAlerts(userId: string, year: number, month: number): Promise<CategoryAlertsResponse> {
+        const { categories, spendingGoal } = await this.getCategoryBreakdown(userId, year, month)
+
+        const expenseCategories = categories.filter((c: any) => c.type === 'EXPENSE')
+        const totalExpenses = expenseCategories.reduce((sum: number, c: any) => sum + c.total, 0)
+
+        // TODO: Quando categoryGoals for implementado no Setting, comparar com metas por categoria
+        // Por enquanto retorna categorias com maior gasto
+        const alerts = expenseCategories
+            .sort((a: any, b: any) => b.total - a.total)
+            .map((c: any) => ({
+                ...c,
+                percentageOfTotal: totalExpenses > 0 ? (c.total / totalExpenses) * 100 : 0,
+            }))
+
+        return {
+            alerts,
+            totalExpenses,
+            spendingGoal,
+            overBudget: spendingGoal > 0 && totalExpenses > spendingGoal,
+        }
+    }
+}

@@ -1,0 +1,90 @@
+import { injectable } from 'tsyringe'
+import { prisma } from '../config/prisma'
+import { Prisma } from '@prisma/client'
+import { ITransactionRepository, TransactionFilters } from '../types/protocols/transaction-repository.protocol'
+
+@injectable()
+export class TransactionRepository implements ITransactionRepository {
+    async create(data: Prisma.TransactionUncheckedCreateInput) {
+        return prisma.transaction.create({
+            data,
+            include: { category: true, card: true },
+        })
+    }
+
+    async findAll(filters: TransactionFilters) {
+        const where: Prisma.TransactionWhereInput = { userId: filters.userId }
+
+        if (filters.month) {
+            const [year, month] = filters.month.split('-').map(Number)
+            const startDate = new Date(year, month - 1, 1)
+            const endDate = new Date(year, month, 0, 23, 59, 59, 999)
+            where.date = { gte: startDate, lte: endDate }
+        }
+
+        if (filters.type) where.type = filters.type
+        if (filters.status) where.status = filters.status
+        if (filters.cardId) where.cardId = filters.cardId
+        if (filters.categoryId) where.categoryId = filters.categoryId
+
+        return prisma.transaction.findMany({
+            where,
+            include: { category: true, card: true, children: true },
+            orderBy: { date: 'desc' },
+        })
+    }
+
+    async findById(id: string) {
+        return prisma.transaction.findUnique({
+            where: { id },
+            include: { category: true, card: true, children: true },
+        })
+    }
+
+    async findByParentId(parentId: string) {
+        return prisma.transaction.findMany({
+            where: { parentId },
+            include: { category: true, card: true },
+            orderBy: { date: 'asc' },
+        })
+    }
+
+    async findPendingByUserId(userId: string) {
+        return prisma.transaction.findMany({
+            where: { userId, status: 'PENDING' },
+            include: { category: true, card: true },
+            orderBy: { date: 'asc' },
+        })
+    }
+
+    async findByCardAndMonth(cardId: string, userId: string) {
+        return prisma.transaction.findMany({
+            where: { cardId, userId },
+            include: { category: true, card: true },
+            orderBy: { date: 'asc' },
+        })
+    }
+
+    async update(id: string, data: Prisma.TransactionUncheckedUpdateInput) {
+        return prisma.transaction.update({
+            where: { id },
+            data,
+            include: { category: true, card: true },
+        })
+    }
+
+    async updateMany(ids: string[], data: Prisma.TransactionUncheckedUpdateInput) {
+        return prisma.transaction.updateMany({
+            where: { id: { in: ids } },
+            data,
+        })
+    }
+
+    async delete(id: string) {
+        return prisma.transaction.delete({ where: { id } })
+    }
+
+    async countByCategory(categoryId: string): Promise<number> {
+        return prisma.transaction.count({ where: { categoryId } })
+    }
+}

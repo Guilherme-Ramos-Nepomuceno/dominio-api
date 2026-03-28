@@ -1,0 +1,90 @@
+export const TOKENS = {
+    // Repositories
+    UserRepository: 'UserRepository',
+    CardRepository: 'CardRepository',
+    CategoryRepository: 'CategoryRepository',
+    TransactionRepository: 'TransactionRepository',
+    GoalRepository: 'GoalRepository',
+    SavingsRepository: 'SavingsRepository',
+    SettingRepository: 'SettingRepository',
+    StatsRepository: 'StatsRepository',
+
+    // Services
+    AuthService: 'AuthService',
+    UserService: 'UserService',
+    CardService: 'CardService',
+    CategoryService: 'CategoryService',
+    TransactionService: 'TransactionService',
+    GoalService: 'GoalService',
+    SavingsService: 'SavingsService',
+    SettingService: 'SettingService',
+    SyncService: 'SyncService',
+    StatsService: 'StatsService',
+
+    // Controllers - Auth
+    RegisterController: 'RegisterController',
+    LoginController: 'LoginController',
+
+    // Controllers - User
+    GetProfileController: 'GetProfileController',
+    UpdateProfileController: 'UpdateProfileController',
+    DeleteAccountController: 'DeleteAccountController',
+
+    // Controllers - Card
+    ListCardsController: 'ListCardsController',
+    GetCardController: 'GetCardController',
+    CreateCardController: 'CreateCardController',
+    UpdateCardController: 'UpdateCardController',
+    DeleteCardController: 'DeleteCardController',
+
+    // Controllers - Category
+    ListCategoriesController: 'ListCategoriesController',
+    GetCategoryController: 'GetCategoryController',
+    CreateCategoryController: 'CreateCategoryController',
+    UpdateCategoryController: 'UpdateCategoryController',
+    DeleteCategoryController: 'DeleteCategoryController',
+
+    // Controllers - Transaction
+    ListTransactionsController: 'ListTransactionsController',
+    GetTransactionController: 'GetTransactionController',
+    CreateTransactionController: 'CreateTransactionController',
+    UpdateTransactionController: 'UpdateTransactionController',
+    DeleteTransactionController: 'DeleteTransactionController',
+    MarkAsPaidController: 'MarkAsPaidController',
+    CancelTransactionController: 'CancelTransactionController',
+    PayFullInvoiceController: 'PayFullInvoiceController',
+    PayPartialInvoiceController: 'PayPartialInvoiceController',
+    GetPendingController: 'GetPendingController',
+    TransferController: 'TransferController',
+
+    // Controllers - Goal
+    ListGoalsController: 'ListGoalsController',
+    GetGoalController: 'GetGoalController',
+    CreateGoalController: 'CreateGoalController',
+    UpdateGoalController: 'UpdateGoalController',
+    DeleteGoalController: 'DeleteGoalController',
+
+    // Controllers - Savings
+    ListSavingsController: 'ListSavingsController',
+    GetSavingsController: 'GetSavingsController',
+    CreateSavingsController: 'CreateSavingsController',
+    UpdateSavingsController: 'UpdateSavingsController',
+    DeleteSavingsController: 'DeleteSavingsController',
+
+    // Controllers - Settings
+    GetSettingController: 'GetSettingController',
+    UpsertSettingController: 'UpsertSettingController',
+
+    // Controllers - Sync
+    BulkSyncController: 'BulkSyncController',
+
+    // Controllers - Stats
+    GetMonthDataController: 'GetMonthDataController',
+    GetTotalBalanceController: 'GetTotalBalanceController',
+    GetCardInvoicesController: 'GetCardInvoicesController',
+    GetCategoryBreakdownController: 'GetCategoryBreakdownController',
+    GetCategoryAlertsController: 'GetCategoryAlertsController',
+
+    // Middlewares
+    AuthMiddleware: 'AuthMiddleware',
+} as const

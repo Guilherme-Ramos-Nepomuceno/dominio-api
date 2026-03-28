@@ -1,0 +1,333 @@
+import { describe, it, expect, vi, beforeEach, Mocked } from 'vitest'
+import { TransactionService } from '../transaction.service'
+import { ITransactionRepository, TransactionWithDetails } from '../../types/protocols/transaction-repository.protocol'
+import { AppError } from '../../errors/AppError'
+
+const mockDate = new Date()
+
+const mockTransaction: TransactionWithDetails = {
+    id: 'tx-1',
+    description: 'Groceries',
+    amount: 150.0 as any,
+    type: 'EXPENSE',
+    status: 'PAID',
+    date: mockDate,
+    recurrence: 'NONE',
+    installments: null,
+    currentInstallment: null,
+    parentId: null,
+    categoryId: 'cat-1',
+    cardId: null,
+    userId: 'user-id',
+    createdAt: mockDate,
+    updatedAt: mockDate,
+    category: null,
+    card: null
+}
+
+describe('TransactionService', () => {
+    let mockTransactionRepository: Mocked<ITransactionRepository>
+    let sut: TransactionService
+
+    beforeEach(() => {
+        mockTransactionRepository = {
+            create: vi.fn(),
+            findAll: vi.fn(),
+            findById: vi.fn(),
+            findByParentId: vi.fn(),
+            findPendingByUserId: vi.fn(),
+            findByCardAndMonth: vi.fn(),
+            update: vi.fn(),
+            updateMany: vi.fn(),
+            delete: vi.fn(),
+            countByCategory: vi.fn(),
+        }
+
+        sut = new TransactionService(mockTransactionRepository)
+    })
+
+    describe('create', () => {
+        it('should create a transaction successfully', async () => {
+            mockTransactionRepository.create.mockResolvedValueOnce(mockTransaction)
+            const input = {
+                description: 'Groceries',
+                amount: 150.0,
+                type: 'EXPENSE' as const,
+                status: 'PAID' as const,
+                date: mockDate,
+                categoryId: 'cat-1'
+            }
+
+            const result = await sut.create('user-id', input)
+
+            expect(mockTransactionRepository.create).toHaveBeenCalledWith({ ...input, userId: 'user-id' })
+            expect(result).toEqual(mockTransaction)
+        })
+    })
+
+    describe('findAll', () => {
+        it('should return all transactions with filters', async () => {
+            mockTransactionRepository.findAll.mockResolvedValueOnce([mockTransaction])
+
+            const filters = { month: '2026-03', type: 'EXPENSE' as const }
+            const result = await sut.findAll('user-id', filters)
+
+            expect(mockTransactionRepository.findAll).toHaveBeenCalledWith({ userId: 'user-id', ...filters })
+            expect(result).toEqual([mockTransaction])
+        })
+    })
+
+    describe('findById', () => {
+        it('should throw AppError if transaction is not found', async () => {
+            mockTransactionRepository.findById.mockResolvedValueOnce(null)
+
+            await expect(sut.findById('user-id', 'invalid-id')).rejects.toThrow(new AppError('Transação não encontrada', 404))
+        })
+
+        it('should throw AppError if transaction does not belong to user', async () => {
+            mockTransactionRepository.findById.mockResolvedValueOnce({ ...mockTransaction, userId: 'other-user' })
+
+            await expect(sut.findById('user-id', 'invalid-id')).rejects.toThrow(new AppError('Transação não encontrada', 404))
+        })
+
+        it('should return transaction on success', async () => {
+            mockTransactionRepository.findById.mockResolvedValueOnce(mockTransaction)
+
+            const result = await sut.findById('user-id', 'tx-1')
+
+            expect(result).toEqual(mockTransaction)
+        })
+    })
+
+    describe('update', () => {
+        it('should throw AppError if transaction is not found or unauthorized', async () => {
+            mockTransactionRepository.findById.mockResolvedValueOnce(null)
+
+            await expect(sut.update('user-id', 'invalid-id', { amount: 200 })).rejects.toThrow(new AppError('Transação não encontrada', 404))
+        })
+
+        it('should update transaction on success', async () => {
+            mockTransactionRepository.findById.mockResolvedValueOnce(mockTransaction)
+            mockTransactionRepository.update.mockResolvedValueOnce({ ...mockTransaction, amount: 200 as any })
+
+            const result = await sut.update('user-id', 'tx-1', { amount: 200 })
+
+            expect(mockTransactionRepository.update).toHaveBeenCalledWith('tx-1', { amount: 200 })
+            expect(result.amount).toBe(200 as any)
+        })
+    })
+
+    describe('delete', () => {
+        it('should throw AppError if transaction is not found or unauthorized', async () => {
+            mockTransactionRepository.findById.mockResolvedValueOnce(null)
+
+            await expect(sut.delete('user-id', 'invalid-id')).rejects.toThrow(new AppError('Transação não encontrada', 404))
+        })
+
+        it('should delete transaction on success', async () => {
+            mockTransactionRepository.findById.mockResolvedValueOnce(mockTransaction)
+
+            await sut.delete('user-id', 'tx-1')
+
+            expect(mockTransactionRepository.delete).toHaveBeenCalledWith('tx-1')
+        })
+    })
+
+    describe('markAsPaid', () => {
+        it('should throw AppError if transaction is already paid', async () => {
+            mockTransactionRepository.findById.mockResolvedValueOnce({ ...mockTransaction, status: 'PAID' })
+
+            await expect(sut.markAsPaid('user-id', 'tx-1')).rejects.toThrow(new AppError('Transação já está paga', 400))
+        })
+
+        it('should update status to PAID and update date and card if provided', async () => {
+            mockTransactionRepository.findById.mockResolvedValueOnce({ ...mockTransaction, status: 'PENDING' })
+            mockTransactionRepository.update.mockResolvedValueOnce({ ...mockTransaction, status: 'PAID', cardId: 'new-card' })
+
+            await sut.markAsPaid('user-id', 'tx-1', 'new-card', '2026-03-03')
+
+            expect(mockTransactionRepository.update).toHaveBeenCalledWith('tx-1', expect.objectContaining({
+                status: 'PAID',
+                cardId: 'new-card',
+                date: new Date('2026-03-03')
+            }))
+        })
+
+        it('should update status to PAID without cardId and confirmDate if not provided', async () => {
+            mockTransactionRepository.findById.mockResolvedValueOnce({ ...mockTransaction, status: 'PENDING' })
+            mockTransactionRepository.update.mockResolvedValueOnce({ ...mockTransaction, status: 'PAID' })
+
+            await sut.markAsPaid('user-id', 'tx-1')
+
+            expect(mockTransactionRepository.update).toHaveBeenCalledWith('tx-1', {
+                status: 'PAID'
+            })
+        })
+    })
+
+    describe('cancel', () => {
+        it('should throw AppError if transaction is already cancelled', async () => {
+            mockTransactionRepository.findById.mockResolvedValueOnce({ ...mockTransaction, status: 'CANCELLED' })
+
+            await expect(sut.cancel('user-id', 'tx-1')).rejects.toThrow(new AppError('Transação já está cancelada', 400))
+        })
+
+        it('should update status to CANCELLED', async () => {
+            mockTransactionRepository.findById.mockResolvedValueOnce({ ...mockTransaction, status: 'PENDING' })
+            mockTransactionRepository.update.mockResolvedValueOnce({ ...mockTransaction, status: 'CANCELLED' })
+
+            await sut.cancel('user-id', 'tx-1')
+
+            expect(mockTransactionRepository.update).toHaveBeenCalledWith('tx-1', { status: 'CANCELLED' })
+        })
+    })
+
+    describe('payFullInvoice', () => {
+        it('should throw AppError if no pending transactions are found for the invoice', async () => {
+            mockTransactionRepository.findAll.mockResolvedValueOnce([]) // Empty
+
+            await expect(sut.payFullInvoice('user-id', 'card-1', '2026-03')).rejects.toThrow(new AppError('Nenhuma transação pendente encontrada para esta fatura', 400))
+        })
+
+        it('should update all pending transactions of the specific invoice month to PAID', async () => {
+            const tx1 = { ...mockTransaction, id: '1', date: new Date('2026-03-15') }
+            const tx2 = { ...mockTransaction, id: '2', date: new Date('2026-03-20') }
+            const txOutsideMonth = { ...mockTransaction, id: '3', date: new Date('2026-04-05') }
+
+            mockTransactionRepository.findAll.mockResolvedValueOnce([tx1, tx2, txOutsideMonth])
+
+            mockTransactionRepository.updateMany.mockResolvedValueOnce({ count: 2 })
+
+            const result = await sut.payFullInvoice('user-id', 'card-1', '2026-03')
+
+            expect(mockTransactionRepository.updateMany).toHaveBeenCalledWith(['1', '2'], { status: 'PAID' })
+            expect(result.paidCount).toBe(2)
+        })
+    })
+
+    describe('payPartialInvoice', () => {
+        it('should throw AppError if amount is less or equal to zero', async () => {
+            await expect(sut.payPartialInvoice('user-id', 'card-1', '2026-03', 0)).rejects.toThrow(new AppError('Valor deve ser maior que zero', 400))
+            await expect(sut.payPartialInvoice('user-id', 'card-1', '2026-03', -100)).rejects.toThrow(new AppError('Valor deve ser maior que zero', 400))
+        })
+
+        it('should throw AppError if amount exceeds total pending', async () => {
+            const tx1 = { ...mockTransaction, amount: 100, date: new Date('2026-03-15') } as any
+            mockTransactionRepository.findAll.mockResolvedValueOnce([tx1])
+
+            await expect(sut.payPartialInvoice('user-id', 'card-1', '2026-03', 150)).rejects.toThrow(new AppError('Valor excede o total pendente da fatura', 400))
+        })
+
+        it('should partially pay the oldest transactions that fit exactly in the amount', async () => {
+            const tx1 = { ...mockTransaction, id: '1', amount: 50, date: new Date('2026-03-10') } as any
+            const tx2 = { ...mockTransaction, id: '2', amount: 100, date: new Date('2026-03-12') } as any
+            const tx3 = { ...mockTransaction, id: '3', amount: 200, date: new Date('2026-03-15') } as any
+
+            mockTransactionRepository.findAll.mockResolvedValueOnce([tx3, tx1, tx2]) // Unsorted mock
+
+            mockTransactionRepository.updateMany.mockResolvedValueOnce({ count: 2 })
+
+            // Only 150 should pay tx1 (50) and tx2 (100)
+            const result = await sut.payPartialInvoice('user-id', 'card-1', '2026-03', 150)
+
+            expect(mockTransactionRepository.updateMany).toHaveBeenCalledWith(['1', '2'], { status: 'PAID' })
+            expect(result.paidCount).toBe(2)
+        })
+
+        it('should handle when amount is not enough to pay any transaction', async () => {
+            const tx1 = { ...mockTransaction, id: '1', amount: 50, date: new Date('2026-03-10') } as any
+            mockTransactionRepository.findAll.mockResolvedValueOnce([tx1])
+
+            const result = await sut.payPartialInvoice('user-id', 'card-1', '2026-03', 10)
+
+            expect(mockTransactionRepository.updateMany).not.toHaveBeenCalled()
+            expect(result.paidCount).toBe(0)
+        })
+    })
+
+    describe('getPendingVisible', () => {
+        it('should exclude credit card transactions and group recurrences by parentId or description, picking the oldest', async () => {
+            const t1 = { ...mockTransaction, id: 't1', date: new Date('2026-03-10'), cardId: null, recurrence: 'NONE' as any, installments: null }
+            const t2Cc = { ...mockTransaction, id: 't2', date: new Date('2026-03-11'), cardId: 'credit-1' }
+            const t3RecurOld = { ...mockTransaction, id: 't3', date: new Date('2026-03-01'), cardId: null, recurrence: 'MONTHLY' as any, parentId: 'p1' }
+            const t4RecurNew = { ...mockTransaction, id: 't4', date: new Date('2026-04-01'), cardId: null, recurrence: 'MONTHLY' as any, parentId: 'p1' }
+
+            mockTransactionRepository.findPendingByUserId.mockResolvedValueOnce([t1, t2Cc, t3RecurOld, t4RecurNew])
+
+            const result = await sut.getPendingVisible('user-id', ['credit-1'])
+
+            expect(result).toHaveLength(2)
+            expect(result.some(t => t.id === 't1')).toBe(true)
+            expect(result.some(t => t.id === 't3')).toBe(true) // Oldest recurrence taken
+            expect(result.some(t => t.id === 't4')).toBe(false) // Newer grouped recurrence is skipped
+            expect(result.some(t => t.id === 't2')).toBe(false) // Credit card skipped
+        })
+
+        it('should include single transactions and group installments by description', async () => {
+            const t1 = { ...mockTransaction, id: 't1', date: new Date('2026-03-10'), cardId: 'another-card' } // Not in array
+            const t2InstOld = { ...mockTransaction, id: 't2', date: new Date('2026-03-01'), recurrence: 'NONE' as any, installments: 5, description: 'TV', parentId: null }
+            const t3InstNew = { ...mockTransaction, id: 't3', date: new Date('2026-04-01'), recurrence: 'NONE' as any, installments: 5, description: 'TV', parentId: null }
+
+            mockTransactionRepository.findPendingByUserId.mockResolvedValueOnce([t1, t2InstOld, t3InstNew])
+
+            const result = await sut.getPendingVisible('user-id', [])
+
+            expect(result).toHaveLength(2)
+            expect(result.some(t => t.id === 't1')).toBe(true)
+            expect(result.some(t => t.id === 't2')).toBe(true)
+            expect(result.some(t => t.id === 't3')).toBe(false)
+        })
+    })
+
+    describe('transfer', () => {
+        it('should throw AppError if accounts are the same or amount is invalid', async () => {
+            await expect(sut.transfer('user-id', 'acc-1', 'acc-1', 100)).rejects.toThrow(new AppError('Selecione contas diferentes', 400))
+            await expect(sut.transfer('user-id', 'acc-1', 'acc-2', 0)).rejects.toThrow(new AppError('Valor deve ser maior que zero', 400))
+        })
+
+        it('should create an EXPENSE for fromCard and INCOME for toCard', async () => {
+            mockTransactionRepository.create.mockResolvedValueOnce({} as any).mockResolvedValueOnce({} as any)
+
+            const result = await sut.transfer('user-id', 'card-1', 'card-2', 500, 'Saving test')
+
+            expect(mockTransactionRepository.create).toHaveBeenCalledTimes(2)
+
+            // Expense call
+            expect(mockTransactionRepository.create).toHaveBeenNthCalledWith(1, expect.objectContaining({
+                amount: 500,
+                type: 'EXPENSE',
+                cardId: 'card-1',
+                categoryId: 'transfer_expense',
+                description: 'Saving test'
+            }))
+
+            // Income call
+            expect(mockTransactionRepository.create).toHaveBeenNthCalledWith(2, expect.objectContaining({
+                amount: 500,
+                type: 'INCOME',
+                cardId: 'card-2',
+                categoryId: 'transfer_income',
+                description: 'Saving test'
+            }))
+
+            expect(result.success).toBe(true)
+        })
+
+        it('should create transfer without description using default message', async () => {
+            mockTransactionRepository.create.mockResolvedValueOnce({} as any).mockResolvedValueOnce({} as any)
+
+            const result = await sut.transfer('user-id', 'card-1', 'card-2', 500)
+
+            expect(mockTransactionRepository.create).toHaveBeenCalledTimes(2)
+
+            expect(mockTransactionRepository.create).toHaveBeenNthCalledWith(1, expect.objectContaining({
+                description: 'Transferência entre contas'
+            }))
+
+            expect(mockTransactionRepository.create).toHaveBeenNthCalledWith(2, expect.objectContaining({
+                description: 'Transferência entre contas'
+            }))
+            expect(result.success).toBe(true)
+        })
+    })
+})

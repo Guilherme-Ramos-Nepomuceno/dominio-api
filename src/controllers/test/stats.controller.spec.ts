@@ -63,7 +63,7 @@ const mockCategoryAlerts: CategoryAlertsResponse = {
 
 describe('Stats Controllers', () => {
     let mockStatsService: Mocked<IStatsUseCase>
-    const request: HttpRequest = { userId: 'user-id', query: { year: '2023', month: '10' } }
+    const request: HttpRequest = { userId: 'user-id', params: { year: '2023', month: '10' } }
 
     beforeEach(() => {
         mockStatsService = {

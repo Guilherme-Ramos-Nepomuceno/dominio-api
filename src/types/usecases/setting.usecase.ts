@@ -1,10 +1,17 @@
 import { Setting } from '@prisma/client'
 
+export interface CategoryGoalDTO {
+    categoryId: string
+    percentage: number
+}
+
 export interface UpdateSettingDTO {
     currency?: string
     language?: string
     theme?: string
     spendingGoal?: number
+    firstDayOfWeek?: number
+    categoryGoals?: CategoryGoalDTO[]
 }
 
 export interface ISettingUseCase {

@@ -13,6 +13,8 @@ const mockUser: User = {
     name: 'Test User',
     createdAt: mockDate,
     updatedAt: mockDate,
+    accountType: 'PERSONAL',
+    familyId: null,
 }
 
 describe('UserService', () => {

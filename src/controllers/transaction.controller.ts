@@ -111,6 +111,24 @@ export class DeleteTransactionController implements Controller {
 }
 
 @injectable()
+export class DeleteAllTransactionsController implements Controller {
+    constructor(
+        @inject(TOKENS.TransactionService)
+        private transactionService: ITransactionUseCase
+    ) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const result = await this.transactionService.deleteAll(request.userId!)
+            return ok(result)
+        } catch (error: any) {
+            if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }
+            return serverError(error)
+        }
+    }
+}
+
+@injectable()
 export class MarkAsPaidController implements Controller {
     constructor(
         @inject(TOKENS.TransactionService)

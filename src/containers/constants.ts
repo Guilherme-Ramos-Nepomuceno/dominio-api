@@ -8,6 +8,7 @@ export const TOKENS = {
     SavingsRepository: 'SavingsRepository',
     SettingRepository: 'SettingRepository',
     StatsRepository: 'StatsRepository',
+    FamilyRepository: 'FamilyRepository',
 
     // Services
     AuthService: 'AuthService',
@@ -20,6 +21,8 @@ export const TOKENS = {
     SettingService: 'SettingService',
     SyncService: 'SyncService',
     StatsService: 'StatsService',
+    FamilyService: 'FamilyService',
+    FamilyAccessService: 'FamilyAccessService',
 
     // Controllers - Auth
     RegisterController: 'RegisterController',
@@ -50,6 +53,7 @@ export const TOKENS = {
     CreateTransactionController: 'CreateTransactionController',
     UpdateTransactionController: 'UpdateTransactionController',
     DeleteTransactionController: 'DeleteTransactionController',
+    DeleteAllTransactionsController: 'DeleteAllTransactionsController',
     MarkAsPaidController: 'MarkAsPaidController',
     CancelTransactionController: 'CancelTransactionController',
     PayFullInvoiceController: 'PayFullInvoiceController',
@@ -84,6 +88,22 @@ export const TOKENS = {
     GetCardInvoicesController: 'GetCardInvoicesController',
     GetCategoryBreakdownController: 'GetCategoryBreakdownController',
     GetCategoryAlertsController: 'GetCategoryAlertsController',
+
+    // Controllers - Family
+    ListFamilyController: 'ListFamilyController',
+    CreateInviteController: 'CreateInviteController',
+    AcceptInviteController: 'AcceptInviteController',
+    CreateCoupleAccountController: 'CreateCoupleAccountController',
+    GetFamilyMemberTransactionsController: 'GetFamilyMemberTransactionsController',
+    GetFamilyMemberCardsController: 'GetFamilyMemberCardsController',
+    GetFamilyMemberCategoriesController: 'GetFamilyMemberCategoriesController',
+    GetFamilyMemberGoalsController: 'GetFamilyMemberGoalsController',
+    GetFamilyMemberSavingsController: 'GetFamilyMemberSavingsController',
+    GetFamilyMemberMonthDataController: 'GetFamilyMemberMonthDataController',
+    GetFamilyMemberTotalBalanceController: 'GetFamilyMemberTotalBalanceController',
+    GetFamilyMemberCardInvoicesController: 'GetFamilyMemberCardInvoicesController',
+    GetFamilyMemberCategoryBreakdownController: 'GetFamilyMemberCategoryBreakdownController',
+    GetFamilyMemberCategoryAlertsController: 'GetFamilyMemberCategoryAlertsController',
 
     // Middlewares
     AuthMiddleware: 'AuthMiddleware',

@@ -59,6 +59,7 @@ const getTransactionController = container.resolve(TOKENS.GetTransactionControll
 const createTransactionController = container.resolve(TOKENS.CreateTransactionController) as Controller
 const updateTransactionController = container.resolve(TOKENS.UpdateTransactionController) as Controller
 const deleteTransactionController = container.resolve(TOKENS.DeleteTransactionController) as Controller
+const deleteAllTransactionsController = container.resolve(TOKENS.DeleteAllTransactionsController) as Controller
 const markAsPaidController = container.resolve(TOKENS.MarkAsPaidController) as Controller
 const cancelTransactionController = container.resolve(TOKENS.CancelTransactionController) as Controller
 const payFullInvoiceController = container.resolve(TOKENS.PayFullInvoiceController) as Controller
@@ -71,6 +72,7 @@ routes.get('/transactions/:id', auth, route(getTransactionController))
 routes.post('/transactions', auth, route(createTransactionController))
 routes.put('/transactions/:id', auth, route(updateTransactionController))
 routes.delete('/transactions/:id', auth, route(deleteTransactionController))
+routes.delete('/transactions', auth, route(deleteAllTransactionsController))
 routes.patch('/transactions/:id/paid', auth, route(markAsPaidController))
 routes.patch('/transactions/:id/cancel', auth, route(cancelTransactionController))
 routes.post('/transactions/pay-invoice/full', auth, route(payFullInvoiceController))
@@ -128,5 +130,38 @@ routes.get('/stats/total-balance/:year/:month', auth, route(getTotalBalanceContr
 routes.get('/stats/card-invoices/:year/:month', auth, route(getCardInvoicesController))
 routes.get('/stats/category-breakdown/:year/:month', auth, route(getCategoryBreakdownController))
 routes.get('/stats/category-alerts/:year/:month', auth, route(getCategoryAlertsController))
+
+// Family
+const listFamilyController = container.resolve(TOKENS.ListFamilyController) as Controller
+const createInviteController = container.resolve(TOKENS.CreateInviteController) as Controller
+const acceptInviteController = container.resolve(TOKENS.AcceptInviteController) as Controller
+const createCoupleAccountController = container.resolve(TOKENS.CreateCoupleAccountController) as Controller
+const getFamilyMemberTransactionsController = container.resolve(TOKENS.GetFamilyMemberTransactionsController) as Controller
+const getFamilyMemberCardsController = container.resolve(TOKENS.GetFamilyMemberCardsController) as Controller
+const getFamilyMemberCategoriesController = container.resolve(TOKENS.GetFamilyMemberCategoriesController) as Controller
+const getFamilyMemberGoalsController = container.resolve(TOKENS.GetFamilyMemberGoalsController) as Controller
+const getFamilyMemberSavingsController = container.resolve(TOKENS.GetFamilyMemberSavingsController) as Controller
+const getFamilyMemberMonthDataController = container.resolve(TOKENS.GetFamilyMemberMonthDataController) as Controller
+const getFamilyMemberTotalBalanceController = container.resolve(TOKENS.GetFamilyMemberTotalBalanceController) as Controller
+const getFamilyMemberCardInvoicesController = container.resolve(TOKENS.GetFamilyMemberCardInvoicesController) as Controller
+const getFamilyMemberCategoryBreakdownController = container.resolve(TOKENS.GetFamilyMemberCategoryBreakdownController) as Controller
+const getFamilyMemberCategoryAlertsController = container.resolve(TOKENS.GetFamilyMemberCategoryAlertsController) as Controller
+
+routes.get('/family', auth, route(listFamilyController))
+routes.post('/family/invites', auth, route(createInviteController))
+routes.post('/family/invites/:token/accept', auth, route(acceptInviteController))
+routes.post('/family/couple-account', auth, route(createCoupleAccountController))
+
+// Family - somente leitura dos dados de um membro (parceiro)
+routes.get('/family/members/:userId/transactions', auth, route(getFamilyMemberTransactionsController))
+routes.get('/family/members/:userId/cards', auth, route(getFamilyMemberCardsController))
+routes.get('/family/members/:userId/categories', auth, route(getFamilyMemberCategoriesController))
+routes.get('/family/members/:userId/goals', auth, route(getFamilyMemberGoalsController))
+routes.get('/family/members/:userId/savings', auth, route(getFamilyMemberSavingsController))
+routes.get('/family/members/:userId/stats/month-data/:year/:month', auth, route(getFamilyMemberMonthDataController))
+routes.get('/family/members/:userId/stats/total-balance/:year/:month', auth, route(getFamilyMemberTotalBalanceController))
+routes.get('/family/members/:userId/stats/card-invoices/:year/:month', auth, route(getFamilyMemberCardInvoicesController))
+routes.get('/family/members/:userId/stats/category-breakdown/:year/:month', auth, route(getFamilyMemberCategoryBreakdownController))
+routes.get('/family/members/:userId/stats/category-alerts/:year/:month', auth, route(getFamilyMemberCategoryAlertsController))
 
 export { routes }

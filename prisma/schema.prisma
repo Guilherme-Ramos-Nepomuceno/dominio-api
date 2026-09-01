@@ -36,6 +36,18 @@ enum RecurrenceType {
   NONE
 }
 
+enum AccountType {
+  PERSONAL
+  COUPLE
+}
+
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  REVOKED
+}
+
 model User {
   id            String    @id @default(cuid())
   email         String    @unique
@@ -46,7 +58,14 @@ model User {
 
   // SaaS Settings
   settings      Setting?
-  
+
+  // Família / Conta do casal
+  accountType     AccountType @default(PERSONAL)
+  familyId        String?
+  family          Family?     @relation(fields: [familyId], references: [id], onDelete: SetNull)
+  createdInvites  FamilyInvite[] @relation("InviteCreatedBy")
+  acceptedInvites FamilyInvite[] @relation("InviteAcceptedBy")
+
   // Relations
   cards         Card[]
   categories    Category[]
@@ -55,6 +74,35 @@ model User {
   savingsGoals  SavingsGoal[]
 
   @@index([email])
+  @@index([familyId])
+}
+
+model Family {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+
+  users     User[]
+  invites   FamilyInvite[]
+}
+
+model FamilyInvite {
+  id           String       @id @default(cuid())
+  familyId     String
+  family       Family       @relation(fields: [familyId], references: [id], onDelete: Cascade)
+
+  token        String       @unique
+  status       InviteStatus @default(PENDING)
+  expiresAt    DateTime
+
+  createdById  String
+  createdBy    User         @relation("InviteCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+  acceptedById String?
+  acceptedBy   User?        @relation("InviteAcceptedBy", fields: [acceptedById], references: [id], onDelete: SetNull)
+
+  createdAt    DateTime     @default(now())
+
+  @@index([familyId])
 }
 
 model Setting {
@@ -65,6 +113,7 @@ model Setting {
   spendingGoal   Decimal  @default(5000) @db.Decimal(10, 2)
   currency       String   @default("BRL")
   firstDayOfWeek Int      @default(0)
+  categoryGoals  Json?
 
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt

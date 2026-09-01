@@ -25,5 +25,6 @@ export interface ITransactionRepository {
     update(id: string, data: Prisma.TransactionUncheckedUpdateInput): Promise<TransactionWithDetails>
     updateMany(ids: string[], data: Prisma.TransactionUncheckedUpdateInput): Promise<Prisma.BatchPayload>
     delete(id: string): Promise<Transaction>
+    deleteAllByUserId(userId: string): Promise<Prisma.BatchPayload>
     countByCategory(categoryId: string): Promise<number>
 }

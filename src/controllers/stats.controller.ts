@@ -12,7 +12,7 @@ export class GetMonthDataController implements Controller {
 
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
-            const { year, month } = request.query || {}
+            const { year, month } = request.params || {}
             const result = await this.statsService.getMonthData(request.userId!, Number(year), Number(month))
             return ok(result)
         } catch (error: any) {
@@ -31,7 +31,7 @@ export class GetTotalBalanceController implements Controller {
 
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
-            const { year, month } = request.query || {}
+            const { year, month } = request.params || {}
             const result = await this.statsService.getTotalBalance(request.userId!, Number(year), Number(month))
             return ok(result)
         } catch (error: any) {
@@ -50,7 +50,7 @@ export class GetCardInvoicesController implements Controller {
 
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
-            const { year, month } = request.query || {}
+            const { year, month } = request.params || {}
             const result = await this.statsService.getCardInvoices(request.userId!, Number(year), Number(month))
             return ok(result)
         } catch (error: any) {
@@ -69,7 +69,7 @@ export class GetCategoryBreakdownController implements Controller {
 
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
-            const { year, month } = request.query || {}
+            const { year, month } = request.params || {}
             const result = await this.statsService.getCategoryBreakdown(request.userId!, Number(year), Number(month))
             return ok(result)
         } catch (error: any) {
@@ -88,7 +88,7 @@ export class GetCategoryAlertsController implements Controller {
 
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
-            const { year, month } = request.query || {}
+            const { year, month } = request.params || {}
             const result = await this.statsService.getCategoryAlerts(request.userId!, Number(year), Number(month))
             return ok(result)
         } catch (error: any) {

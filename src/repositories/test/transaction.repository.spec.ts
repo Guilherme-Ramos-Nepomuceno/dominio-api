@@ -11,6 +11,7 @@ vi.mock('../../config/prisma', () => ({
             update: vi.fn(),
             updateMany: vi.fn(),
             delete: vi.fn(),
+            deleteMany: vi.fn(),
             count: vi.fn(),
         }
     }
@@ -185,6 +186,17 @@ describe('TransactionRepository', () => {
 
             expect(prisma.transaction.delete).toHaveBeenCalledWith({ where: { id: 'tx-1' } })
             expect(result).toEqual(mockTx)
+        })
+    })
+
+    describe('deleteAllByUserId', () => {
+        it('should call prisma.transaction.deleteMany scoped to the user', async () => {
+            vi.mocked(prisma.transaction.deleteMany).mockResolvedValueOnce({ count: 3 })
+
+            const result = await sut.deleteAllByUserId('user-id')
+
+            expect(prisma.transaction.deleteMany).toHaveBeenCalledWith({ where: { userId: 'user-id' } })
+            expect(result).toEqual({ count: 3 })
         })
     })
 

@@ -29,6 +29,7 @@ export interface ITransactionUseCase {
     findById(userId: string, id: string): Promise<TransactionWithDetails>
     update(userId: string, id: string, data: Partial<CreateTransactionDTO>): Promise<TransactionWithDetails>
     delete(userId: string, id: string): Promise<any>
+    deleteAll(userId: string): Promise<{ deletedCount: number }>
     markAsPaid(userId: string, transactionId: string, cardId?: string, confirmDate?: string): Promise<TransactionWithDetails>
     cancel(userId: string, transactionId: string): Promise<TransactionWithDetails>
     payFullInvoice(userId: string, cardId: string, month: string): Promise<{ paidCount: number }>

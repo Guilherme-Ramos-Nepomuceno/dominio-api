@@ -11,6 +11,7 @@ const mockSetting: Setting = {
     currency: 'BRL',
     spendingGoal: 0 as any,
     firstDayOfWeek: 0,
+    categoryGoals: null,
     createdAt: mockDate,
     updatedAt: mockDate
 }

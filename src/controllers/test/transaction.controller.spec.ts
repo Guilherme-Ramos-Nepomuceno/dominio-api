@@ -5,6 +5,7 @@ import {
     CreateTransactionController,
     UpdateTransactionController,
     DeleteTransactionController,
+    DeleteAllTransactionsController,
     MarkAsPaidController,
     CancelTransactionController,
     PayFullInvoiceController,
@@ -76,6 +77,7 @@ describe('Transaction Controllers', () => {
             create: vi.fn(),
             update: vi.fn(),
             delete: vi.fn(),
+            deleteAll: vi.fn(),
             markAsPaid: vi.fn(),
             cancel: vi.fn(),
             payFullInvoice: vi.fn(),
@@ -311,6 +313,32 @@ describe('Transaction Controllers', () => {
             mockTransactionService.delete.mockRejectedValueOnce(err)
 
             const response = await sut.handle(request)
+
+            expect(response.statusCode).toBe(500)
+        })
+    })
+
+    describe('DeleteAllTransactionsController', () => {
+        let sut: DeleteAllTransactionsController
+
+        beforeEach(() => {
+            sut = new DeleteAllTransactionsController(mockTransactionService)
+        })
+
+        it('should return 200 with the deleted count on success', async () => {
+            mockTransactionService.deleteAll.mockResolvedValueOnce({ deletedCount: 5 })
+
+            const response = await sut.handle({ userId: 'user-id' })
+
+            expect(response.statusCode).toBe(200)
+            expect(response.body).toEqual({ deletedCount: 5 })
+            expect(mockTransactionService.deleteAll).toHaveBeenCalledWith('user-id')
+        })
+
+        it('should return service error status code if provided', async () => {
+            mockTransactionService.deleteAll.mockRejectedValueOnce({ statusCode: 500, message: 'Error' })
+
+            const response = await sut.handle({ userId: 'user-id' })
 
             expect(response.statusCode).toBe(500)
         })

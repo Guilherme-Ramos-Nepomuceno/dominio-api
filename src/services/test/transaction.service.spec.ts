@@ -40,6 +40,7 @@ describe('TransactionService', () => {
             update: vi.fn(),
             updateMany: vi.fn(),
             delete: vi.fn(),
+            deleteAllByUserId: vi.fn(),
             countByCategory: vi.fn(),
         }
 
@@ -130,6 +131,17 @@ describe('TransactionService', () => {
             await sut.delete('user-id', 'tx-1')
 
             expect(mockTransactionRepository.delete).toHaveBeenCalledWith('tx-1')
+        })
+    })
+
+    describe('deleteAll', () => {
+        it('deletes every transaction for the user and returns the count', async () => {
+            mockTransactionRepository.deleteAllByUserId.mockResolvedValueOnce({ count: 7 })
+
+            const result = await sut.deleteAll('user-id')
+
+            expect(mockTransactionRepository.deleteAllByUserId).toHaveBeenCalledWith('user-id')
+            expect(result).toEqual({ deletedCount: 7 })
         })
     })
 

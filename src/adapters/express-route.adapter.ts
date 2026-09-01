@@ -9,6 +9,7 @@ export const expressRouteAdapter = (controller: Controller) => {
             params: req.params || {},
             query: req.query || {},
             userId: (req as any).userId,
+            id: req.params?.id,
         }
 
         try {

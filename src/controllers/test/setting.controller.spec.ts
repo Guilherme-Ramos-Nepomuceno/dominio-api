@@ -13,6 +13,7 @@ const mockSetting: Setting = {
     spendingGoal: new Prisma.Decimal(5000),
     currency: 'BRL',
     firstDayOfWeek: 0,
+    categoryGoals: null,
     createdAt: mockDate,
     updatedAt: mockDate
 }

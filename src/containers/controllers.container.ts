@@ -5,12 +5,25 @@ import { RegisterController, LoginController } from '../controllers/auth.control
 import { GetProfileController, UpdateProfileController, DeleteAccountController } from '../controllers/user.controller'
 import { ListCardsController, GetCardController, CreateCardController, UpdateCardController, DeleteCardController } from '../controllers/card.controller'
 import { ListCategoriesController, GetCategoryController, CreateCategoryController, UpdateCategoryController, DeleteCategoryController } from '../controllers/category.controller'
-import { ListTransactionsController, GetTransactionController, CreateTransactionController, UpdateTransactionController, DeleteTransactionController, MarkAsPaidController, CancelTransactionController, PayFullInvoiceController, PayPartialInvoiceController, GetPendingController, TransferController } from '../controllers/transaction.controller'
+import { ListTransactionsController, GetTransactionController, CreateTransactionController, UpdateTransactionController, DeleteTransactionController, DeleteAllTransactionsController, MarkAsPaidController, CancelTransactionController, PayFullInvoiceController, PayPartialInvoiceController, GetPendingController, TransferController } from '../controllers/transaction.controller'
 import { ListGoalsController, GetGoalController, CreateGoalController, UpdateGoalController, DeleteGoalController } from '../controllers/goal.controller'
 import { ListSavingsController, GetSavingsController, CreateSavingsController, UpdateSavingsController, DeleteSavingsController } from '../controllers/savings.controller'
 import { GetSettingController, UpsertSettingController } from '../controllers/setting.controller'
 import { BulkSyncController } from '../controllers/sync.controller'
 import { GetMonthDataController, GetTotalBalanceController, GetCardInvoicesController, GetCategoryBreakdownController, GetCategoryAlertsController } from '../controllers/stats.controller'
+import { ListFamilyController, CreateInviteController, AcceptInviteController, CreateCoupleAccountController } from '../controllers/family.controller'
+import {
+    GetFamilyMemberTransactionsController,
+    GetFamilyMemberCardsController,
+    GetFamilyMemberCategoriesController,
+    GetFamilyMemberGoalsController,
+    GetFamilyMemberSavingsController,
+    GetFamilyMemberMonthDataController,
+    GetFamilyMemberTotalBalanceController,
+    GetFamilyMemberCardInvoicesController,
+    GetFamilyMemberCategoryBreakdownController,
+    GetFamilyMemberCategoryAlertsController,
+} from '../controllers/family-data.controller'
 
 // Auth
 container.register(TOKENS.RegisterController, { useClass: RegisterController })
@@ -41,6 +54,7 @@ container.register(TOKENS.GetTransactionController, { useClass: GetTransactionCo
 container.register(TOKENS.CreateTransactionController, { useClass: CreateTransactionController })
 container.register(TOKENS.UpdateTransactionController, { useClass: UpdateTransactionController })
 container.register(TOKENS.DeleteTransactionController, { useClass: DeleteTransactionController })
+container.register(TOKENS.DeleteAllTransactionsController, { useClass: DeleteAllTransactionsController })
 container.register(TOKENS.MarkAsPaidController, { useClass: MarkAsPaidController })
 container.register(TOKENS.CancelTransactionController, { useClass: CancelTransactionController })
 container.register(TOKENS.PayFullInvoiceController, { useClass: PayFullInvoiceController })
@@ -75,3 +89,19 @@ container.register(TOKENS.GetTotalBalanceController, { useClass: GetTotalBalance
 container.register(TOKENS.GetCardInvoicesController, { useClass: GetCardInvoicesController })
 container.register(TOKENS.GetCategoryBreakdownController, { useClass: GetCategoryBreakdownController })
 container.register(TOKENS.GetCategoryAlertsController, { useClass: GetCategoryAlertsController })
+
+// Family
+container.register(TOKENS.ListFamilyController, { useClass: ListFamilyController })
+container.register(TOKENS.CreateInviteController, { useClass: CreateInviteController })
+container.register(TOKENS.AcceptInviteController, { useClass: AcceptInviteController })
+container.register(TOKENS.CreateCoupleAccountController, { useClass: CreateCoupleAccountController })
+container.register(TOKENS.GetFamilyMemberTransactionsController, { useClass: GetFamilyMemberTransactionsController })
+container.register(TOKENS.GetFamilyMemberCardsController, { useClass: GetFamilyMemberCardsController })
+container.register(TOKENS.GetFamilyMemberCategoriesController, { useClass: GetFamilyMemberCategoriesController })
+container.register(TOKENS.GetFamilyMemberGoalsController, { useClass: GetFamilyMemberGoalsController })
+container.register(TOKENS.GetFamilyMemberSavingsController, { useClass: GetFamilyMemberSavingsController })
+container.register(TOKENS.GetFamilyMemberMonthDataController, { useClass: GetFamilyMemberMonthDataController })
+container.register(TOKENS.GetFamilyMemberTotalBalanceController, { useClass: GetFamilyMemberTotalBalanceController })
+container.register(TOKENS.GetFamilyMemberCardInvoicesController, { useClass: GetFamilyMemberCardInvoicesController })
+container.register(TOKENS.GetFamilyMemberCategoryBreakdownController, { useClass: GetFamilyMemberCategoryBreakdownController })
+container.register(TOKENS.GetFamilyMemberCategoryAlertsController, { useClass: GetFamilyMemberCategoryAlertsController })

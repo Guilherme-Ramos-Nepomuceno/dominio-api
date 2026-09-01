@@ -84,6 +84,10 @@ export class TransactionRepository implements ITransactionRepository {
         return prisma.transaction.delete({ where: { id } })
     }
 
+    async deleteAllByUserId(userId: string) {
+        return prisma.transaction.deleteMany({ where: { userId } })
+    }
+
     async countByCategory(categoryId: string): Promise<number> {
         return prisma.transaction.count({ where: { categoryId } })
     }

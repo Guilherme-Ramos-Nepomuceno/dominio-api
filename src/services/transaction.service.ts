@@ -37,6 +37,11 @@ export class TransactionService implements ITransactionUseCase {
         await this.transactionRepository.delete(id)
     }
 
+    async deleteAll(userId: string): Promise<{ deletedCount: number }> {
+        const result = await this.transactionRepository.deleteAllByUserId(userId)
+        return { deletedCount: result.count }
+    }
+
     async markAsPaid(userId: string, transactionId: string, cardId?: string, confirmDate?: string): Promise<TransactionWithDetails> {
         const transaction = await this.findById(userId, transactionId)
         if (transaction.status === 'PAID') {

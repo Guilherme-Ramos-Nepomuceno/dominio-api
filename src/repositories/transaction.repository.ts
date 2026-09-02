@@ -80,6 +80,18 @@ export class TransactionRepository implements ITransactionRepository {
         })
     }
 
+    async cancelSeriesFrom(userId: string, headId: string, fromDate: Date) {
+        return prisma.transaction.updateMany({
+            where: {
+                userId,
+                OR: [{ id: headId }, { parentId: headId }],
+                date: { gte: fromDate },
+                status: { not: 'CANCELLED' },
+            },
+            data: { status: 'CANCELLED' },
+        })
+    }
+
     async delete(id: string) {
         return prisma.transaction.delete({ where: { id } })
     }

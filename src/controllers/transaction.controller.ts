@@ -166,6 +166,24 @@ export class CancelTransactionController implements Controller {
 }
 
 @injectable()
+export class CancelRecurrenceController implements Controller {
+    constructor(
+        @inject(TOKENS.TransactionService)
+        private transactionService: ITransactionUseCase
+    ) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const result = await this.transactionService.cancelRecurrence(request.userId!, request.id!)
+            return ok(result)
+        } catch (error: any) {
+            if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }
+            return serverError(error)
+        }
+    }
+}
+
+@injectable()
 export class PayFullInvoiceController implements Controller {
     constructor(
         @inject(TOKENS.TransactionService)

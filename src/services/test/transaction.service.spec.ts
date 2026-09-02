@@ -39,6 +39,7 @@ describe('TransactionService', () => {
             findByCardAndMonth: vi.fn(),
             update: vi.fn(),
             updateMany: vi.fn(),
+            cancelSeriesFrom: vi.fn(),
             delete: vi.fn(),
             deleteAllByUserId: vi.fn(),
             countByCategory: vi.fn(),
@@ -191,6 +192,43 @@ describe('TransactionService', () => {
             await sut.cancel('user-id', 'tx-1')
 
             expect(mockTransactionRepository.update).toHaveBeenCalledWith('tx-1', { status: 'CANCELLED' })
+        })
+    })
+
+    describe('cancelRecurrence', () => {
+        it('should throw AppError if transaction is not part of a recurrence', async () => {
+            mockTransactionRepository.findById.mockResolvedValueOnce({ ...mockTransaction, recurrence: 'NONE', parentId: null })
+
+            await expect(sut.cancelRecurrence('user-id', 'tx-1')).rejects.toThrow(
+                new AppError('Esta transação não faz parte de uma recorrência', 400),
+            )
+        })
+
+        it('should cancel the series from the head id when transaction is the head', async () => {
+            mockTransactionRepository.findById.mockResolvedValueOnce({ ...mockTransaction, recurrence: 'MONTHLY', parentId: null })
+            mockTransactionRepository.cancelSeriesFrom.mockResolvedValueOnce({ count: 5 })
+
+            const result = await sut.cancelRecurrence('user-id', 'tx-1')
+
+            expect(mockTransactionRepository.cancelSeriesFrom).toHaveBeenCalledWith('user-id', 'tx-1', mockTransaction.date)
+            expect(result).toEqual({ cancelledCount: 5 })
+        })
+
+        it('should cancel the series from the parent id when transaction is a child occurrence', async () => {
+            const childDate = new Date('2026-06-01')
+            mockTransactionRepository.findById.mockResolvedValueOnce({
+                ...mockTransaction,
+                id: 'tx-child',
+                date: childDate,
+                recurrence: 'MONTHLY',
+                parentId: 'tx-head',
+            })
+            mockTransactionRepository.cancelSeriesFrom.mockResolvedValueOnce({ count: 3 })
+
+            const result = await sut.cancelRecurrence('user-id', 'tx-child')
+
+            expect(mockTransactionRepository.cancelSeriesFrom).toHaveBeenCalledWith('user-id', 'tx-head', childDate)
+            expect(result).toEqual({ cancelledCount: 3 })
         })
     })
 

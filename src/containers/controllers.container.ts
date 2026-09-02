@@ -5,7 +5,7 @@ import { RegisterController, LoginController } from '../controllers/auth.control
 import { GetProfileController, UpdateProfileController, DeleteAccountController } from '../controllers/user.controller'
 import { ListCardsController, GetCardController, CreateCardController, UpdateCardController, DeleteCardController } from '../controllers/card.controller'
 import { ListCategoriesController, GetCategoryController, CreateCategoryController, UpdateCategoryController, DeleteCategoryController } from '../controllers/category.controller'
-import { ListTransactionsController, GetTransactionController, CreateTransactionController, UpdateTransactionController, DeleteTransactionController, DeleteAllTransactionsController, MarkAsPaidController, CancelTransactionController, PayFullInvoiceController, PayPartialInvoiceController, GetPendingController, TransferController } from '../controllers/transaction.controller'
+import { ListTransactionsController, GetTransactionController, CreateTransactionController, UpdateTransactionController, DeleteTransactionController, DeleteAllTransactionsController, MarkAsPaidController, CancelTransactionController, CancelRecurrenceController, PayFullInvoiceController, PayPartialInvoiceController, GetPendingController, TransferController } from '../controllers/transaction.controller'
 import { ListGoalsController, GetGoalController, CreateGoalController, UpdateGoalController, DeleteGoalController } from '../controllers/goal.controller'
 import { ListSavingsController, GetSavingsController, CreateSavingsController, UpdateSavingsController, DeleteSavingsController } from '../controllers/savings.controller'
 import { GetSettingController, UpsertSettingController } from '../controllers/setting.controller'
@@ -57,6 +57,7 @@ container.register(TOKENS.DeleteTransactionController, { useClass: DeleteTransac
 container.register(TOKENS.DeleteAllTransactionsController, { useClass: DeleteAllTransactionsController })
 container.register(TOKENS.MarkAsPaidController, { useClass: MarkAsPaidController })
 container.register(TOKENS.CancelTransactionController, { useClass: CancelTransactionController })
+container.register(TOKENS.CancelRecurrenceController, { useClass: CancelRecurrenceController })
 container.register(TOKENS.PayFullInvoiceController, { useClass: PayFullInvoiceController })
 container.register(TOKENS.PayPartialInvoiceController, { useClass: PayPartialInvoiceController })
 container.register(TOKENS.GetPendingController, { useClass: GetPendingController })

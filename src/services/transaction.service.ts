@@ -64,6 +64,19 @@ export class TransactionService implements ITransactionUseCase {
         return this.transactionRepository.update(transactionId, { status: 'CANCELLED' })
     }
 
+    async cancelRecurrence(userId: string, transactionId: string): Promise<{ cancelledCount: number }> {
+        const transaction = await this.findById(userId, transactionId)
+
+        if (transaction.recurrence === 'NONE' && !transaction.parentId) {
+            throw new AppError('Esta transação não faz parte de uma recorrência', 400)
+        }
+
+        const headId = transaction.parentId ?? transaction.id
+        const result = await this.transactionRepository.cancelSeriesFrom(userId, headId, transaction.date)
+
+        return { cancelledCount: result.count }
+    }
+
     async payFullInvoice(userId: string, cardId: string, month: string): Promise<{ paidCount: number }> {
         const [year, monthNum] = month.split('-').map(Number)
         const startDate = new Date(year, monthNum - 1, 1)

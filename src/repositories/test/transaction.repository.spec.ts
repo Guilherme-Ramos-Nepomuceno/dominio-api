@@ -177,6 +177,26 @@ describe('TransactionRepository', () => {
         })
     })
 
+    describe('cancelSeriesFrom', () => {
+        it('should cancel the head and its children from the given date onward', async () => {
+            const fromDate = new Date('2026-06-01')
+            vi.mocked(prisma.transaction.updateMany).mockResolvedValueOnce({ count: 4 } as any)
+
+            const result = await sut.cancelSeriesFrom('user-id', 'head-1', fromDate)
+
+            expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+                where: {
+                    userId: 'user-id',
+                    OR: [{ id: 'head-1' }, { parentId: 'head-1' }],
+                    date: { gte: fromDate },
+                    status: { not: 'CANCELLED' },
+                },
+                data: { status: 'CANCELLED' },
+            })
+            expect(result.count).toBe(4)
+        })
+    })
+
     describe('delete', () => {
         it('should call prisma.transaction.delete', async () => {
             const mockTx = { id: 'tx-1' }

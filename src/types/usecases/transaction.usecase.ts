@@ -32,6 +32,7 @@ export interface ITransactionUseCase {
     deleteAll(userId: string): Promise<{ deletedCount: number }>
     markAsPaid(userId: string, transactionId: string, cardId?: string, confirmDate?: string): Promise<TransactionWithDetails>
     cancel(userId: string, transactionId: string): Promise<TransactionWithDetails>
+    cancelRecurrence(userId: string, transactionId: string): Promise<{ cancelledCount: number }>
     payFullInvoice(userId: string, cardId: string, month: string): Promise<{ paidCount: number }>
     payPartialInvoice(userId: string, cardId: string, month: string, amount: number): Promise<{ paidCount: number }>
     getPendingVisible(userId: string, creditCardIds: string[]): Promise<TransactionWithDetails[]>

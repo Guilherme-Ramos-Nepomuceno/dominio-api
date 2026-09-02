@@ -8,6 +8,7 @@ import {
     DeleteAllTransactionsController,
     MarkAsPaidController,
     CancelTransactionController,
+    CancelRecurrenceController,
     PayFullInvoiceController,
     PayPartialInvoiceController,
     GetPendingController,
@@ -80,6 +81,7 @@ describe('Transaction Controllers', () => {
             deleteAll: vi.fn(),
             markAsPaid: vi.fn(),
             cancel: vi.fn(),
+            cancelRecurrence: vi.fn(),
             payFullInvoice: vi.fn(),
             payPartialInvoice: vi.fn(),
             getPendingVisible: vi.fn(),
@@ -421,6 +423,44 @@ describe('Transaction Controllers', () => {
             const request: HttpRequest = { userId: 'user-id', id: 'txn-id' }
             const err = new Error('Generic error')
             mockTransactionService.cancel.mockRejectedValueOnce(err)
+
+            const response = await sut.handle(request)
+
+            expect(response.statusCode).toBe(500)
+        })
+    })
+
+    describe('CancelRecurrenceController', () => {
+        let sut: CancelRecurrenceController
+
+        beforeEach(() => {
+            sut = new CancelRecurrenceController(mockTransactionService)
+        })
+
+        it('should return 200 on success', async () => {
+            const request: HttpRequest = { userId: 'user-id', id: 'txn-id' }
+            mockTransactionService.cancelRecurrence.mockResolvedValueOnce({ cancelledCount: 4 })
+
+            const response = await sut.handle(request)
+
+            expect(response.statusCode).toBe(200)
+            expect(response.body).toEqual({ cancelledCount: 4 })
+            expect(mockTransactionService.cancelRecurrence).toHaveBeenCalledWith('user-id', 'txn-id')
+        })
+
+        it('should return service error status code if provided', async () => {
+            const request: HttpRequest = { userId: 'user-id', id: 'txn-id' }
+            mockTransactionService.cancelRecurrence.mockRejectedValueOnce({ statusCode: 400, message: 'Error' })
+
+            const response = await sut.handle(request)
+
+            expect(response.statusCode).toBe(400)
+        })
+
+        it('should return 500 if an unknown error occurs', async () => {
+            const request: HttpRequest = { userId: 'user-id', id: 'txn-id' }
+            const err = new Error('Generic error')
+            mockTransactionService.cancelRecurrence.mockRejectedValueOnce(err)
 
             const response = await sut.handle(request)
 

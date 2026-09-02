@@ -62,6 +62,7 @@ const deleteTransactionController = container.resolve(TOKENS.DeleteTransactionCo
 const deleteAllTransactionsController = container.resolve(TOKENS.DeleteAllTransactionsController) as Controller
 const markAsPaidController = container.resolve(TOKENS.MarkAsPaidController) as Controller
 const cancelTransactionController = container.resolve(TOKENS.CancelTransactionController) as Controller
+const cancelRecurrenceController = container.resolve(TOKENS.CancelRecurrenceController) as Controller
 const payFullInvoiceController = container.resolve(TOKENS.PayFullInvoiceController) as Controller
 const payPartialInvoiceController = container.resolve(TOKENS.PayPartialInvoiceController) as Controller
 const getPendingController = container.resolve(TOKENS.GetPendingController) as Controller
@@ -75,6 +76,7 @@ routes.delete('/transactions/:id', auth, route(deleteTransactionController))
 routes.delete('/transactions', auth, route(deleteAllTransactionsController))
 routes.patch('/transactions/:id/paid', auth, route(markAsPaidController))
 routes.patch('/transactions/:id/cancel', auth, route(cancelTransactionController))
+routes.patch('/transactions/:id/cancel-recurrence', auth, route(cancelRecurrenceController))
 routes.post('/transactions/pay-invoice/full', auth, route(payFullInvoiceController))
 routes.post('/transactions/pay-invoice/partial', auth, route(payPartialInvoiceController))
 routes.get('/transactions/pending/visible', auth, route(getPendingController))

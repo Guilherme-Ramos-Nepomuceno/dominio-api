@@ -9,6 +9,7 @@ vi.mock('../../config/prisma', () => ({
             findMany: vi.fn(),
             findUnique: vi.fn(),
             update: vi.fn(),
+            updateMany: vi.fn(),
             delete: vi.fn(),
             aggregate: vi.fn(),
         }
@@ -50,6 +51,28 @@ describe('SavingsRepository', () => {
 
             expect(prisma.savingsGoal.findMany).toHaveBeenCalledWith({
                 where: { userId: 'user-id' },
+                include: { card: true },
+                orderBy: { createdAt: 'desc' },
+            })
+            expect(result).toEqual(mockSavings)
+        })
+    })
+
+    describe('findAllForCouple', () => {
+        it('should build an OR where clause combining the couple account and isCasal-tagged partner savings', async () => {
+            const mockSavings = [{ id: 'savings-1' }]
+
+            vi.mocked(prisma.savingsGoal.findMany).mockResolvedValueOnce(mockSavings as any)
+
+            const result = await sut.findAllForCouple('couple-id', ['partner-a', 'partner-b'])
+
+            expect(prisma.savingsGoal.findMany).toHaveBeenCalledWith({
+                where: {
+                    OR: [
+                        { userId: 'couple-id' },
+                        { userId: { in: ['partner-a', 'partner-b'] }, isCasal: true },
+                    ],
+                },
                 include: { card: true },
                 orderBy: { createdAt: 'desc' },
             })
@@ -127,6 +150,20 @@ describe('SavingsRepository', () => {
             const result = await sut.getTotalByUserId('user-id')
 
             expect(result).toBe(0)
+        })
+    })
+
+    describe('reassignCard', () => {
+        it('should move every savings goal from one card to another', async () => {
+            vi.mocked(prisma.savingsGoal.updateMany).mockResolvedValueOnce({ count: 2 } as any)
+
+            const result = await sut.reassignCard('user-id', 'card-old', 'card-new')
+
+            expect(prisma.savingsGoal.updateMany).toHaveBeenCalledWith({
+                where: { userId: 'user-id', cardId: 'card-old' },
+                data: { cardId: 'card-new' },
+            })
+            expect(result.count).toBe(2)
         })
     })
 })

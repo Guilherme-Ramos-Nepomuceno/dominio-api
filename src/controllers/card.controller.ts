@@ -2,7 +2,7 @@ import { injectable, inject } from 'tsyringe'
 import { ICardUseCase } from '../types/usecases/card.usecase'
 import { TOKENS } from '../containers/constants'
 import { Controller, HttpRequest, HttpResponse, ok, created, noContent, serverError } from '../presentation/protocols'
-import { cardSchema } from '../validators/card.validator'
+import { cardSchema, cardUpdateSchema, mergeCardSchema } from '../validators/card.validator'
 import { ValidationException } from '../types/validation-exception'
 
 @injectable()
@@ -72,10 +72,32 @@ export class UpdateCardController implements Controller {
 
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
-            const parsed = cardSchema.partial().safeParse(request.body)
+            const parsed = cardUpdateSchema.safeParse(request.body)
             if (!parsed.success) throw new ValidationException(parsed.error.issues)
 
             const result = await this.cardService.update(request.userId!, request.id!, parsed.data)
+            return ok(result)
+        } catch (error: any) {
+            if (error instanceof ValidationException) throw error
+            if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }
+            return serverError(error)
+        }
+    }
+}
+
+@injectable()
+export class MergeCardController implements Controller {
+    constructor(
+        @inject(TOKENS.CardService)
+        private cardService: ICardUseCase
+    ) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const parsed = mergeCardSchema.safeParse(request.body)
+            if (!parsed.success) throw new ValidationException(parsed.error.issues)
+
+            const result = await this.cardService.merge(request.userId!, request.id!, parsed.data.mergeCardId)
             return ok(result)
         } catch (error: any) {
             if (error instanceof ValidationException) throw error

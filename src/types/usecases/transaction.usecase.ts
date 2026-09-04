@@ -13,6 +13,8 @@ export interface CreateTransactionDTO {
     currentInstallment?: number
     categoryId: string
     cardId?: string
+    paymentMethod?: 'CREDIT' | 'DEBIT'
+    isCasal?: boolean
 }
 
 export interface TransactionFiltersDTO {
@@ -21,6 +23,14 @@ export interface TransactionFiltersDTO {
     status?: TransactionStatus
     cardId?: string
     categoryId?: string
+}
+
+export interface TransferToFamilyMemberDTO {
+    fromCardId: string
+    toMemberId: string
+    toCardId: string
+    amount: number
+    description?: string
 }
 
 export interface ITransactionUseCase {
@@ -37,4 +47,5 @@ export interface ITransactionUseCase {
     payPartialInvoice(userId: string, cardId: string, month: string, amount: number): Promise<{ paidCount: number }>
     getPendingVisible(userId: string, creditCardIds: string[]): Promise<TransactionWithDetails[]>
     transfer(userId: string, fromCardId: string, toCardId: string, amount: number, description?: string): Promise<{ success: boolean }>
+    transferToFamilyMember(userId: string, dto: TransferToFamilyMemberDTO): Promise<{ success: boolean }>
 }

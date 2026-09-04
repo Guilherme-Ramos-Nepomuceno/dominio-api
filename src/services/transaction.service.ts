@@ -1,6 +1,10 @@
 import { injectable, inject } from 'tsyringe'
 import { ITransactionRepository, TransactionWithDetails } from '../types/protocols/transaction-repository.protocol'
-import { ITransactionUseCase, CreateTransactionDTO, TransactionFiltersDTO } from '../types/usecases/transaction.usecase'
+import { ITransactionUseCase, CreateTransactionDTO, TransactionFiltersDTO, TransferToFamilyMemberDTO } from '../types/usecases/transaction.usecase'
+import { IUserRepository } from '../types/protocols/user-repository.protocol'
+import { IFamilyRepository } from '../types/protocols/family-repository.protocol'
+import { ICardRepository } from '../types/protocols/card-repository.protocol'
+import { ICategoryRepository } from '../types/protocols/category-repository.protocol'
 import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
 
@@ -9,22 +13,56 @@ export class TransactionService implements ITransactionUseCase {
     constructor(
         @inject(TOKENS.TransactionRepository)
         private transactionRepository: ITransactionRepository,
+        @inject(TOKENS.UserRepository)
+        private userRepository: IUserRepository,
+        @inject(TOKENS.FamilyRepository)
+        private familyRepository: IFamilyRepository,
+        @inject(TOKENS.CardRepository)
+        private cardRepository: ICardRepository,
+        @inject(TOKENS.CategoryRepository)
+        private categoryRepository: ICategoryRepository,
     ) { }
 
     async create(userId: string, data: CreateTransactionDTO): Promise<TransactionWithDetails> {
         return this.transactionRepository.create({ ...data, userId })
     }
 
+    // Se `userId` for a conta do casal, agrega às próprias transações dela as
+    // transações marcadas "isCasal" das contas pessoais dos dois parceiros —
+    // cobre o caso de não haver cartão/conta conjunta para tudo que é do casal.
+    private async getPersonalSiblingIds(userId: string): Promise<string[] | null> {
+        const user = await this.userRepository.findById(userId)
+        if (!user || user.accountType !== 'COUPLE' || !user.familyId) return null
+
+        const family = await this.familyRepository.findFamilyById(user.familyId)
+        if (!family) return null
+
+        return family.users.filter((u) => u.accountType === 'PERSONAL').map((u) => u.id)
+    }
+
     async findAll(userId: string, filters: TransactionFiltersDTO): Promise<TransactionWithDetails[]> {
+        const personalIds = await this.getPersonalSiblingIds(userId)
+        if (personalIds) {
+            return this.transactionRepository.findAllForCouple(userId, personalIds, filters)
+        }
         return this.transactionRepository.findAll({ userId, ...filters })
     }
 
     async findById(userId: string, id: string): Promise<TransactionWithDetails> {
         const transaction = await this.transactionRepository.findById(id)
-        if (!transaction || transaction.userId !== userId) {
-            throw new AppError('Transação não encontrada', 404)
+        if (!transaction) throw new AppError('Transação não encontrada', 404)
+        if (transaction.userId === userId) return transaction
+
+        // A conta do casal pode editar (ex: desmarcar isCasal) uma transação de um
+        // parceiro pessoal, mas só a que já está agregada na visão do casal — o
+        // mesmo relacionamento usado em findAllForCouple. Evita expor as demais
+        // transações pessoais (essas continuam só leitura, via findAll normal).
+        const personalIds = await this.getPersonalSiblingIds(userId)
+        if (personalIds?.includes(transaction.userId) && transaction.isCasal) {
+            return transaction
         }
-        return transaction
+
+        throw new AppError('Transação não encontrada', 404)
     }
 
     async update(userId: string, id: string, data: Partial<CreateTransactionDTO>): Promise<TransactionWithDetails> {
@@ -210,6 +248,78 @@ export class TransactionService implements ITransactionUseCase {
             date: new Date(),
             categoryId: 'transfer_income',
             cardId: toCardId,
+            recurrence: 'NONE',
+        } as any)
+
+        return { success: true }
+    }
+
+    private async ensureSystemCategory(userId: string, name: string, type: 'INCOME' | 'EXPENSE', color: string, icon: string): Promise<string> {
+        const categories = await this.categoryRepository.findAll(userId)
+        const existing = categories.find((c) => c.name === name && c.type === type)
+        if (existing) return existing.id
+
+        const created = await this.categoryRepository.create({ userId, name, color, type, icon })
+        return created.id
+    }
+
+    // Transferência de uma conta débito minha para uma conta débito de um parceiro
+    // pessoal da mesma família (ex: mandar dinheiro pro cartão do cônjuge). Cria um
+    // lançamento de despesa na minha conta e um de receita na conta do parceiro.
+    //
+    // Usa uma categoria PRÓPRIA ("Transferência Familiar"), diferente da
+    // "Transferência" comum entre contas do mesmo dono — aquela é ignorada de
+    // propósito nos totais de receita/despesa/saldo (isInternalTransfer), já que
+    // é só o mesmo dinheiro mudando de bolso. Aqui não: dinheiro sai de verdade
+    // do saldo de quem manda e entra no saldo de quem recebe, então precisa
+    // contar como despesa/receita real dos dois lados.
+    async transferToFamilyMember(userId: string, dto: TransferToFamilyMemberDTO): Promise<{ success: boolean }> {
+        if (dto.amount <= 0) throw new AppError('Valor deve ser maior que zero', 400)
+
+        const user = await this.userRepository.findById(userId)
+        if (!user || !user.familyId) throw new AppError('Você precisa estar em uma família para transferir para outra conta', 400)
+
+        if (dto.toMemberId === userId) throw new AppError('Selecione um parceiro diferente de você', 400)
+
+        const targetMember = await this.userRepository.findById(dto.toMemberId)
+        if (!targetMember || targetMember.familyId !== user.familyId || targetMember.accountType !== 'PERSONAL') {
+            throw new AppError('Destinatário inválido', 400)
+        }
+
+        const fromCard = await this.cardRepository.findById(dto.fromCardId)
+        if (!fromCard || fromCard.userId !== userId || !fromCard.hasDebit) {
+            throw new AppError('Conta de origem inválida — selecione uma conta débito sua', 400)
+        }
+
+        const toCard = await this.cardRepository.findById(dto.toCardId)
+        if (!toCard || toCard.userId !== dto.toMemberId || !toCard.hasDebit) {
+            throw new AppError('Conta de destino inválida — selecione uma conta débito do parceiro', 400)
+        }
+
+        const expenseCategoryId = await this.ensureSystemCategory(userId, 'Transferência Familiar', 'EXPENSE', '#3b82f6', 'UsersThree')
+        const incomeCategoryId = await this.ensureSystemCategory(dto.toMemberId, 'Transferência Familiar', 'INCOME', '#3b82f6', 'UsersThree')
+
+        await this.transactionRepository.create({
+            userId,
+            description: dto.description || `Transferência para ${targetMember.name || 'parceiro'}`,
+            amount: dto.amount,
+            type: 'EXPENSE',
+            status: 'PAID',
+            date: new Date(),
+            categoryId: expenseCategoryId,
+            cardId: dto.fromCardId,
+            recurrence: 'NONE',
+        } as any)
+
+        await this.transactionRepository.create({
+            userId: dto.toMemberId,
+            description: dto.description || `Transferência de ${user.name || 'parceiro'}`,
+            amount: dto.amount,
+            type: 'INCOME',
+            status: 'PAID',
+            date: new Date(),
+            categoryId: incomeCategoryId,
+            cardId: dto.toCardId,
             recurrence: 'NONE',
         } as any)
 

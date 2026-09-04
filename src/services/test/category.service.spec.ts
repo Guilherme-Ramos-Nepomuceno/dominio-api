@@ -1,10 +1,23 @@
 import { describe, it, expect, vi, beforeEach, Mocked } from 'vitest'
 import { CategoryService } from '../category.service'
 import { ICategoryRepository } from '../../types/protocols/category-repository.protocol'
+import { IUserRepository } from '../../types/protocols/user-repository.protocol'
+import { IFamilyRepository } from '../../types/protocols/family-repository.protocol'
 import { AppError } from '../../errors/AppError'
-import { Category } from '@prisma/client'
+import { Category, User } from '@prisma/client'
 
 const mockDate = new Date()
+
+const mockPersonalUser: User = {
+    id: 'user-id',
+    email: 'user@test.com',
+    name: 'User',
+    passwordHash: 'hash',
+    createdAt: mockDate,
+    updatedAt: mockDate,
+    accountType: 'PERSONAL',
+    familyId: null,
+}
 
 const mockCategory: Category = {
     id: 'category-1',
@@ -19,19 +32,41 @@ const mockCategory: Category = {
 
 describe('CategoryService', () => {
     let mockCategoryRepository: Mocked<ICategoryRepository>
+    let mockUserRepository: Mocked<IUserRepository>
+    let mockFamilyRepository: Mocked<IFamilyRepository>
     let sut: CategoryService
 
     beforeEach(() => {
         mockCategoryRepository = {
             create: vi.fn(),
             findAll: vi.fn(),
+            findAllByUserIds: vi.fn(),
             findById: vi.fn(),
             update: vi.fn(),
             delete: vi.fn(),
             hasTransactions: vi.fn(),
         }
 
-        sut = new CategoryService(mockCategoryRepository)
+        mockUserRepository = {
+            create: vi.fn(),
+            findByEmail: vi.fn(),
+            findById: vi.fn().mockResolvedValue(mockPersonalUser),
+            update: vi.fn(),
+            delete: vi.fn(),
+        }
+
+        mockFamilyRepository = {
+            createFamily: vi.fn(),
+            findFamilyById: vi.fn(),
+            countPersonalMembers: vi.fn(),
+            findCoupleAccount: vi.fn(),
+            createInvite: vi.fn(),
+            findPendingInviteByFamilyId: vi.fn(),
+            findInviteByToken: vi.fn(),
+            updateInvite: vi.fn(),
+        }
+
+        sut = new CategoryService(mockCategoryRepository, mockUserRepository, mockFamilyRepository)
     })
 
     describe('create', () => {
@@ -58,6 +93,27 @@ describe('CategoryService', () => {
             const result = await sut.findAll('user-id')
 
             expect(mockCategoryRepository.findAll).toHaveBeenCalledWith('user-id')
+            expect(result).toEqual([mockCategory])
+        })
+
+        it('should aggregate the couple account own categories with both partners categories', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce({ ...mockPersonalUser, id: 'couple-id', accountType: 'COUPLE', familyId: 'family-1' })
+            mockFamilyRepository.findFamilyById.mockResolvedValueOnce({
+                id: 'family-1',
+                name: 'Família',
+                createdAt: mockDate,
+                users: [
+                    { ...mockPersonalUser, id: 'partner-a' },
+                    { ...mockPersonalUser, id: 'partner-b' },
+                    { ...mockPersonalUser, id: 'couple-id', accountType: 'COUPLE' },
+                ],
+            })
+            mockCategoryRepository.findAllByUserIds.mockResolvedValueOnce([mockCategory])
+
+            const result = await sut.findAll('couple-id')
+
+            expect(mockCategoryRepository.findAllByUserIds).toHaveBeenCalledWith(['couple-id', 'partner-a', 'partner-b'])
+            expect(mockCategoryRepository.findAll).not.toHaveBeenCalled()
             expect(result).toEqual([mockCategory])
         })
     })

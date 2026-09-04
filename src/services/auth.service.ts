@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import { authConfig } from '../config/auth'
 import { IUserRepository } from '../types/protocols/user-repository.protocol'
+import { ICardRepository } from '../types/protocols/card-repository.protocol'
 import { IAuthUseCase, AuthResponse } from '../types/usecases/auth.usecase'
 import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
@@ -11,7 +12,9 @@ import { AppError } from '../errors/AppError'
 export class AuthService implements IAuthUseCase {
     constructor(
         @inject(TOKENS.UserRepository)
-        private userRepository: IUserRepository
+        private userRepository: IUserRepository,
+        @inject(TOKENS.CardRepository)
+        private cardRepository: ICardRepository
     ) { }
 
     async register(email: string, password: string, name?: string): Promise<AuthResponse> {
@@ -26,6 +29,21 @@ export class AuthService implements IAuthUseCase {
             email,
             passwordHash,
             name,
+        })
+
+        // Carteira "Dinheiro" default, criada uma única vez aqui (registro só
+        // acontece uma vez por usuário) — antes isso era feito sob demanda pelo
+        // frontend na primeira vez que a lista de cartões vinha vazia, o que
+        // duplicava a carteira quando duas abas/telas disputavam a mesma corrida.
+        await this.cardRepository.create({
+            userId: user.id,
+            name: 'Dinheiro',
+            bankName: 'cash',
+            lastDigits: '0000',
+            hasCredit: false,
+            hasDebit: true,
+            kind: 'CHECKING',
+            color: '#22c55e',
         })
 
         const token = this.generateToken(user.id)

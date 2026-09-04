@@ -1,6 +1,8 @@
 import { injectable, inject } from 'tsyringe'
 import { IStatsRepository } from '../types/protocols/stats-repository.protocol'
 import { ISettingRepository } from '../types/protocols/setting-repository.protocol'
+import { IUserRepository } from '../types/protocols/user-repository.protocol'
+import { IFamilyRepository } from '../types/protocols/family-repository.protocol'
 import { IStatsUseCase, MonthDataResponse, TotalBalanceResponse, CardInvoiceResponse, CategoryBreakdownResponse, CategoryAlertsResponse } from '../types/usecases/stats.usecase'
 import { TOKENS } from '../containers/constants'
 
@@ -11,10 +13,31 @@ export class StatsService implements IStatsUseCase {
         private statsRepository: IStatsRepository,
         @inject(TOKENS.SettingRepository)
         private settingRepository: ISettingRepository,
+        @inject(TOKENS.UserRepository)
+        private userRepository: IUserRepository,
+        @inject(TOKENS.FamilyRepository)
+        private familyRepository: IFamilyRepository,
     ) { }
 
+    // Ver comentário equivalente em transaction.service.ts. Sem isso, os totais da
+    // própria conta do casal (getMonthData/getTotalBalance) ficavam sem as
+    // transações/reservas "isCasal" dos parceiros pessoais — diferente da lista de
+    // transações, que já agrega isso via findAllForCouple.
+    private async getPersonalSiblingIds(userId: string): Promise<string[] | null> {
+        const user = await this.userRepository.findById(userId)
+        if (!user || user.accountType !== 'COUPLE' || !user.familyId) return null
+
+        const family = await this.familyRepository.findFamilyById(user.familyId)
+        if (!family) return null
+
+        return family.users.filter((u) => u.accountType === 'PERSONAL').map((u) => u.id)
+    }
+
     async getMonthData(userId: string, year: number, month: number): Promise<MonthDataResponse> {
-        const transactions = await this.statsRepository.getMonthlyTransactions(userId, year, month)
+        const personalIds = await this.getPersonalSiblingIds(userId)
+        const transactions = personalIds
+            ? await this.statsRepository.getMonthlyTransactionsForCouple(userId, personalIds, year, month)
+            : await this.statsRepository.getMonthlyTransactions(userId, year, month)
 
         const paidTransactions = transactions.filter(
             (t: any) => t.status !== 'PENDING' && t.status !== 'CANCELLED',
@@ -49,7 +72,10 @@ export class StatsService implements IStatsUseCase {
 
     async getTotalBalance(userId: string, year: number, month: number): Promise<TotalBalanceResponse> {
         const monthData = await this.getMonthData(userId, year, month)
-        const totalSavings = await this.statsRepository.getSavingsTotals(userId)
+        const personalIds = await this.getPersonalSiblingIds(userId)
+        const totalSavings = personalIds
+            ? await this.statsRepository.getSavingsTotalsForCouple(userId, personalIds)
+            : await this.statsRepository.getSavingsTotals(userId)
 
         return {
             checkingBalance: monthData.balance,
@@ -62,14 +88,20 @@ export class StatsService implements IStatsUseCase {
 
     async getCardInvoices(userId: string, year: number, month: number): Promise<CardInvoiceResponse[]> {
         const cards = await this.statsRepository.getCardsByUserId(userId)
-        const creditCards = cards.filter((c: any) => c.type === 'CREDIT')
+        const creditCards = cards.filter((c: any) => c.hasCredit)
 
         const invoices = await Promise.all(
             creditCards.map(async (card: any) => {
                 const allTransactions = await this.statsRepository.getAllTransactionsByCard(userId, card.id)
 
+                // Num cartão combinado (crédito + débito), só a transação marcada
+                // explicitamente como CREDIT entra na fatura — a de débito é conta
+                // corrente normal. Num cartão só-crédito, tudo conta (inclusive
+                // lançamentos antigos sem paymentMethod, de antes dessa distinção existir).
                 const expenseTransactions = allTransactions.filter(
-                    (t: any) => t.category.type === 'EXPENSE',
+                    (t: any) =>
+                        t.category.type === 'EXPENSE' &&
+                        (!card.hasDebit || t.paymentMethod === 'CREDIT'),
                 )
 
                 const monthTransactions: any[] = []
@@ -129,7 +161,10 @@ export class StatsService implements IStatsUseCase {
     }
 
     async getCategoryBreakdown(userId: string, year: number, month: number): Promise<CategoryBreakdownResponse> {
-        const transactions = await this.statsRepository.getMonthlyTransactions(userId, year, month)
+        const personalIds = await this.getPersonalSiblingIds(userId)
+        const transactions = personalIds
+            ? await this.statsRepository.getMonthlyTransactionsForCouple(userId, personalIds, year, month)
+            : await this.statsRepository.getMonthlyTransactions(userId, year, month)
         const settings = await this.settingRepository.findByUserId(userId)
         const spendingGoal = settings ? Number(settings.spendingGoal) : 0
 

@@ -33,12 +33,14 @@ const getCardController = container.resolve(TOKENS.GetCardController) as Control
 const createCardController = container.resolve(TOKENS.CreateCardController) as Controller
 const updateCardController = container.resolve(TOKENS.UpdateCardController) as Controller
 const deleteCardController = container.resolve(TOKENS.DeleteCardController) as Controller
+const mergeCardController = container.resolve(TOKENS.MergeCardController) as Controller
 
 routes.get('/cards', auth, route(listCardsController))
 routes.get('/cards/:id', auth, route(getCardController))
 routes.post('/cards', auth, route(createCardController))
 routes.put('/cards/:id', auth, route(updateCardController))
 routes.delete('/cards/:id', auth, route(deleteCardController))
+routes.post('/cards/:id/merge', auth, route(mergeCardController))
 
 // Category
 const listCategoriesController = container.resolve(TOKENS.ListCategoriesController) as Controller
@@ -67,6 +69,7 @@ const payFullInvoiceController = container.resolve(TOKENS.PayFullInvoiceControll
 const payPartialInvoiceController = container.resolve(TOKENS.PayPartialInvoiceController) as Controller
 const getPendingController = container.resolve(TOKENS.GetPendingController) as Controller
 const transferController = container.resolve(TOKENS.TransferController) as Controller
+const transferToFamilyMemberController = container.resolve(TOKENS.TransferToFamilyMemberController) as Controller
 
 routes.get('/transactions', auth, route(listTransactionsController))
 routes.get('/transactions/:id', auth, route(getTransactionController))
@@ -81,6 +84,7 @@ routes.post('/transactions/pay-invoice/full', auth, route(payFullInvoiceControll
 routes.post('/transactions/pay-invoice/partial', auth, route(payPartialInvoiceController))
 routes.get('/transactions/pending/visible', auth, route(getPendingController))
 routes.post('/transactions/transfer', auth, route(transferController))
+routes.post('/transactions/transfer-to-family-member', auth, route(transferToFamilyMemberController))
 
 // Goal
 const listGoalsController = container.resolve(TOKENS.ListGoalsController) as Controller

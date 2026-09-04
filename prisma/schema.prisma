@@ -12,9 +12,10 @@ datasource db {
 
 // --- CORE MODELS ---
 
-enum CardType {
-  CREDIT
-  DEBIT
+enum CardKind {
+  CARD
+  CHECKING
+  SAVINGS
 }
 
 enum TransactionType {
@@ -26,6 +27,14 @@ enum TransactionStatus {
   PAID
   PENDING
   CANCELLED
+}
+
+// Só relevante quando a transação está em um cartão combinado (crédito + débito
+// ao mesmo tempo) — diz qual dos dois lados essa transação específica usou.
+// Em cartões de um tipo só, é sempre implícito (não precisa ser perguntado).
+enum PaymentMethod {
+  CREDIT
+  DEBIT
 }
 
 enum RecurrenceType {
@@ -127,7 +136,9 @@ model Card {
   name        String   // Ex: Nubank Platinum
   bankName    String   // Ex: nubank, inter, etc.
   lastDigits  String   @db.VarChar(4)
-  type        CardType
+  hasCredit   Boolean  @default(false)
+  hasDebit    Boolean  @default(false)
+  kind        CardKind @default(CARD)
   color       String
   limit       Decimal? @db.Decimal(10, 2)
   dueDate     Int?     // Dia do vencimento (1-31)
@@ -139,7 +150,7 @@ model Card {
   savings      SavingsGoal[]
 
   @@index([userId])
-  @@index([userId, type])
+  @@index([userId, hasCredit])
 }
 
 model Category {
@@ -171,7 +182,8 @@ model Transaction {
   type               TransactionType
   status             TransactionStatus @default(PAID)
   date               DateTime
-  
+  isCasal            Boolean           @default(false) // Marca um gasto pessoal como do casal, para aparecer agregado na conta do casal
+
   // Recurrence Logic
   recurrence         RecurrenceType    @default(NONE)
   parentId           String?           // For related recurring/installment items
@@ -187,6 +199,7 @@ model Transaction {
   category           Category          @relation(fields: [categoryId], references: [id])
   cardId             String?
   card               Card?             @relation(fields: [cardId], references: [id])
+  paymentMethod      PaymentMethod?
 
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
@@ -224,7 +237,9 @@ model SavingsGoal {
   name          String
   targetAmount  Decimal  @db.Decimal(10, 2)
   currentAmount Decimal  @default(0) @db.Decimal(10, 2)
-  
+  icon          String   @default("PiggyBank")
+  isCasal       Boolean  @default(false) // Reserva compartilhada: entra inteira (com todo o histórico) na conta do casal
+
   // Linked account for this reserve
   cardId        String
   card          Card     @relation(fields: [cardId], references: [id])

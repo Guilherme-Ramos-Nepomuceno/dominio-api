@@ -5,7 +5,9 @@ export interface CreateCardDTO {
     name: string
     bankName: string
     lastDigits: string
-    type: 'CREDIT' | 'DEBIT'
+    hasCredit: boolean
+    hasDebit: boolean
+    kind?: 'CARD' | 'CHECKING' | 'SAVINGS'
     color: string
     limit?: number
     dueDate?: number
@@ -14,6 +16,7 @@ export interface CreateCardDTO {
 export interface CardResponse extends CardWithSavings {
     spentAmount: number
     calculatedBalance: number
+    investmentTotal: number
 }
 
 export interface ICardUseCase {
@@ -22,4 +25,5 @@ export interface ICardUseCase {
     findById(userId: string, id: string): Promise<CardWithSavings>
     update(userId: string, id: string, data: Partial<CreateCardDTO>): Promise<Card>
     delete(userId: string, id: string): Promise<Card>
+    merge(userId: string, primaryId: string, secondaryId: string): Promise<Card>
 }

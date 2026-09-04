@@ -20,6 +20,21 @@ export class SavingsRepository implements ISavingsRepository {
         })
     }
 
+    // Conta do casal: reservas próprias dela, mais as reservas pessoais de cada
+    // parceiro marcadas como "isCasal" (entram inteiras, com todo o histórico).
+    async findAllForCouple(coupleUserId: string, personalUserIds: string[]) {
+        return prisma.savingsGoal.findMany({
+            where: {
+                OR: [
+                    { userId: coupleUserId },
+                    { userId: { in: personalUserIds }, isCasal: true },
+                ],
+            },
+            include: { card: true },
+            orderBy: { createdAt: 'desc' },
+        })
+    }
+
     async findById(id: string) {
         return prisma.savingsGoal.findUnique({
             where: { id },
@@ -45,5 +60,12 @@ export class SavingsRepository implements ISavingsRepository {
             _sum: { currentAmount: true },
         })
         return Number(result._sum.currentAmount || 0)
+    }
+
+    async reassignCard(userId: string, fromCardId: string, toCardId: string) {
+        return prisma.savingsGoal.updateMany({
+            where: { userId, cardId: fromCardId },
+            data: { cardId: toCardId },
+        })
     }
 }

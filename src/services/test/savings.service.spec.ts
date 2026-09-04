@@ -1,10 +1,24 @@
 import { describe, it, expect, vi, beforeEach, Mocked } from 'vitest'
 import { SavingsService } from '../savings.service'
 import { ISavingsRepository, SavingsWithCard } from '../../types/protocols/savings-repository.protocol'
+import { ICardRepository } from '../../types/protocols/card-repository.protocol'
+import { IUserRepository } from '../../types/protocols/user-repository.protocol'
+import { IFamilyRepository } from '../../types/protocols/family-repository.protocol'
 import { AppError } from '../../errors/AppError'
-import { SavingsGoal, Card } from '@prisma/client'
+import { SavingsGoal, Card, User } from '@prisma/client'
 
 const mockDate = new Date()
+
+const mockPersonalUser: User = {
+    id: 'user-id',
+    email: 'user@test.com',
+    name: 'User',
+    passwordHash: 'hash',
+    createdAt: mockDate,
+    updatedAt: mockDate,
+    accountType: 'PERSONAL',
+    familyId: null,
+}
 
 const mockCard: Card = {
     id: 'card-1',
@@ -12,7 +26,9 @@ const mockCard: Card = {
     userId: 'user-id',
     bankName: 'Nubank',
     lastDigits: '1234',
-    type: 'DEBIT',
+    hasCredit: false,
+    hasDebit: true,
+    kind: 'CARD',
     color: '#000000',
     limit: null,
     dueDate: null,
@@ -25,6 +41,7 @@ const mockSavingsWithCard: SavingsWithCard = {
     name: 'Emergency',
     targetAmount: 10000 as any,
     currentAmount: 500 as any,
+    icon: 'PiggyBank',
     cardId: 'card-1',
     userId: 'user-id',
     createdAt: mockDate,
@@ -34,23 +51,55 @@ const mockSavingsWithCard: SavingsWithCard = {
 
 describe('SavingsService', () => {
     let mockSavingsRepository: Mocked<ISavingsRepository>
+    let mockCardRepository: Mocked<ICardRepository>
+    let mockUserRepository: Mocked<IUserRepository>
+    let mockFamilyRepository: Mocked<IFamilyRepository>
     let sut: SavingsService
 
     beforeEach(() => {
         mockSavingsRepository = {
             create: vi.fn(),
             findAll: vi.fn(),
+            findAllForCouple: vi.fn(),
             findById: vi.fn(),
             update: vi.fn(),
             delete: vi.fn(),
             getTotalByUserId: vi.fn(),
         }
 
-        sut = new SavingsService(mockSavingsRepository)
+        mockCardRepository = {
+            create: vi.fn(),
+            findAll: vi.fn(),
+            findById: vi.fn(),
+            update: vi.fn(),
+            delete: vi.fn(),
+        }
+
+        mockUserRepository = {
+            create: vi.fn(),
+            findByEmail: vi.fn(),
+            findById: vi.fn().mockResolvedValue(mockPersonalUser),
+            update: vi.fn(),
+            delete: vi.fn(),
+        }
+
+        mockFamilyRepository = {
+            createFamily: vi.fn(),
+            findFamilyById: vi.fn(),
+            countPersonalMembers: vi.fn(),
+            findCoupleAccount: vi.fn(),
+            createInvite: vi.fn(),
+            findPendingInviteByFamilyId: vi.fn(),
+            findInviteByToken: vi.fn(),
+            updateInvite: vi.fn(),
+        }
+
+        sut = new SavingsService(mockSavingsRepository, mockCardRepository, mockUserRepository, mockFamilyRepository)
     })
 
     describe('create', () => {
         it('should create savings successfully', async () => {
+            mockCardRepository.findById.mockResolvedValueOnce({ ...mockCard, savings: [] } as any)
             mockSavingsRepository.create.mockResolvedValueOnce(mockSavingsWithCard)
             const input = {
                 name: 'Emergency',
@@ -64,6 +113,19 @@ describe('SavingsService', () => {
             expect(mockSavingsRepository.create).toHaveBeenCalledWith({ ...input, userId: 'user-id' })
             expect(result).toEqual(mockSavingsWithCard)
         })
+
+        it('should throw AppError if the card has no debit capability', async () => {
+            mockCardRepository.findById.mockResolvedValueOnce({ ...mockCard, hasDebit: false, hasCredit: true, savings: [] } as any)
+            const input = {
+                name: 'Emergency',
+                targetAmount: 10000,
+                currentAmount: 500,
+                cardId: 'card-1'
+            }
+
+            await expect(sut.create('user-id', input)).rejects.toThrow(AppError)
+            expect(mockSavingsRepository.create).not.toHaveBeenCalled()
+        })
     })
 
     describe('findAll', () => {
@@ -73,6 +135,27 @@ describe('SavingsService', () => {
             const result = await sut.findAll('user-id')
 
             expect(mockSavingsRepository.findAll).toHaveBeenCalledWith('user-id')
+            expect(result).toEqual([mockSavingsWithCard])
+        })
+
+        it('should aggregate the couple account own savings with isCasal-tagged ones from both partners', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce({ ...mockPersonalUser, id: 'couple-id', accountType: 'COUPLE', familyId: 'family-1' })
+            mockFamilyRepository.findFamilyById.mockResolvedValueOnce({
+                id: 'family-1',
+                name: 'Família',
+                createdAt: mockDate,
+                users: [
+                    { ...mockPersonalUser, id: 'partner-a' },
+                    { ...mockPersonalUser, id: 'partner-b' },
+                    { ...mockPersonalUser, id: 'couple-id', accountType: 'COUPLE' },
+                ],
+            })
+            mockSavingsRepository.findAllForCouple.mockResolvedValueOnce([mockSavingsWithCard])
+
+            const result = await sut.findAll('couple-id')
+
+            expect(mockSavingsRepository.findAllForCouple).toHaveBeenCalledWith('couple-id', ['partner-a', 'partner-b'])
+            expect(mockSavingsRepository.findAll).not.toHaveBeenCalled()
             expect(result).toEqual([mockSavingsWithCard])
         })
     })

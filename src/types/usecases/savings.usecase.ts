@@ -6,6 +6,8 @@ export interface CreateSavingsDTO {
     targetAmount: number
     currentAmount?: number
     cardId: string
+    icon?: string
+    isCasal?: boolean
 }
 
 export interface ISavingsUseCase {

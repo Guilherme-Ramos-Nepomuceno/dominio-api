@@ -81,6 +81,28 @@ describe('TransactionRepository', () => {
         })
     })
 
+    describe('findAllForCouple', () => {
+        it('should build an OR where clause combining the couple account and isCasal-tagged partner transactions', async () => {
+            const mockTxs = [{ id: 'tx-1' }]
+            vi.mocked(prisma.transaction.findMany).mockResolvedValueOnce(mockTxs as any)
+
+            const result = await sut.findAllForCouple('couple-id', ['partner-a', 'partner-b'], { type: 'EXPENSE' as const })
+
+            expect(prisma.transaction.findMany).toHaveBeenCalledWith({
+                where: {
+                    OR: [
+                        { userId: 'couple-id' },
+                        { userId: { in: ['partner-a', 'partner-b'] }, isCasal: true },
+                    ],
+                    type: 'EXPENSE',
+                },
+                include: { category: true, card: true, children: true },
+                orderBy: { date: 'desc' },
+            })
+            expect(result).toEqual(mockTxs)
+        })
+    })
+
     describe('findById', () => {
         it('should call prisma.transaction.findUnique', async () => {
             const mockTx = { id: 'tx-1' }
@@ -194,6 +216,20 @@ describe('TransactionRepository', () => {
                 data: { status: 'CANCELLED' },
             })
             expect(result.count).toBe(4)
+        })
+    })
+
+    describe('reassignCard', () => {
+        it('should move every transaction from one card to another', async () => {
+            vi.mocked(prisma.transaction.updateMany).mockResolvedValueOnce({ count: 3 } as any)
+
+            const result = await sut.reassignCard('user-id', 'card-old', 'card-new')
+
+            expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+                where: { userId: 'user-id', cardId: 'card-old' },
+                data: { cardId: 'card-new' },
+            })
+            expect(result.count).toBe(3)
         })
     })
 

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, Mocked } from 'vitest'
 import { AuthService } from '../auth.service'
 import { IUserRepository } from '../../types/protocols/user-repository.protocol'
+import { ICardRepository } from '../../types/protocols/card-repository.protocol'
 import { AppError } from '../../errors/AppError'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
@@ -24,6 +25,7 @@ const mockUser: User = {
 
 describe('AuthService', () => {
     let mockUserRepository: Mocked<IUserRepository>
+    let mockCardRepository: Mocked<ICardRepository>
     let sut: AuthService
 
     beforeEach(() => {
@@ -35,7 +37,15 @@ describe('AuthService', () => {
             delete: vi.fn(),
         }
 
-        sut = new AuthService(mockUserRepository)
+        mockCardRepository = {
+            create: vi.fn(),
+            findAll: vi.fn(),
+            findById: vi.fn(),
+            update: vi.fn(),
+            delete: vi.fn(),
+        }
+
+        sut = new AuthService(mockUserRepository, mockCardRepository)
 
         vi.clearAllMocks()
     })
@@ -60,6 +70,12 @@ describe('AuthService', () => {
                 passwordHash: 'hashed-password',
                 name: 'Test User'
             })
+            expect(mockCardRepository.create).toHaveBeenCalledWith(expect.objectContaining({
+                userId: 'user-id',
+                name: 'Dinheiro',
+                hasCredit: false,
+                hasDebit: true,
+            }))
             expect(response.token).toBe('mocked-token')
             expect(response.user.id).toBe('user-id')
         })

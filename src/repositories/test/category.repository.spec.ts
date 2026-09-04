@@ -55,6 +55,22 @@ describe('CategoryRepository', () => {
         })
     })
 
+    describe('findAllByUserIds', () => {
+        it('should call prisma.category.findMany scoped to the given user ids', async () => {
+            const mockCategories = [{ id: 'cat-1' }]
+
+            vi.mocked(prisma.category.findMany).mockResolvedValueOnce(mockCategories as any)
+
+            const result = await sut.findAllByUserIds(['couple-id', 'partner-a', 'partner-b'])
+
+            expect(prisma.category.findMany).toHaveBeenCalledWith({
+                where: { userId: { in: ['couple-id', 'partner-a', 'partner-b'] } },
+                orderBy: { name: 'asc' },
+            })
+            expect(result).toEqual(mockCategories)
+        })
+    })
+
     describe('findById', () => {
         it('should call prisma.category.findUnique with correct id', async () => {
             const mockCategory = { id: 'cat-1' }

@@ -16,6 +16,16 @@ export class CategoryRepository implements ICategoryRepository {
         })
     }
 
+    // Conta do casal: categorias das próprias transações dela, mais as dos dois
+    // parceiros — necessário para resolver o categoryId das transações "isCasal"
+    // agregadas de cada conta pessoal (elas apontam para categorias pessoais).
+    async findAllByUserIds(userIds: string[]) {
+        return prisma.category.findMany({
+            where: { userId: { in: userIds } },
+            orderBy: { name: 'asc' },
+        })
+    }
+
     async findById(id: string) {
         return prisma.category.findUnique({ where: { id } })
     }

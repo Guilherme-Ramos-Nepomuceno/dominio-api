@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs'
 import { User } from '@prisma/client'
 import { IFamilyRepository } from '../types/protocols/family-repository.protocol'
 import { IUserRepository } from '../types/protocols/user-repository.protocol'
+import { ICardRepository } from '../types/protocols/card-repository.protocol'
 import {
     IFamilyUseCase,
     FamilyInviteResponse,
@@ -25,7 +26,9 @@ export class FamilyService implements IFamilyUseCase {
         @inject(TOKENS.FamilyRepository)
         private familyRepository: IFamilyRepository,
         @inject(TOKENS.UserRepository)
-        private userRepository: IUserRepository
+        private userRepository: IUserRepository,
+        @inject(TOKENS.CardRepository)
+        private cardRepository: ICardRepository
     ) { }
 
     async createInvite(requesterId: string): Promise<FamilyInviteResponse> {
@@ -120,6 +123,19 @@ export class FamilyService implements IFamilyUseCase {
             passwordHash,
             accountType: 'COUPLE',
             family: { connect: { id: requester.familyId } },
+        })
+
+        // Ver comentário equivalente em auth.service.ts — mesma carteira default,
+        // criada aqui uma única vez (a conta do casal só é criada uma vez).
+        await this.cardRepository.create({
+            userId: coupleUser.id,
+            name: 'Dinheiro',
+            bankName: 'cash',
+            lastDigits: '0000',
+            hasCredit: false,
+            hasDebit: true,
+            kind: 'CHECKING',
+            color: '#22c55e',
         })
 
         return toMember(coupleUser)

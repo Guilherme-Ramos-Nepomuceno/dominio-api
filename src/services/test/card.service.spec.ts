@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach, Mocked } from 'vitest'
 import { CardService } from '../card.service'
 import { ICardRepository, CardWithSavings } from '../../types/protocols/card-repository.protocol'
 import { IStatsRepository } from '../../types/protocols/stats-repository.protocol'
+import { ITransactionRepository } from '../../types/protocols/transaction-repository.protocol'
+import { ISavingsRepository } from '../../types/protocols/savings-repository.protocol'
 import { AppError } from '../../errors/AppError'
 import { Card } from '@prisma/client'
 
@@ -13,7 +15,9 @@ const mockCard: Card = {
     userId: 'user-id',
     bankName: 'Nubank',
     lastDigits: '1234',
-    type: 'CREDIT',
+    hasCredit: true,
+    hasDebit: false,
+    kind: 'CARD',
     color: '#000000',
     limit: null,
     dueDate: 10,
@@ -29,6 +33,8 @@ const mockCardWithSavings: CardWithSavings = {
 describe('CardService', () => {
     let mockCardRepository: Mocked<ICardRepository>
     let mockStatsRepository: Mocked<IStatsRepository>
+    let mockTransactionRepository: Mocked<ITransactionRepository>
+    let mockSavingsRepository: Mocked<ISavingsRepository>
     let sut: CardService
 
     beforeEach(() => {
@@ -48,7 +54,35 @@ describe('CardService', () => {
             getAccountBalance: vi.fn(),
         }
 
-        sut = new CardService(mockCardRepository, mockStatsRepository)
+        mockTransactionRepository = {
+            create: vi.fn(),
+            findAll: vi.fn(),
+            findAllForCouple: vi.fn(),
+            findById: vi.fn(),
+            findByParentId: vi.fn(),
+            findPendingByUserId: vi.fn(),
+            findByCardAndMonth: vi.fn(),
+            update: vi.fn(),
+            updateMany: vi.fn(),
+            cancelSeriesFrom: vi.fn(),
+            reassignCard: vi.fn(),
+            delete: vi.fn(),
+            deleteAllByUserId: vi.fn(),
+            countByCategory: vi.fn(),
+        } as any
+
+        mockSavingsRepository = {
+            create: vi.fn(),
+            findAll: vi.fn(),
+            findAllForCouple: vi.fn(),
+            findById: vi.fn(),
+            update: vi.fn(),
+            delete: vi.fn(),
+            getTotalByUserId: vi.fn(),
+            reassignCard: vi.fn(),
+        } as any
+
+        sut = new CardService(mockCardRepository, mockStatsRepository, mockTransactionRepository, mockSavingsRepository)
     })
 
     describe('create', () => {
@@ -58,7 +92,8 @@ describe('CardService', () => {
                 name: 'My Custom Card',
                 bankName: 'Nubank',
                 lastDigits: '1234',
-                type: 'CREDIT' as const,
+                hasCredit: true,
+                hasDebit: false,
                 color: '#000000',
                 dueDate: 10
             }
@@ -73,8 +108,8 @@ describe('CardService', () => {
     describe('findAll', () => {
         it('should return processed cards with expenses for CREDIT cards', async () => {
             mockCardRepository.findAll.mockResolvedValueOnce([
-                { ...mockCard, type: 'CREDIT', savings: [] },
-                { ...mockCard, id: 'card-2', type: 'DEBIT', savings: [] }
+                { ...mockCard, hasCredit: true, hasDebit: false, savings: [] },
+                { ...mockCard, id: 'card-2', hasCredit: false, hasDebit: true, savings: [] }
             ])
 
             mockStatsRepository.getMonthlyTransactions.mockResolvedValueOnce([
@@ -153,6 +188,42 @@ describe('CardService', () => {
             await sut.delete('user-id', 'card-1')
 
             expect(mockCardRepository.delete).toHaveBeenCalledWith('card-1')
+        })
+    })
+
+    describe('merge', () => {
+        it('should throw AppError when merging a card with itself', async () => {
+            await expect(sut.merge('user-id', 'card-1', 'card-1')).rejects.toThrow(AppError)
+            expect(mockCardRepository.findById).not.toHaveBeenCalled()
+        })
+
+        it('should reassign transactions and savings, union capabilities, and delete the secondary card', async () => {
+            const primary = { ...mockCardWithSavings, id: 'card-1', hasCredit: false, hasDebit: true }
+            const secondary = { ...mockCardWithSavings, id: 'card-2', hasCredit: true, hasDebit: false }
+
+            mockCardRepository.findById
+                .mockResolvedValueOnce(primary) // findById(primaryId)
+                .mockResolvedValueOnce(secondary) // findById(secondaryId)
+
+            mockCardRepository.update.mockResolvedValueOnce({ ...primary, hasCredit: true, hasDebit: true })
+
+            const result = await sut.merge('user-id', 'card-1', 'card-2')
+
+            expect(mockTransactionRepository.reassignCard).toHaveBeenCalledWith('user-id', 'card-2', 'card-1')
+            expect(mockSavingsRepository.reassignCard).toHaveBeenCalledWith('user-id', 'card-2', 'card-1')
+            expect(mockCardRepository.update).toHaveBeenCalledWith('card-1', { hasCredit: true, hasDebit: true })
+            expect(mockCardRepository.delete).toHaveBeenCalledWith('card-2')
+            expect(result.hasCredit).toBe(true)
+            expect(result.hasDebit).toBe(true)
+        })
+
+        it('should throw AppError if either card is not found or unauthorized', async () => {
+            mockCardRepository.findById
+                .mockResolvedValueOnce(mockCardWithSavings)
+                .mockResolvedValueOnce(null)
+
+            await expect(sut.merge('user-id', 'card-1', 'card-2')).rejects.toThrow(new AppError('Cartão não encontrado', 404))
+            expect(mockCardRepository.delete).not.toHaveBeenCalled()
         })
     })
 })

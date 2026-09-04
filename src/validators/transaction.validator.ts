@@ -12,4 +12,6 @@ export const transactionSchema = z.object({
     currentInstallment: z.number().int().positive().optional(),
     categoryId: z.string().min(1),
     cardId: z.string().optional(),
+    paymentMethod: z.enum(['CREDIT', 'DEBIT']).optional(),
+    isCasal: z.boolean().optional(),
 })

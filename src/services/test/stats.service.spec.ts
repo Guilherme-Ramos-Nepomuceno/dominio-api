@@ -2,18 +2,38 @@ import { describe, it, expect, vi, beforeEach, Mocked } from 'vitest'
 import { StatsService } from '../stats.service'
 import { IStatsRepository } from '../../types/protocols/stats-repository.protocol'
 import { ISettingRepository } from '../../types/protocols/setting-repository.protocol'
+import { IUserRepository } from '../../types/protocols/user-repository.protocol'
+import { IFamilyRepository } from '../../types/protocols/family-repository.protocol'
+import { User } from '@prisma/client'
+
+const mockDate = new Date()
+
+const mockPersonalUser: User = {
+    id: 'user-id',
+    email: 'user@test.com',
+    name: 'User',
+    passwordHash: 'hash',
+    createdAt: mockDate,
+    updatedAt: mockDate,
+    accountType: 'PERSONAL',
+    familyId: null,
+}
 
 describe('StatsService', () => {
     let mockStatsRepository: Mocked<IStatsRepository>
     let mockSettingRepository: Mocked<ISettingRepository>
+    let mockUserRepository: Mocked<IUserRepository>
+    let mockFamilyRepository: Mocked<IFamilyRepository>
     let sut: StatsService
 
     beforeEach(() => {
         mockStatsRepository = {
             getMonthlyTransactions: vi.fn(),
+            getMonthlyTransactionsForCouple: vi.fn(),
             getAllTransactionsByCard: vi.fn(),
             getCardsByUserId: vi.fn(),
             getSavingsTotals: vi.fn(),
+            getSavingsTotalsForCouple: vi.fn(),
             getAccountBalance: vi.fn(),
         }
 
@@ -22,7 +42,26 @@ describe('StatsService', () => {
             upsert: vi.fn(),
         }
 
-        sut = new StatsService(mockStatsRepository, mockSettingRepository)
+        mockUserRepository = {
+            create: vi.fn(),
+            findByEmail: vi.fn(),
+            findById: vi.fn().mockResolvedValue(mockPersonalUser),
+            update: vi.fn(),
+            delete: vi.fn(),
+        }
+
+        mockFamilyRepository = {
+            createFamily: vi.fn(),
+            findFamilyById: vi.fn(),
+            countPersonalMembers: vi.fn(),
+            findCoupleAccount: vi.fn(),
+            createInvite: vi.fn(),
+            findPendingInviteByFamilyId: vi.fn(),
+            findInviteByToken: vi.fn(),
+            updateInvite: vi.fn(),
+        }
+
+        sut = new StatsService(mockStatsRepository, mockSettingRepository, mockUserRepository, mockFamilyRepository)
     })
 
     describe('getMonthData', () => {
@@ -46,6 +85,30 @@ describe('StatsService', () => {
                 transactionCount: 3 // Only the valid 2 PAID non-transfer + 1 Transfer which counts as PAID transaction
             })
         })
+
+        it('should aggregate personal siblings isCasal transactions when userId is a couple account', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce({ ...mockPersonalUser, id: 'couple-id', accountType: 'COUPLE', familyId: 'family-1' })
+            mockFamilyRepository.findFamilyById.mockResolvedValueOnce({
+                id: 'family-1',
+                users: [
+                    { ...mockPersonalUser, id: 'partner-a' },
+                    { ...mockPersonalUser, id: 'partner-b' },
+                    { ...mockPersonalUser, id: 'couple-id', accountType: 'COUPLE' },
+                ],
+            } as any)
+
+            mockStatsRepository.getMonthlyTransactionsForCouple.mockResolvedValueOnce([
+                { amount: 100, category: { type: 'INCOME' }, status: 'PAID' },
+                { amount: 50, category: { type: 'EXPENSE' }, status: 'PAID' },
+            ] as any)
+
+            const result = await sut.getMonthData('couple-id', 2026, 3)
+
+            expect(mockStatsRepository.getMonthlyTransactionsForCouple).toHaveBeenCalledWith('couple-id', ['partner-a', 'partner-b'], 2026, 3)
+            expect(mockStatsRepository.getMonthlyTransactions).not.toHaveBeenCalled()
+            expect(result.income).toBe(100)
+            expect(result.expense).toBe(50)
+        })
     })
 
     describe('getTotalBalance', () => {
@@ -62,6 +125,29 @@ describe('StatsService', () => {
             expect(result.checkingBalance).toBe(200)
             expect(result.totalSavings).toBe(500)
             expect(result.totalBalance).toBe(700)
+        })
+
+        it('should use couple-aggregated savings totals when userId is a couple account', async () => {
+            mockUserRepository.findById.mockResolvedValue({ ...mockPersonalUser, id: 'couple-id', accountType: 'COUPLE', familyId: 'family-1' })
+            mockFamilyRepository.findFamilyById.mockResolvedValue({
+                id: 'family-1',
+                users: [
+                    { ...mockPersonalUser, id: 'partner-a' },
+                    { ...mockPersonalUser, id: 'couple-id', accountType: 'COUPLE' },
+                ],
+            } as any)
+
+            mockStatsRepository.getMonthlyTransactionsForCouple.mockResolvedValueOnce([
+                { amount: 200, category: { type: 'INCOME' }, status: 'PAID' },
+            ] as any)
+            mockStatsRepository.getSavingsTotalsForCouple.mockResolvedValueOnce(900)
+
+            const result = await sut.getTotalBalance('couple-id', 2026, 3)
+
+            expect(mockStatsRepository.getSavingsTotalsForCouple).toHaveBeenCalledWith('couple-id', ['partner-a'])
+            expect(mockStatsRepository.getSavingsTotals).not.toHaveBeenCalled()
+            expect(result.totalSavings).toBe(900)
+            expect(result.totalBalance).toBe(1100)
         })
     })
 
@@ -134,7 +220,7 @@ describe('StatsService', () => {
     describe('getCardInvoices', () => {
         it('should list specific month invoices for credit cards handling installments correctly', async () => {
             mockStatsRepository.getCardsByUserId.mockResolvedValueOnce([
-                { id: 'card-1', type: 'CREDIT', limit: 1000 } as any
+                { id: 'card-1', hasCredit: true, hasDebit: false, limit: 1000 } as any
             ])
 
             mockStatsRepository.getAllTransactionsByCard.mockResolvedValueOnce([
@@ -169,7 +255,7 @@ describe('StatsService', () => {
 
         it('should handle card without limit and exclude out of bounds installments', async () => {
             mockStatsRepository.getCardsByUserId.mockResolvedValueOnce([
-                { id: 'card-no-limit', type: 'CREDIT', limit: null } as any
+                { id: 'card-no-limit', hasCredit: true, hasDebit: false, limit: null } as any
             ])
 
             mockStatsRepository.getAllTransactionsByCard.mockResolvedValueOnce([
@@ -185,6 +271,25 @@ describe('StatsService', () => {
             expect(result[0].card.id).toBe('card-no-limit')
             expect(result[0].card.limit).toBeNull()
             expect(result[0].transactions).toHaveLength(0) // None match
+        })
+
+        it('should only count CREDIT-side transactions for a combined credit+debit card', async () => {
+            mockStatsRepository.getCardsByUserId.mockResolvedValueOnce([
+                { id: 'card-combo', hasCredit: true, hasDebit: true, limit: 1000 } as any
+            ])
+
+            mockStatsRepository.getAllTransactionsByCard.mockResolvedValueOnce([
+                { amount: 200, category: { type: 'EXPENSE' }, date: new Date(2026, 2, 1, 12, 0, 0), installments: 1, status: 'PAID', paymentMethod: 'CREDIT' },
+                { amount: 300, category: { type: 'EXPENSE' }, date: new Date(2026, 2, 2, 12, 0, 0), installments: 1, status: 'PAID', paymentMethod: 'DEBIT' },
+                // Lançamento antigo, de antes do paymentMethod existir — não conta numa fatura combinada.
+                { amount: 400, category: { type: 'EXPENSE' }, date: new Date(2026, 2, 3, 12, 0, 0), installments: 1, status: 'PAID', paymentMethod: null },
+            ] as any)
+
+            const result = await sut.getCardInvoices('user-id', 2026, 3)
+
+            expect(result).toHaveLength(1)
+            expect(result[0].transactions).toHaveLength(1)
+            expect(result[0].total).toBe(200)
         })
     })
 })

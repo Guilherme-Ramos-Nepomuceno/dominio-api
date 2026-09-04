@@ -18,6 +18,23 @@ export class StatsRepository implements IStatsRepository {
         })
     }
 
+    async getMonthlyTransactionsForCouple(coupleUserId: string, personalUserIds: string[], year: number, month: number) {
+        const startDate = new Date(year, month - 1, 1)
+        const endDate = new Date(year, month, 0, 23, 59, 59, 999)
+
+        return prisma.transaction.findMany({
+            where: {
+                date: { gte: startDate, lte: endDate },
+                OR: [
+                    { userId: coupleUserId },
+                    { userId: { in: personalUserIds }, isCasal: true },
+                ],
+            },
+            include: { category: true, card: true },
+            orderBy: { date: 'desc' },
+        })
+    }
+
     async getAllTransactionsByCard(userId: string, cardId: string) {
         return prisma.transaction.findMany({
             where: { userId, cardId },
@@ -36,6 +53,19 @@ export class StatsRepository implements IStatsRepository {
     async getSavingsTotals(userId: string): Promise<number> {
         const result = await prisma.savingsGoal.aggregate({
             where: { userId },
+            _sum: { currentAmount: true },
+        })
+        return Number(result._sum.currentAmount || 0)
+    }
+
+    async getSavingsTotalsForCouple(coupleUserId: string, personalUserIds: string[]): Promise<number> {
+        const result = await prisma.savingsGoal.aggregate({
+            where: {
+                OR: [
+                    { userId: coupleUserId },
+                    { userId: { in: personalUserIds }, isCasal: true },
+                ],
+            },
             _sum: { currentAmount: true },
         })
         return Number(result._sum.currentAmount || 0)

@@ -1,6 +1,8 @@
 import { injectable, inject } from 'tsyringe'
 import { ICategoryRepository } from '../types/protocols/category-repository.protocol'
 import { ICategoryUseCase, CreateCategoryDTO } from '../types/usecases/category.usecase'
+import { IUserRepository } from '../types/protocols/user-repository.protocol'
+import { IFamilyRepository } from '../types/protocols/family-repository.protocol'
 import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
 import { Category } from '@prisma/client'
@@ -10,13 +12,34 @@ export class CategoryService implements ICategoryUseCase {
     constructor(
         @inject(TOKENS.CategoryRepository)
         private categoryRepository: ICategoryRepository,
+        @inject(TOKENS.UserRepository)
+        private userRepository: IUserRepository,
+        @inject(TOKENS.FamilyRepository)
+        private familyRepository: IFamilyRepository,
     ) { }
 
     async create(userId: string, data: CreateCategoryDTO): Promise<Category> {
         return this.categoryRepository.create({ ...data, userId })
     }
 
+    // Ver comentário equivalente em transaction.service.ts. Aqui não filtramos por
+    // "isCasal" (categoria não tem essa tag) — precisamos de todas as categorias dos
+    // dois parceiros para resolver o categoryId das transações isCasal agregadas.
+    private async getPersonalSiblingIds(userId: string): Promise<string[] | null> {
+        const user = await this.userRepository.findById(userId)
+        if (!user || user.accountType !== 'COUPLE' || !user.familyId) return null
+
+        const family = await this.familyRepository.findFamilyById(user.familyId)
+        if (!family) return null
+
+        return family.users.filter((u) => u.accountType === 'PERSONAL').map((u) => u.id)
+    }
+
     async findAll(userId: string): Promise<Category[]> {
+        const personalIds = await this.getPersonalSiblingIds(userId)
+        if (personalIds) {
+            return this.categoryRepository.findAllByUserIds([userId, ...personalIds])
+        }
         return this.categoryRepository.findAll(userId)
     }
 

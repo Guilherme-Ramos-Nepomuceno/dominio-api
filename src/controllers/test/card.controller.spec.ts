@@ -4,7 +4,8 @@ import {
     GetCardController,
     CreateCardController,
     UpdateCardController,
-    DeleteCardController
+    DeleteCardController,
+    MergeCardController
 } from '../card.controller'
 import { ICardUseCase } from '../../types/usecases/card.usecase'
 import { HttpRequest } from '../../presentation/protocols'
@@ -22,7 +23,9 @@ const mockCard: Card = {
     userId: 'user-id',
     bankName: 'Nubank',
     lastDigits: '1234',
-    type: 'CREDIT',
+    hasCredit: true,
+    hasDebit: false,
+    kind: 'CARD',
     color: '#000000',
     limit: null,
     dueDate: 10,
@@ -38,7 +41,8 @@ const mockCardWithSavings: CardWithSavings = {
 const mockCardResponse: CardResponse = {
     ...mockCardWithSavings,
     spentAmount: 0,
-    calculatedBalance: 0
+    calculatedBalance: 0,
+    investmentTotal: 0
 }
 
 describe('Card Controllers', () => {
@@ -51,6 +55,7 @@ describe('Card Controllers', () => {
             create: vi.fn(),
             update: vi.fn(),
             delete: vi.fn(),
+            merge: vi.fn(),
         } as unknown as Mocked<ICardUseCase>
     })
 
@@ -141,7 +146,7 @@ describe('Card Controllers', () => {
         it('should return 201 on success', async () => {
             const request: HttpRequest = {
                 userId: 'user-id',
-                body: { name: 'My Card', bankName: 'Nubank', lastDigits: '1234', type: 'CREDIT', color: '#000000', limit: 1000, dueDate: 10 }
+                body: { name: 'My Card', bankName: 'Nubank', lastDigits: '1234', hasCredit: true, hasDebit: false, color: '#000000', limit: 1000, dueDate: 10 }
             }
             mockCardService.create.mockResolvedValueOnce(mockCard)
 
@@ -160,7 +165,7 @@ describe('Card Controllers', () => {
         it('should return 500 if an unknown error occurs', async () => {
             const request: HttpRequest = {
                 userId: 'user-id',
-                body: { name: 'My Card', bankName: 'Nubank', lastDigits: '1234', type: 'CREDIT', color: '#000000', limit: 1000, dueDate: 10 }
+                body: { name: 'My Card', bankName: 'Nubank', lastDigits: '1234', hasCredit: true, hasDebit: false, color: '#000000', limit: 1000, dueDate: 10 }
             }
             const err = new Error('Generic error')
             mockCardService.create.mockRejectedValueOnce(err)
@@ -174,7 +179,7 @@ describe('Card Controllers', () => {
         it('should return service error status code if provided', async () => {
             const request: HttpRequest = {
                 userId: 'user-id',
-                body: { name: 'My Card', bankName: 'Nubank', lastDigits: '1234', type: 'CREDIT', color: '#000000', limit: 1000, dueDate: 10 }
+                body: { name: 'My Card', bankName: 'Nubank', lastDigits: '1234', hasCredit: true, hasDebit: false, color: '#000000', limit: 1000, dueDate: 10 }
             }
             mockCardService.create.mockRejectedValueOnce({ statusCode: 400, message: 'Bad request' })
 
@@ -269,6 +274,52 @@ describe('Card Controllers', () => {
 
             expect(response.statusCode).toBe(404)
             expect(response.body).toEqual({ message: 'Not found' })
+        })
+    })
+
+    describe('MergeCardController', () => {
+        let sut: MergeCardController
+
+        beforeEach(() => {
+            sut = new MergeCardController(mockCardService)
+        })
+
+        it('should return 200 with merged card on success', async () => {
+            const request: HttpRequest = { userId: 'user-id', id: 'card-1', body: { mergeCardId: 'card-2' } }
+            mockCardService.merge.mockResolvedValueOnce(mockCard)
+
+            const response = await sut.handle(request)
+
+            expect(response.statusCode).toBe(200)
+            expect(response.body).toEqual(mockCard)
+            expect(mockCardService.merge).toHaveBeenCalledWith('user-id', 'card-1', 'card-2')
+        })
+
+        it('should throw ValidationException on invalid body', async () => {
+            const request: HttpRequest = { userId: 'user-id', id: 'card-1', body: {} }
+
+            await expect(sut.handle(request)).rejects.toThrow(ValidationException)
+        })
+
+        it('should return service error status code if provided', async () => {
+            const request: HttpRequest = { userId: 'user-id', id: 'card-1', body: { mergeCardId: 'card-2' } }
+            mockCardService.merge.mockRejectedValueOnce({ statusCode: 400, message: 'Selecione dois cartões diferentes.' })
+
+            const response = await sut.handle(request)
+
+            expect(response.statusCode).toBe(400)
+            expect(response.body).toEqual({ message: 'Selecione dois cartões diferentes.' })
+        })
+
+        it('should return 500 if an unknown error occurs', async () => {
+            const request: HttpRequest = { userId: 'user-id', id: 'card-1', body: { mergeCardId: 'card-2' } }
+            const err = new Error('Generic error')
+            mockCardService.merge.mockRejectedValueOnce(err)
+
+            const response = await sut.handle(request)
+
+            expect(response.statusCode).toBe(500)
+            expect(response.body).toEqual({ message: err.message, stack: err.stack })
         })
     })
 })

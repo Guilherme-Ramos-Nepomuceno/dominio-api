@@ -39,6 +39,7 @@ export const TOKENS = {
     CreateCardController: 'CreateCardController',
     UpdateCardController: 'UpdateCardController',
     DeleteCardController: 'DeleteCardController',
+    MergeCardController: 'MergeCardController',
 
     // Controllers - Category
     ListCategoriesController: 'ListCategoriesController',
@@ -61,6 +62,7 @@ export const TOKENS = {
     PayPartialInvoiceController: 'PayPartialInvoiceController',
     GetPendingController: 'GetPendingController',
     TransferController: 'TransferController',
+    TransferToFamilyMemberController: 'TransferToFamilyMemberController',
 
     // Controllers - Goal
     ListGoalsController: 'ListGoalsController',

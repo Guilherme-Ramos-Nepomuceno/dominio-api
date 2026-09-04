@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, Mocked } from 'vitest'
 import { FamilyService } from '../family.service'
 import { IFamilyRepository } from '../../types/protocols/family-repository.protocol'
 import { IUserRepository } from '../../types/protocols/user-repository.protocol'
+import { ICardRepository } from '../../types/protocols/card-repository.protocol'
 import { AppError } from '../../errors/AppError'
 import { User, Family, FamilyInvite } from '@prisma/client'
 
@@ -44,6 +45,7 @@ function makeInvite(overrides: Partial<FamilyInvite> = {}): FamilyInvite {
 describe('FamilyService', () => {
     let mockFamilyRepository: Mocked<IFamilyRepository>
     let mockUserRepository: Mocked<IUserRepository>
+    let mockCardRepository: Mocked<ICardRepository>
     let sut: FamilyService
 
     beforeEach(() => {
@@ -66,7 +68,15 @@ describe('FamilyService', () => {
             delete: vi.fn(),
         }
 
-        sut = new FamilyService(mockFamilyRepository, mockUserRepository)
+        mockCardRepository = {
+            create: vi.fn(),
+            findAll: vi.fn(),
+            findById: vi.fn(),
+            update: vi.fn(),
+            delete: vi.fn(),
+        }
+
+        sut = new FamilyService(mockFamilyRepository, mockUserRepository, mockCardRepository)
     })
 
     describe('createInvite', () => {
@@ -237,6 +247,12 @@ describe('FamilyService', () => {
             expect(mockUserRepository.create).toHaveBeenCalledWith(
                 expect.objectContaining({ accountType: 'COUPLE', family: { connect: { id: 'family-1' } } })
             )
+            expect(mockCardRepository.create).toHaveBeenCalledWith(expect.objectContaining({
+                userId: 'couple-1',
+                name: 'Dinheiro',
+                hasCredit: false,
+                hasDebit: true,
+            }))
         })
     })
 

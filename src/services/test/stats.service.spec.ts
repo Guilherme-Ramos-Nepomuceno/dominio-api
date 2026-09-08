@@ -218,51 +218,49 @@ describe('StatsService', () => {
     })
 
     describe('getCardInvoices', () => {
-        it('should list specific month invoices for credit cards handling installments correctly', async () => {
+        it('should list transactions matching the target month, using each installment\'s own stored date and amount as-is', async () => {
             mockStatsRepository.getCardsByUserId.mockResolvedValueOnce([
                 { id: 'card-1', hasCredit: true, hasDebit: false, limit: 1000 } as any
             ])
 
             mockStatsRepository.getAllTransactionsByCard.mockResolvedValueOnce([
-                // Expired single transaction (should be ignored)
+                // Own date falls in a different month — should be ignored
                 { amount: 100, category: { type: 'EXPENSE' }, date: new Date(2026, 1, 1, 12, 0, 0), installments: 1, status: 'PAID' },
                 // Matching single transaction
                 { amount: 200, category: { type: 'EXPENSE' }, date: new Date(2026, 2, 1, 12, 0, 0), installments: 1, status: 'PENDING' },
-                // Matching installment transaction (Month 2 of 10) starting in Feb 2026 -> Mar 2026 is month 2.
-                { amount: 1000, category: { type: 'EXPENSE' }, date: new Date(2026, 1, 5, 12, 0, 0), installments: 10, status: 'PAID' },
+                // Installment #2 of 10 — addTransaction already stores it as its own row,
+                // already divided (1000/10=100) and already dated to its real due month.
+                { amount: 100, category: { type: 'EXPENSE' }, date: new Date(2026, 2, 5, 12, 0, 0), installments: 10, currentInstallment: 2, status: 'PAID' },
             ] as any)
 
             const result = await sut.getCardInvoices('user-id', 2026, 3)
 
             expect(result).toHaveLength(1)
             expect(result[0].card.id).toBe('card-1')
-            // Single matches 1, Installment matches 1
             expect(result[0].transactions).toHaveLength(2)
 
-            const currentInstallmentTx = result[0].transactions.find((t: any) => t.installments === 10)
-            expect(currentInstallmentTx).toBeDefined()
-            expect(currentInstallmentTx.currentInstallment).toBe(2)
-            expect(currentInstallmentTx.amount).toBe(100) // 1000 / 10
+            const installmentTx = result[0].transactions.find((t: any) => t.installments === 10)
+            expect(installmentTx).toBeDefined()
+            expect(installmentTx.currentInstallment).toBe(2)
+            expect(installmentTx.amount).toBe(100) // stored as-is, not divided again
 
             // Pending sum
             expect(result[0].totalPending).toBe(200)
 
             // Total sum
             expect(result[0].total).toBe(300) // 200 pending + 100 installment
-            // Total sum
-            expect(result[0].total).toBe(300) // 200 pending + 100 installment
         })
 
-        it('should handle card without limit and exclude out of bounds installments', async () => {
+        it('should handle card without limit and exclude transactions outside the target month', async () => {
             mockStatsRepository.getCardsByUserId.mockResolvedValueOnce([
                 { id: 'card-no-limit', hasCredit: true, hasDebit: false, limit: null } as any
             ])
 
             mockStatsRepository.getAllTransactionsByCard.mockResolvedValueOnce([
-                // Installment transaction ending before the target month
-                { amount: 1000, category: { type: 'EXPENSE' }, date: new Date(2025, 1, 1, 12, 0, 0), installments: 5, status: 'PAID' },
-                // Installment transaction starting after the target month
-                { amount: 1000, category: { type: 'EXPENSE' }, date: new Date(2026, 6, 1, 12, 0, 0), installments: 5, status: 'PAID' },
+                // Own due date is in a past month
+                { amount: 200, category: { type: 'EXPENSE' }, date: new Date(2025, 1, 1, 12, 0, 0), installments: 5, currentInstallment: 1, status: 'PAID' },
+                // Own due date is in a future month
+                { amount: 200, category: { type: 'EXPENSE' }, date: new Date(2026, 6, 1, 12, 0, 0), installments: 5, currentInstallment: 1, status: 'PAID' },
             ] as any)
 
             const result = await sut.getCardInvoices('user-id', 2026, 3)

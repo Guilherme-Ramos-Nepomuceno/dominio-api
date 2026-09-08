@@ -104,34 +104,15 @@ export class StatsService implements IStatsUseCase {
                         (!card.hasDebit || t.paymentMethod === 'CREDIT'),
                 )
 
-                const monthTransactions: any[] = []
-
-                expenseTransactions.forEach((t: any) => {
-                    const transactionDate = new Date(t.date)
-                    const tYear = transactionDate.getFullYear()
-                    const tMonth = transactionDate.getMonth() + 1
-                    const installments = t.installments && t.installments > 1 ? t.installments : 1
-
-                    if (installments === 1) {
-                        if (tYear === year && tMonth === month) {
-                            monthTransactions.push({
-                                ...t,
-                                amount: Number(t.amount),
-                            })
-                        }
-                    } else {
-                        const monthDiff = (year - tYear) * 12 + (month - tMonth)
-                        if (monthDiff >= 0 && monthDiff < installments) {
-                            const installmentAmount = Number(t.amount) / installments
-                            monthTransactions.push({
-                                ...t,
-                                amount: installmentAmount,
-                                currentInstallment: monthDiff + 1,
-                                originalDate: t.date,
-                            })
-                        }
-                    }
-                })
+                // Cada parcela já é sua própria transação, com data e valor corretos
+                // (o frontend já cria uma linha por parcela ao lançar) — não precisa
+                // (e não deve) recalcular mês/valor aqui, só filtrar pelo mês/ano.
+                const monthTransactions: any[] = expenseTransactions
+                    .filter((t: any) => {
+                        const transactionDate = new Date(t.date)
+                        return transactionDate.getFullYear() === year && transactionDate.getMonth() + 1 === month
+                    })
+                    .map((t: any) => ({ ...t, amount: Number(t.amount) }))
 
                 const total = monthTransactions.reduce((sum: number, t: any) => sum + t.amount, 0)
                 const pendingTransactions = monthTransactions.filter((t: any) => t.status === 'PENDING')

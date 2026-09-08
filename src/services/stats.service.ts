@@ -101,6 +101,7 @@ export class StatsService implements IStatsUseCase {
                 const expenseTransactions = allTransactions.filter(
                     (t: any) =>
                         t.category.type === 'EXPENSE' &&
+                        t.status !== 'CANCELLED' &&
                         (!card.hasDebit || t.paymentMethod === 'CREDIT'),
                 )
 

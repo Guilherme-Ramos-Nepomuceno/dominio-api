@@ -132,6 +132,21 @@ describe('CardService', () => {
             expect(result[1].spentAmount).toBe(0)
             expect(result[1].calculatedBalance).toBe(500)
         })
+
+        it('should not count a cancelled transaction against spentAmount', async () => {
+            mockCardRepository.findAll.mockResolvedValueOnce([
+                { ...mockCard, hasCredit: true, hasDebit: false, savings: [] },
+            ])
+
+            mockStatsRepository.getMonthlyTransactions.mockResolvedValueOnce([
+                { amount: 100, cardId: 'card-1', status: 'PAID', category: { type: 'EXPENSE' } } as any,
+                { amount: 300, cardId: 'card-1', status: 'CANCELLED', category: { type: 'EXPENSE' } } as any,
+            ])
+
+            const result = await sut.findAll('user-id')
+
+            expect(result[0].spentAmount).toBe(100)
+        })
     })
 
     describe('findById', () => {

@@ -43,7 +43,7 @@ export class CardService implements ICardUseCase {
                         now.getMonth() + 1,
                     )
                     spentAmount = monthTransactions
-                        .filter((t) => t.cardId === card.id && (t.category as any)?.type === 'EXPENSE')
+                        .filter((t) => t.cardId === card.id && t.status !== 'CANCELLED' && (t.category as any)?.type === 'EXPENSE')
                         .reduce((sum, t) => sum + Number(t.amount), 0)
                 }
                 if (card.hasDebit) {

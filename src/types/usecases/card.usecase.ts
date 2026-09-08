@@ -11,6 +11,7 @@ export interface CreateCardDTO {
     color: string
     limit?: number
     dueDate?: number
+    closingDate?: number
 }
 
 export interface CardResponse extends CardWithSavings {

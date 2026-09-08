@@ -7,6 +7,8 @@ import { IStatsRepository } from '../types/protocols/stats-repository.protocol'
 import { ITransactionRepository } from '../types/protocols/transaction-repository.protocol'
 import { ISavingsRepository } from '../types/protocols/savings-repository.protocol'
 import { Card } from '@prisma/client'
+import { getInvoiceMonth } from '../utils/invoice-date'
+import { getBankInvoiceDefaults } from '../utils/bank-invoice-defaults'
 
 @injectable()
 export class CardService implements ICardUseCase {
@@ -22,6 +24,18 @@ export class CardService implements ICardUseCase {
     ) { }
 
     async create(userId: string, data: CreateCardDTO): Promise<Card> {
+        // Sem fechamento/vencimento informados, usa um padrão aproximado por
+        // banco — só um ponto de partida, editável a qualquer momento (no
+        // cartão, ou por fatura individual, quando o real divergir um pouco).
+        if (data.hasCredit && (data.closingDate === undefined || data.dueDate === undefined)) {
+            const fallback = getBankInvoiceDefaults(data.bankName)
+            data = {
+                ...data,
+                closingDate: data.closingDate ?? fallback.closingDate,
+                dueDate: data.dueDate ?? fallback.dueDate,
+            }
+        }
+
         return this.cardRepository.create({ ...data, userId })
     }
 
@@ -37,14 +51,19 @@ export class CardService implements ICardUseCase {
                 // Cartão combinado (crédito + débito) recebe os dois cálculos ao
                 // mesmo tempo — antes era um `if/else`, mutuamente exclusivo.
                 if (card.hasCredit) {
-                    const monthTransactions = await this.statsRepository.getMonthlyTransactions(
-                        userId,
-                        now.getFullYear(),
-                        now.getMonth() + 1,
-                    )
-                    spentAmount = monthTransactions
-                        .filter((t) => t.cardId === card.id && t.status !== 'CANCELLED' && (t.category as any)?.type === 'EXPENSE')
-                        .reduce((sum, t) => sum + Number(t.amount), 0)
+                    // A fatura "atual" (ainda aberta) considera o dia de fechamento do
+                    // cartão — se hoje já passou do fechamento, a fatura em aberto já
+                    // é a do mês seguinte, então compras de hoje já entram nela.
+                    const currentInvoice = getInvoiceMonth(now, card.closingDate)
+                    const cardTransactions = await this.statsRepository.getAllTransactionsByCard(userId, card.id)
+                    spentAmount = cardTransactions
+                        .filter((t: any) => {
+                            if (t.status === 'CANCELLED') return false
+                            if (t.category?.type !== 'EXPENSE') return false
+                            const invoice = getInvoiceMonth(new Date(t.date), card.closingDate)
+                            return invoice.year === currentInvoice.year && invoice.month === currentInvoice.month
+                        })
+                        .reduce((sum: number, t: any) => sum + Number(t.amount), 0)
                 }
                 if (card.hasDebit) {
                     calculatedBalance = await this.statsRepository.getAccountBalance(userId, card.id)

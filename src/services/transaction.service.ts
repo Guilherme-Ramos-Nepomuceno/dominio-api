@@ -5,6 +5,7 @@ import { IUserRepository } from '../types/protocols/user-repository.protocol'
 import { IFamilyRepository } from '../types/protocols/family-repository.protocol'
 import { ICardRepository } from '../types/protocols/card-repository.protocol'
 import { ICategoryRepository } from '../types/protocols/category-repository.protocol'
+import { IInvoiceUseCase } from '../types/usecases/invoice.usecase'
 import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
 
@@ -21,10 +22,26 @@ export class TransactionService implements ITransactionUseCase {
         private cardRepository: ICardRepository,
         @inject(TOKENS.CategoryRepository)
         private categoryRepository: ICategoryRepository,
+        @inject(TOKENS.InvoiceService)
+        private invoiceService: IInvoiceUseCase,
     ) { }
 
+    // Compras no crédito (cartão só-crédito, ou combinado com o lado crédito
+    // explicitamente escolhido) são atribuídas à fatura correta já na criação —
+    // ajustável depois via "mover para fatura seguinte/anterior".
+    private async resolveInvoiceId(data: CreateTransactionDTO): Promise<string | undefined> {
+        if (!data.cardId || data.type !== 'EXPENSE') return undefined
+
+        const card = await this.cardRepository.findById(data.cardId)
+        if (!card || !card.hasCredit) return undefined
+        if (card.hasDebit && data.paymentMethod !== 'CREDIT') return undefined
+
+        return this.invoiceService.resolveInvoiceIdForDate(data.cardId, new Date(data.date))
+    }
+
     async create(userId: string, data: CreateTransactionDTO): Promise<TransactionWithDetails> {
-        return this.transactionRepository.create({ ...data, userId })
+        const invoiceId = await this.resolveInvoiceId(data)
+        return this.transactionRepository.create({ ...data, userId, invoiceId })
     }
 
     // Se `userId` for a conta do casal, agrega às próprias transações dela as
@@ -66,8 +83,21 @@ export class TransactionService implements ITransactionUseCase {
     }
 
     async update(userId: string, id: string, data: Partial<CreateTransactionDTO>): Promise<TransactionWithDetails> {
-        await this.findById(userId, id)
-        return this.transactionRepository.update(id, data)
+        const current = await this.findById(userId, id)
+
+        // Só recalcula a fatura se a data ou o cartão mudaram — senão preserva o
+        // que já estava (inclusive um "mover para fatura seguinte/anterior" manual).
+        let invoiceId: string | undefined | null
+        if (data.date !== undefined || data.cardId !== undefined) {
+            invoiceId = await this.resolveInvoiceId({
+                type: data.type ?? current.type,
+                cardId: data.cardId !== undefined ? data.cardId : (current.cardId ?? undefined),
+                paymentMethod: data.paymentMethod !== undefined ? data.paymentMethod : (current.paymentMethod ?? undefined),
+                date: data.date ?? current.date,
+            } as CreateTransactionDTO) ?? null
+        }
+
+        return this.transactionRepository.update(id, invoiceId !== undefined ? { ...data, invoiceId } : data)
     }
 
     async delete(userId: string, id: string): Promise<void> {

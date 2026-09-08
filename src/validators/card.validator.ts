@@ -10,6 +10,7 @@ export const cardBaseSchema = z.object({
     color: z.string().min(1),
     limit: z.number().optional(),
     dueDate: z.number().min(1).max(31).optional(),
+    closingDate: z.number().min(1).max(31).optional(),
 })
 
 // Usado na criação: exige pelo menos crédito ou débito, e impede conta

@@ -10,6 +10,7 @@ import { SavingsRepository } from '../repositories/savings.repository'
 import { SettingRepository } from '../repositories/setting.repository'
 import { StatsRepository } from '../repositories/stats.repository'
 import { FamilyRepository } from '../repositories/family.repository'
+import { InvoiceRepository } from '../repositories/invoice.repository'
 
 container.registerSingleton(TOKENS.UserRepository, UserRepository)
 container.registerSingleton(TOKENS.CardRepository, CardRepository)
@@ -20,3 +21,4 @@ container.registerSingleton(TOKENS.SavingsRepository, SavingsRepository)
 container.registerSingleton(TOKENS.SettingRepository, SettingRepository)
 container.registerSingleton(TOKENS.StatsRepository, StatsRepository)
 container.registerSingleton(TOKENS.FamilyRepository, FamilyRepository)
+container.registerSingleton(TOKENS.InvoiceRepository, InvoiceRepository)

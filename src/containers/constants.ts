@@ -9,6 +9,7 @@ export const TOKENS = {
     SettingRepository: 'SettingRepository',
     StatsRepository: 'StatsRepository',
     FamilyRepository: 'FamilyRepository',
+    InvoiceRepository: 'InvoiceRepository',
 
     // Services
     AuthService: 'AuthService',
@@ -23,6 +24,7 @@ export const TOKENS = {
     StatsService: 'StatsService',
     FamilyService: 'FamilyService',
     FamilyAccessService: 'FamilyAccessService',
+    InvoiceService: 'InvoiceService',
 
     // Controllers - Auth
     RegisterController: 'RegisterController',
@@ -63,6 +65,11 @@ export const TOKENS = {
     GetPendingController: 'GetPendingController',
     TransferController: 'TransferController',
     TransferToFamilyMemberController: 'TransferToFamilyMemberController',
+    MoveTransactionInvoiceController: 'MoveTransactionInvoiceController',
+
+    // Controllers - Invoice
+    GetInvoiceController: 'GetInvoiceController',
+    UpdateInvoiceController: 'UpdateInvoiceController',
 
     // Controllers - Goal
     ListGoalsController: 'ListGoalsController',

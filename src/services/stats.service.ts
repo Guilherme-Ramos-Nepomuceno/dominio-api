@@ -4,7 +4,9 @@ import { ISettingRepository } from '../types/protocols/setting-repository.protoc
 import { IUserRepository } from '../types/protocols/user-repository.protocol'
 import { IFamilyRepository } from '../types/protocols/family-repository.protocol'
 import { IStatsUseCase, MonthDataResponse, TotalBalanceResponse, CardInvoiceResponse, CategoryBreakdownResponse, CategoryAlertsResponse } from '../types/usecases/stats.usecase'
+import { IInvoiceUseCase } from '../types/usecases/invoice.usecase'
 import { TOKENS } from '../containers/constants'
+import { getInvoiceMonth } from '../utils/invoice-date'
 
 @injectable()
 export class StatsService implements IStatsUseCase {
@@ -17,6 +19,8 @@ export class StatsService implements IStatsUseCase {
         private userRepository: IUserRepository,
         @inject(TOKENS.FamilyRepository)
         private familyRepository: IFamilyRepository,
+        @inject(TOKENS.InvoiceService)
+        private invoiceService: IInvoiceUseCase,
     ) { }
 
     // Ver comentário equivalente em transaction.service.ts. Sem isso, os totais da
@@ -93,6 +97,7 @@ export class StatsService implements IStatsUseCase {
         const invoices = await Promise.all(
             creditCards.map(async (card: any) => {
                 const allTransactions = await this.statsRepository.getAllTransactionsByCard(userId, card.id)
+                const targetInvoice = await this.invoiceService.getOrCreateInvoice(userId, card.id, year, month)
 
                 // Num cartão combinado (crédito + débito), só a transação marcada
                 // explicitamente como CREDIT entra na fatura — a de débito é conta
@@ -107,11 +112,16 @@ export class StatsService implements IStatsUseCase {
 
                 // Cada parcela já é sua própria transação, com data e valor corretos
                 // (o frontend já cria uma linha por parcela ao lançar) — não precisa
-                // (e não deve) recalcular mês/valor aqui, só filtrar pelo mês/ano.
+                // (e não deve) recalcular mês/valor aqui, só filtrar pela fatura em
+                // que ela cai. Transações novas já têm invoiceId atribuído na criação
+                // (respeita edição manual da fatura, ou "mover para fatura seguinte/
+                // anterior"); lançamentos antigos sem invoiceId caem no cálculo pelo
+                // dia de fechamento do cartão, como antes.
                 const monthTransactions: any[] = expenseTransactions
                     .filter((t: any) => {
-                        const transactionDate = new Date(t.date)
-                        return transactionDate.getFullYear() === year && transactionDate.getMonth() + 1 === month
+                        if (t.invoiceId) return t.invoiceId === targetInvoice.id
+                        const invoice = getInvoiceMonth(new Date(t.date), card.closingDate)
+                        return invoice.year === year && invoice.month === month
                     })
                     .map((t: any) => ({ ...t, amount: Number(t.amount) }))
 

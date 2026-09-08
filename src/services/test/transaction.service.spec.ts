@@ -5,6 +5,7 @@ import { IUserRepository } from '../../types/protocols/user-repository.protocol'
 import { IFamilyRepository } from '../../types/protocols/family-repository.protocol'
 import { ICardRepository } from '../../types/protocols/card-repository.protocol'
 import { ICategoryRepository } from '../../types/protocols/category-repository.protocol'
+import { IInvoiceUseCase } from '../../types/usecases/invoice.usecase'
 import { AppError } from '../../errors/AppError'
 import { User } from '@prisma/client'
 
@@ -47,6 +48,7 @@ describe('TransactionService', () => {
     let mockFamilyRepository: Mocked<IFamilyRepository>
     let mockCardRepository: Mocked<ICardRepository>
     let mockCategoryRepository: Mocked<ICategoryRepository>
+    let mockInvoiceService: Mocked<IInvoiceUseCase>
     let sut: TransactionService
 
     beforeEach(() => {
@@ -103,7 +105,14 @@ describe('TransactionService', () => {
             hasTransactions: vi.fn(),
         }
 
-        sut = new TransactionService(mockTransactionRepository, mockUserRepository, mockFamilyRepository, mockCardRepository, mockCategoryRepository)
+        mockInvoiceService = {
+            getOrCreateInvoice: vi.fn(),
+            resolveInvoiceIdForDate: vi.fn(),
+            updateInvoice: vi.fn(),
+            moveTransactionInvoice: vi.fn(),
+        }
+
+        sut = new TransactionService(mockTransactionRepository, mockUserRepository, mockFamilyRepository, mockCardRepository, mockCategoryRepository, mockInvoiceService)
     })
 
     describe('create', () => {
@@ -122,6 +131,72 @@ describe('TransactionService', () => {
 
             expect(mockTransactionRepository.create).toHaveBeenCalledWith({ ...input, userId: 'user-id' })
             expect(result).toEqual(mockTransaction)
+        })
+
+        it('should resolve and assign the invoice for a credit-only card expense', async () => {
+            mockCardRepository.findById.mockResolvedValueOnce({ id: 'card-1', hasCredit: true, hasDebit: false } as any)
+            mockInvoiceService.resolveInvoiceIdForDate.mockResolvedValueOnce('invoice-1')
+            mockTransactionRepository.create.mockResolvedValueOnce(mockTransaction)
+
+            const input = {
+                description: 'Compra no crédito',
+                amount: 100,
+                type: 'EXPENSE' as const,
+                date: mockDate,
+                categoryId: 'cat-1',
+                cardId: 'card-1',
+            }
+
+            await sut.create('user-id', input)
+
+            expect(mockInvoiceService.resolveInvoiceIdForDate).toHaveBeenCalledWith('card-1', mockDate)
+            expect(mockTransactionRepository.create).toHaveBeenCalledWith(expect.objectContaining({ invoiceId: 'invoice-1' }))
+        })
+
+        it('should not resolve an invoice for a debit-only card expense', async () => {
+            mockCardRepository.findById.mockResolvedValueOnce({ id: 'card-1', hasCredit: false, hasDebit: true } as any)
+            mockTransactionRepository.create.mockResolvedValueOnce(mockTransaction)
+
+            const input = {
+                description: 'Compra no débito',
+                amount: 100,
+                type: 'EXPENSE' as const,
+                date: mockDate,
+                categoryId: 'cat-1',
+                cardId: 'card-1',
+            }
+
+            await sut.create('user-id', input)
+
+            expect(mockInvoiceService.resolveInvoiceIdForDate).not.toHaveBeenCalled()
+        })
+
+        it('should only resolve an invoice for the CREDIT side of a combined card', async () => {
+            mockCardRepository.findById.mockResolvedValue({ id: 'card-combo', hasCredit: true, hasDebit: true } as any)
+            mockTransactionRepository.create.mockResolvedValue(mockTransaction)
+
+            await sut.create('user-id', {
+                description: 'Débito no cartão combinado',
+                amount: 100,
+                type: 'EXPENSE' as const,
+                date: mockDate,
+                categoryId: 'cat-1',
+                cardId: 'card-combo',
+                paymentMethod: 'DEBIT' as const,
+            })
+            expect(mockInvoiceService.resolveInvoiceIdForDate).not.toHaveBeenCalled()
+
+            mockInvoiceService.resolveInvoiceIdForDate.mockResolvedValueOnce('invoice-1')
+            await sut.create('user-id', {
+                description: 'Crédito no cartão combinado',
+                amount: 100,
+                type: 'EXPENSE' as const,
+                date: mockDate,
+                categoryId: 'cat-1',
+                cardId: 'card-combo',
+                paymentMethod: 'CREDIT' as const,
+            })
+            expect(mockInvoiceService.resolveInvoiceIdForDate).toHaveBeenCalledTimes(1)
         })
     })
 
@@ -230,6 +305,29 @@ describe('TransactionService', () => {
 
             expect(mockTransactionRepository.update).toHaveBeenCalledWith('tx-1', { amount: 200 })
             expect(result.amount).toBe(200 as any)
+        })
+
+        it('should re-resolve the invoice when the date changes on a credit-card transaction', async () => {
+            const newDate = new Date(2026, 5, 1)
+            mockTransactionRepository.findById.mockResolvedValueOnce({ ...mockTransaction, cardId: 'card-1', type: 'EXPENSE' })
+            mockCardRepository.findById.mockResolvedValueOnce({ id: 'card-1', hasCredit: true, hasDebit: false } as any)
+            mockInvoiceService.resolveInvoiceIdForDate.mockResolvedValueOnce('invoice-2')
+            mockTransactionRepository.update.mockResolvedValueOnce(mockTransaction)
+
+            await sut.update('user-id', 'tx-1', { date: newDate })
+
+            expect(mockInvoiceService.resolveInvoiceIdForDate).toHaveBeenCalledWith('card-1', newDate)
+            expect(mockTransactionRepository.update).toHaveBeenCalledWith('tx-1', { date: newDate, invoiceId: 'invoice-2' })
+        })
+
+        it('should not re-resolve the invoice when unrelated fields change (preserves a manual move)', async () => {
+            mockTransactionRepository.findById.mockResolvedValueOnce({ ...mockTransaction, cardId: 'card-1', type: 'EXPENSE' })
+            mockTransactionRepository.update.mockResolvedValueOnce(mockTransaction)
+
+            await sut.update('user-id', 'tx-1', { description: 'Novo nome' })
+
+            expect(mockInvoiceService.resolveInvoiceIdForDate).not.toHaveBeenCalled()
+            expect(mockTransactionRepository.update).toHaveBeenCalledWith('tx-1', { description: 'Novo nome' })
         })
     })
 

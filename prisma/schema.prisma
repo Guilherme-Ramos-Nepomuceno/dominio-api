@@ -142,15 +142,41 @@ model Card {
   color       String
   limit       Decimal? @db.Decimal(10, 2)
   dueDate     Int?     // Dia do vencimento (1-31)
+  closingDate Int?     // Dia de fechamento da fatura (1-31) — compras a partir desse dia entram na fatura do mês seguinte
 
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   transactions Transaction[]
   savings      SavingsGoal[]
+  invoices     Invoice[]
 
   @@index([userId])
   @@index([userId, hasCredit])
+}
+
+// Ocorrência real de uma fatura (um cartão + um mês). Gerada sob demanda (na
+// primeira vez que uma transação ou consulta precisa dela) com as datas
+// calculadas a partir do padrão do cartão (Card.closingDate/dueDate) — mas,
+// diferente do cartão, pode ser editada individualmente (ex: "esse mês o
+// Nubank fechou um dia depois"), sem afetar as demais faturas desse cartão.
+model Invoice {
+  id          String   @id @default(cuid())
+  cardId      String
+  card        Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  year        Int
+  month       Int      // 1-12
+  closingDate DateTime // Data real de fechamento desta fatura específica
+  dueDate     DateTime // Data real de vencimento desta fatura específica
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  transactions Transaction[]
+
+  @@unique([cardId, year, month])
+  @@index([cardId])
 }
 
 model Category {
@@ -200,6 +226,11 @@ model Transaction {
   cardId             String?
   card               Card?             @relation(fields: [cardId], references: [id])
   paymentMethod      PaymentMethod?
+  // Fatura em que essa transação (lado crédito) efetivamente entra — atribuída
+  // na criação, e ajustável depois via "mover para fatura seguinte/anterior".
+  // Nula em transações antigas (de antes dessa feature) e em débito/dinheiro.
+  invoiceId          String?
+  invoice            Invoice?          @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
 
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
@@ -210,6 +241,7 @@ model Transaction {
   @@index([categoryId])
   @@index([parentId])
   @@index([status])
+  @@index([invoiceId])
 }
 
 model Goal {

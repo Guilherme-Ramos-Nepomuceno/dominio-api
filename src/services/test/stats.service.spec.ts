@@ -4,6 +4,7 @@ import { IStatsRepository } from '../../types/protocols/stats-repository.protoco
 import { ISettingRepository } from '../../types/protocols/setting-repository.protocol'
 import { IUserRepository } from '../../types/protocols/user-repository.protocol'
 import { IFamilyRepository } from '../../types/protocols/family-repository.protocol'
+import { IInvoiceUseCase } from '../../types/usecases/invoice.usecase'
 import { User } from '@prisma/client'
 
 const mockDate = new Date()
@@ -24,6 +25,7 @@ describe('StatsService', () => {
     let mockSettingRepository: Mocked<ISettingRepository>
     let mockUserRepository: Mocked<IUserRepository>
     let mockFamilyRepository: Mocked<IFamilyRepository>
+    let mockInvoiceService: Mocked<IInvoiceUseCase>
     let sut: StatsService
 
     beforeEach(() => {
@@ -61,7 +63,14 @@ describe('StatsService', () => {
             updateInvite: vi.fn(),
         }
 
-        sut = new StatsService(mockStatsRepository, mockSettingRepository, mockUserRepository, mockFamilyRepository)
+        mockInvoiceService = {
+            getOrCreateInvoice: vi.fn().mockResolvedValue({ id: 'invoice-default', cardId: 'card-1', year: 2026, month: 3, closingDate: new Date(), dueDate: new Date() }),
+            resolveInvoiceIdForDate: vi.fn(),
+            updateInvoice: vi.fn(),
+            moveTransactionInvoice: vi.fn(),
+        }
+
+        sut = new StatsService(mockStatsRepository, mockSettingRepository, mockUserRepository, mockFamilyRepository, mockInvoiceService)
     })
 
     describe('getMonthData', () => {
@@ -288,6 +297,26 @@ describe('StatsService', () => {
             expect(result).toHaveLength(1)
             expect(result[0].transactions).toHaveLength(1)
             expect(result[0].total).toBe(200)
+        })
+
+        it('should roll a purchase made on/after the closing date into the next invoice month', async () => {
+            mockStatsRepository.getCardsByUserId.mockResolvedValueOnce([
+                { id: 'card-1', hasCredit: true, hasDebit: false, limit: 1000, closingDate: 15 } as any
+            ])
+
+            mockStatsRepository.getAllTransactionsByCard.mockResolvedValueOnce([
+                // Fecha dia 15 — comprado dia 20 de fevereiro (depois do fechamento) já é fatura de março
+                { amount: 100, category: { type: 'EXPENSE' }, date: new Date(2026, 1, 20, 12, 0, 0), status: 'PENDING' },
+                // Comprado dia 10 de março, antes do fechamento de março — também é fatura de março
+                { amount: 200, category: { type: 'EXPENSE' }, date: new Date(2026, 2, 10, 12, 0, 0), status: 'PENDING' },
+                // Comprado dia 10 de fevereiro, antes do fechamento — é fatura de fevereiro, não entra aqui
+                { amount: 999, category: { type: 'EXPENSE' }, date: new Date(2026, 1, 10, 12, 0, 0), status: 'PENDING' },
+            ] as any)
+
+            const result = await sut.getCardInvoices('user-id', 2026, 3)
+
+            expect(result[0].transactions).toHaveLength(2)
+            expect(result[0].total).toBe(300)
         })
     })
 })

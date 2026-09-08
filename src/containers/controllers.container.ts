@@ -6,6 +6,7 @@ import { GetProfileController, UpdateProfileController, DeleteAccountController 
 import { ListCardsController, GetCardController, CreateCardController, UpdateCardController, DeleteCardController, MergeCardController } from '../controllers/card.controller'
 import { ListCategoriesController, GetCategoryController, CreateCategoryController, UpdateCategoryController, DeleteCategoryController } from '../controllers/category.controller'
 import { ListTransactionsController, GetTransactionController, CreateTransactionController, UpdateTransactionController, DeleteTransactionController, DeleteAllTransactionsController, MarkAsPaidController, CancelTransactionController, CancelRecurrenceController, PayFullInvoiceController, PayPartialInvoiceController, GetPendingController, TransferController, TransferToFamilyMemberController } from '../controllers/transaction.controller'
+import { GetInvoiceController, UpdateInvoiceController, MoveTransactionInvoiceController } from '../controllers/invoice.controller'
 import { ListGoalsController, GetGoalController, CreateGoalController, UpdateGoalController, DeleteGoalController } from '../controllers/goal.controller'
 import { ListSavingsController, GetSavingsController, CreateSavingsController, UpdateSavingsController, DeleteSavingsController } from '../controllers/savings.controller'
 import { GetSettingController, UpsertSettingController } from '../controllers/setting.controller'
@@ -64,6 +65,11 @@ container.register(TOKENS.PayPartialInvoiceController, { useClass: PayPartialInv
 container.register(TOKENS.GetPendingController, { useClass: GetPendingController })
 container.register(TOKENS.TransferController, { useClass: TransferController })
 container.register(TOKENS.TransferToFamilyMemberController, { useClass: TransferToFamilyMemberController })
+container.register(TOKENS.MoveTransactionInvoiceController, { useClass: MoveTransactionInvoiceController })
+
+// Invoice
+container.register(TOKENS.GetInvoiceController, { useClass: GetInvoiceController })
+container.register(TOKENS.UpdateInvoiceController, { useClass: UpdateInvoiceController })
 
 // Goal
 container.register(TOKENS.ListGoalsController, { useClass: ListGoalsController })

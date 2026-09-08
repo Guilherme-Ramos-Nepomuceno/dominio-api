@@ -42,6 +42,13 @@ routes.put('/cards/:id', auth, route(updateCardController))
 routes.delete('/cards/:id', auth, route(deleteCardController))
 routes.post('/cards/:id/merge', auth, route(mergeCardController))
 
+// Invoice (fatura de um cartão específico, num mês específico)
+const getInvoiceController = container.resolve(TOKENS.GetInvoiceController) as Controller
+const updateInvoiceController = container.resolve(TOKENS.UpdateInvoiceController) as Controller
+
+routes.get('/cards/:cardId/invoices/:year/:month', auth, route(getInvoiceController))
+routes.put('/cards/:cardId/invoices/:year/:month', auth, route(updateInvoiceController))
+
 // Category
 const listCategoriesController = container.resolve(TOKENS.ListCategoriesController) as Controller
 const getCategoryController = container.resolve(TOKENS.GetCategoryController) as Controller
@@ -70,6 +77,7 @@ const payPartialInvoiceController = container.resolve(TOKENS.PayPartialInvoiceCo
 const getPendingController = container.resolve(TOKENS.GetPendingController) as Controller
 const transferController = container.resolve(TOKENS.TransferController) as Controller
 const transferToFamilyMemberController = container.resolve(TOKENS.TransferToFamilyMemberController) as Controller
+const moveTransactionInvoiceController = container.resolve(TOKENS.MoveTransactionInvoiceController) as Controller
 
 routes.get('/transactions', auth, route(listTransactionsController))
 routes.get('/transactions/:id', auth, route(getTransactionController))
@@ -85,6 +93,7 @@ routes.post('/transactions/pay-invoice/partial', auth, route(payPartialInvoiceCo
 routes.get('/transactions/pending/visible', auth, route(getPendingController))
 routes.post('/transactions/transfer', auth, route(transferController))
 routes.post('/transactions/transfer-to-family-member', auth, route(transferToFamilyMemberController))
+routes.patch('/transactions/:id/move-invoice', auth, route(moveTransactionInvoiceController))
 
 // Goal
 const listGoalsController = container.resolve(TOKENS.ListGoalsController) as Controller

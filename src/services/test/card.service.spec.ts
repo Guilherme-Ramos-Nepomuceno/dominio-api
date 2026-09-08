@@ -86,7 +86,7 @@ describe('CardService', () => {
     })
 
     describe('create', () => {
-        it('should create a card successfully', async () => {
+        it('should create a card successfully, backfilling closingDate from bank defaults when missing', async () => {
             mockCardRepository.create.mockResolvedValueOnce(mockCard)
             const input = {
                 name: 'My Custom Card',
@@ -100,21 +100,59 @@ describe('CardService', () => {
 
             const result = await sut.create('user-id', input)
 
-            expect(mockCardRepository.create).toHaveBeenCalledWith({ ...input, userId: 'user-id' })
+            // 'Nubank' (maiúsculo) não bate com nenhuma chave do mapa de bancos
+            // (que usa nomes em minúsculo, como o resto do app) — cai no fallback
+            // "other". dueDate já veio preenchido, então não é sobrescrito.
+            expect(mockCardRepository.create).toHaveBeenCalledWith({ ...input, closingDate: 5, userId: 'user-id' })
             expect(result).toEqual(mockCard)
+        })
+
+        it('should not backfill closingDate/dueDate for a debit-only account', async () => {
+            mockCardRepository.create.mockResolvedValueOnce(mockCard)
+            const input = {
+                name: 'Conta Corrente',
+                bankName: 'nubank',
+                lastDigits: '1234',
+                hasCredit: false,
+                hasDebit: true,
+                color: '#000000',
+            }
+
+            await sut.create('user-id', input)
+
+            expect(mockCardRepository.create).toHaveBeenCalledWith({ ...input, userId: 'user-id' })
+        })
+
+        it('should not override an explicitly provided closingDate/dueDate', async () => {
+            mockCardRepository.create.mockResolvedValueOnce(mockCard)
+            const input = {
+                name: 'My Custom Card',
+                bankName: 'nubank',
+                lastDigits: '1234',
+                hasCredit: true,
+                hasDebit: false,
+                color: '#000000',
+                dueDate: 20,
+                closingDate: 13,
+            }
+
+            await sut.create('user-id', input)
+
+            expect(mockCardRepository.create).toHaveBeenCalledWith({ ...input, userId: 'user-id' })
         })
     })
 
     describe('findAll', () => {
         it('should return processed cards with expenses for CREDIT cards', async () => {
+            const now = new Date()
             mockCardRepository.findAll.mockResolvedValueOnce([
                 { ...mockCard, hasCredit: true, hasDebit: false, savings: [] },
                 { ...mockCard, id: 'card-2', hasCredit: false, hasDebit: true, savings: [] }
             ])
 
-            mockStatsRepository.getMonthlyTransactions.mockResolvedValueOnce([
-                { amount: 100, cardId: 'card-1', category: { type: 'EXPENSE' } } as any,
-                { amount: 50, cardId: 'card-1', category: { type: 'INCOME' } } as any
+            mockStatsRepository.getAllTransactionsByCard.mockResolvedValueOnce([
+                { amount: 100, cardId: 'card-1', date: now, category: { type: 'EXPENSE' } } as any,
+                { amount: 50, cardId: 'card-1', date: now, category: { type: 'INCOME' } } as any
             ])
             mockStatsRepository.getAccountBalance.mockResolvedValueOnce(500)
 
@@ -134,18 +172,44 @@ describe('CardService', () => {
         })
 
         it('should not count a cancelled transaction against spentAmount', async () => {
+            const now = new Date()
             mockCardRepository.findAll.mockResolvedValueOnce([
                 { ...mockCard, hasCredit: true, hasDebit: false, savings: [] },
             ])
 
-            mockStatsRepository.getMonthlyTransactions.mockResolvedValueOnce([
-                { amount: 100, cardId: 'card-1', status: 'PAID', category: { type: 'EXPENSE' } } as any,
-                { amount: 300, cardId: 'card-1', status: 'CANCELLED', category: { type: 'EXPENSE' } } as any,
+            mockStatsRepository.getAllTransactionsByCard.mockResolvedValueOnce([
+                { amount: 100, cardId: 'card-1', date: now, status: 'PAID', category: { type: 'EXPENSE' } } as any,
+                { amount: 300, cardId: 'card-1', date: now, status: 'CANCELLED', category: { type: 'EXPENSE' } } as any,
             ])
 
             const result = await sut.findAll('user-id')
 
             expect(result[0].spentAmount).toBe(100)
+        })
+
+        it('should roll a purchase made on/after the closing date into the next invoice month', async () => {
+            vi.useFakeTimers()
+            vi.setSystemTime(new Date(2026, 2, 20)) // 20 de março de 2026
+            try {
+                mockCardRepository.findAll.mockResolvedValueOnce([
+                    { ...mockCard, hasCredit: true, hasDebit: false, closingDate: 15, savings: [] },
+                ])
+
+                mockStatsRepository.getAllTransactionsByCard.mockResolvedValueOnce([
+                    // Fechou dia 15 — comprado dia 20 (depois do fechamento) já é fatura de abril
+                    { amount: 100, cardId: 'card-1', date: new Date(2026, 2, 20), status: 'PENDING', category: { type: 'EXPENSE' } } as any,
+                    // Comprado dia 10 de abril, antes do fechamento de abril — também é fatura de abril
+                    { amount: 200, cardId: 'card-1', date: new Date(2026, 3, 10), status: 'PENDING', category: { type: 'EXPENSE' } } as any,
+                    // Comprado dia 10 de março, antes do fechamento — é fatura de março (já fechada), não conta
+                    { amount: 999, cardId: 'card-1', date: new Date(2026, 2, 10), status: 'PENDING', category: { type: 'EXPENSE' } } as any,
+                ])
+
+                const result = await sut.findAll('user-id')
+
+                expect(result[0].spentAmount).toBe(300)
+            } finally {
+                vi.useRealTimers()
+            }
         })
     })
 

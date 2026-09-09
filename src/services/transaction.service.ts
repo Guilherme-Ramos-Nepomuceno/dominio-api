@@ -85,10 +85,11 @@ export class TransactionService implements ITransactionUseCase {
     async update(userId: string, id: string, data: Partial<CreateTransactionDTO>): Promise<TransactionWithDetails> {
         const current = await this.findById(userId, id)
 
-        // Só recalcula a fatura se a data ou o cartão mudaram — senão preserva o
-        // que já estava (inclusive um "mover para fatura seguinte/anterior" manual).
+        // Só recalcula a fatura se a data, o cartão ou o lado crédito/débito
+        // mudaram — senão preserva o que já estava (inclusive um "mover para
+        // fatura seguinte/anterior" manual).
         let invoiceId: string | undefined | null
-        if (data.date !== undefined || data.cardId !== undefined) {
+        if (data.date !== undefined || data.cardId !== undefined || data.paymentMethod !== undefined) {
             invoiceId = await this.resolveInvoiceId({
                 type: data.type ?? current.type,
                 cardId: data.cardId !== undefined ? data.cardId : (current.cardId ?? undefined),

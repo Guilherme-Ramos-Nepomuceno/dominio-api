@@ -151,8 +151,8 @@ describe('CardService', () => {
             ])
 
             mockStatsRepository.getAllTransactionsByCard.mockResolvedValueOnce([
-                { amount: 100, cardId: 'card-1', date: now, category: { type: 'EXPENSE' } } as any,
-                { amount: 50, cardId: 'card-1', date: now, category: { type: 'INCOME' } } as any
+                { amount: 100, cardId: 'card-1', date: now, status: 'PENDING', category: { type: 'EXPENSE' } } as any,
+                { amount: 50, cardId: 'card-1', date: now, status: 'PENDING', category: { type: 'INCOME' } } as any
             ])
             mockStatsRepository.getAccountBalance.mockResolvedValueOnce(500)
 
@@ -171,14 +171,15 @@ describe('CardService', () => {
             expect(result[1].calculatedBalance).toBe(500)
         })
 
-        it('should not count a cancelled transaction against spentAmount', async () => {
+        it('should only count PENDING transactions against spentAmount — paying the invoice frees the limit back up', async () => {
             const now = new Date()
             mockCardRepository.findAll.mockResolvedValueOnce([
                 { ...mockCard, hasCredit: true, hasDebit: false, savings: [] },
             ])
 
             mockStatsRepository.getAllTransactionsByCard.mockResolvedValueOnce([
-                { amount: 100, cardId: 'card-1', date: now, status: 'PAID', category: { type: 'EXPENSE' } } as any,
+                { amount: 100, cardId: 'card-1', date: now, status: 'PENDING', category: { type: 'EXPENSE' } } as any,
+                { amount: 200, cardId: 'card-1', date: now, status: 'PAID', category: { type: 'EXPENSE' } } as any,
                 { amount: 300, cardId: 'card-1', date: now, status: 'CANCELLED', category: { type: 'EXPENSE' } } as any,
             ])
 
@@ -187,7 +188,7 @@ describe('CardService', () => {
             expect(result[0].spentAmount).toBe(100)
         })
 
-        it('should roll a purchase made on/after the closing date into the next invoice month', async () => {
+        it('should count an overdue unpaid invoice from a previous month against spentAmount too', async () => {
             vi.useFakeTimers()
             vi.setSystemTime(new Date(2026, 2, 20)) // 20 de março de 2026
             try {
@@ -196,17 +197,16 @@ describe('CardService', () => {
                 ])
 
                 mockStatsRepository.getAllTransactionsByCard.mockResolvedValueOnce([
-                    // Fechou dia 15 — comprado dia 20 (depois do fechamento) já é fatura de abril
+                    // Compra do ciclo atual (fechou dia 15, comprado dia 20 já é fatura de abril).
                     { amount: 100, cardId: 'card-1', date: new Date(2026, 2, 20), status: 'PENDING', category: { type: 'EXPENSE' } } as any,
-                    // Comprado dia 10 de abril, antes do fechamento de abril — também é fatura de abril
-                    { amount: 200, cardId: 'card-1', date: new Date(2026, 3, 10), status: 'PENDING', category: { type: 'EXPENSE' } } as any,
-                    // Comprado dia 10 de março, antes do fechamento — é fatura de março (já fechada), não conta
-                    { amount: 999, cardId: 'card-1', date: new Date(2026, 2, 10), status: 'PENDING', category: { type: 'EXPENSE' } } as any,
+                    // Fatura de um mês anterior, já fechada e vencida, mas ainda não paga —
+                    // continua comprometendo o limite até ser paga de fato, não "some".
+                    { amount: 999, cardId: 'card-1', date: new Date(2026, 0, 10), status: 'PENDING', category: { type: 'EXPENSE' } } as any,
                 ])
 
                 const result = await sut.findAll('user-id')
 
-                expect(result[0].spentAmount).toBe(300)
+                expect(result[0].spentAmount).toBe(1099)
             } finally {
                 vi.useRealTimers()
             }

@@ -7,7 +7,6 @@ import { IStatsRepository } from '../types/protocols/stats-repository.protocol'
 import { ITransactionRepository } from '../types/protocols/transaction-repository.protocol'
 import { ISavingsRepository } from '../types/protocols/savings-repository.protocol'
 import { Card } from '@prisma/client'
-import { getInvoiceMonth } from '../utils/invoice-date'
 import { getBankInvoiceDefaults } from '../utils/bank-invoice-defaults'
 
 @injectable()
@@ -41,7 +40,6 @@ export class CardService implements ICardUseCase {
 
     async findAll(userId: string): Promise<CardResponse[]> {
         const cards = await this.cardRepository.findAll(userId)
-        const now = new Date()
 
         const processedCards: CardResponse[] = await Promise.all(
             cards.map(async (card) => {
@@ -51,18 +49,14 @@ export class CardService implements ICardUseCase {
                 // Cartão combinado (crédito + débito) recebe os dois cálculos ao
                 // mesmo tempo — antes era um `if/else`, mutuamente exclusivo.
                 if (card.hasCredit) {
-                    // A fatura "atual" (ainda aberta) considera o dia de fechamento do
-                    // cartão — se hoje já passou do fechamento, a fatura em aberto já
-                    // é a do mês seguinte, então compras de hoje já entram nela.
-                    const currentInvoice = getInvoiceMonth(now, card.closingDate)
+                    // Limite disponível é reduzido por TUDO que ainda não foi pago —
+                    // a fatura do ciclo atual em aberto E qualquer fatura anterior já
+                    // fechada mas vencida sem pagar. Antes só contava o ciclo atual,
+                    // então uma fatura atrasada "liberava" limite que na vida real
+                    // continua comprometido até ser paga de fato.
                     const cardTransactions = await this.statsRepository.getAllTransactionsByCard(userId, card.id)
                     spentAmount = cardTransactions
-                        .filter((t: any) => {
-                            if (t.status === 'CANCELLED') return false
-                            if (t.category?.type !== 'EXPENSE') return false
-                            const invoice = getInvoiceMonth(new Date(t.date), card.closingDate)
-                            return invoice.year === currentInvoice.year && invoice.month === currentInvoice.month
-                        })
+                        .filter((t: any) => t.status === 'PENDING' && t.category?.type === 'EXPENSE')
                         .reduce((sum: number, t: any) => sum + Number(t.amount), 0)
                 }
                 if (card.hasDebit) {

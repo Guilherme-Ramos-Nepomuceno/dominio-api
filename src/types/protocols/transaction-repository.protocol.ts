@@ -30,4 +30,24 @@ export interface ITransactionRepository {
     delete(id: string): Promise<Transaction>
     deleteAllByUserId(userId: string): Promise<Prisma.BatchPayload>
     countByCategory(categoryId: string): Promise<number>
+    // Import de extrato: quais desses FITIDs já foram importados antes (dedup).
+    findExistingExternalIds(userId: string, externalIds: string[]): Promise<string[]>
+    // Import de extrato: última descrição/categoria usadas para cada descrição
+    // crua do banco já vista antes, pra sugerir nome+categoria automaticamente.
+    findMostRecentByOriginalDescriptions(userId: string, originalDescriptions: string[]): Promise<Array<{ originalDescription: string; description: string; categoryId: string }>>
+    // Import de extrato: última categoria usada para cada prefixo de adquirente
+    // (ex: "Ifd*") já visto antes — fallback quando não há match exato da
+    // descrição crua, já que o sufixo (loja/pedido) muda a cada compra.
+    findMostRecentByDescriptionPrefixes(userId: string, prefixes: string[]): Promise<Array<{ prefix: string; categoryId: string }>>
+    // Import de extrato: pendências em aberto do mesmo cartão/conta e mês do
+    // lançamento importado — candidatas a "essa é a mesma conta" (ex: recorrência
+    // do Wellhub pré-cadastrada como pendente, que o débito automático do extrato
+    // deve dar baixa em vez de virar uma transação nova).
+    findPendingCandidatesByCard(
+        userId: string,
+        cardId: string,
+        type: 'INCOME' | 'EXPENSE',
+        monthStart: Date,
+        monthEnd: Date,
+    ): Promise<Array<{ id: string; description: string; amount: number }>>
 }

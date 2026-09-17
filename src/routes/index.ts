@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import multer from 'multer'
 import { container } from '../containers'
 import { TOKENS } from '../containers/constants'
 import { expressRouteAdapter } from '../adapters/express-route.adapter'
@@ -10,6 +11,10 @@ const routes = Router()
 // Adapters
 const route = expressRouteAdapter
 const auth = expressMiddlewareAdapter(container.resolve(TOKENS.AuthMiddleware) as any)
+
+// Upload de extrato (OFX) — mantém em memória, não grava em disco; arquivo
+// pequeno (texto), então não precisa de limite generoso.
+const uploadOfx = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } })
 
 // Auth
 const registerController = container.resolve(TOKENS.RegisterController) as Controller
@@ -77,6 +82,7 @@ const payPartialInvoiceController = container.resolve(TOKENS.PayPartialInvoiceCo
 const getPendingController = container.resolve(TOKENS.GetPendingController) as Controller
 const transferController = container.resolve(TOKENS.TransferController) as Controller
 const transferToFamilyMemberController = container.resolve(TOKENS.TransferToFamilyMemberController) as Controller
+const createTransactionForFamilyMemberController = container.resolve(TOKENS.CreateTransactionForFamilyMemberController) as Controller
 const moveTransactionInvoiceController = container.resolve(TOKENS.MoveTransactionInvoiceController) as Controller
 
 routes.get('/transactions', auth, route(listTransactionsController))
@@ -93,7 +99,15 @@ routes.post('/transactions/pay-invoice/partial', auth, route(payPartialInvoiceCo
 routes.get('/transactions/pending/visible', auth, route(getPendingController))
 routes.post('/transactions/transfer', auth, route(transferController))
 routes.post('/transactions/transfer-to-family-member', auth, route(transferToFamilyMemberController))
+routes.post('/transactions/create-for-family-member', auth, route(createTransactionForFamilyMemberController))
 routes.patch('/transactions/:id/move-invoice', auth, route(moveTransactionInvoiceController))
+
+// Transaction - Import de extrato (OFX)
+const previewImportController = container.resolve(TOKENS.PreviewImportController) as Controller
+const confirmImportController = container.resolve(TOKENS.ConfirmImportController) as Controller
+
+routes.post('/transactions/import/preview', auth, uploadOfx.single('file'), route(previewImportController))
+routes.post('/transactions/import/confirm', auth, route(confirmImportController))
 
 // Goal
 const listGoalsController = container.resolve(TOKENS.ListGoalsController) as Controller

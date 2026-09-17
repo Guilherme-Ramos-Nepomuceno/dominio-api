@@ -5,7 +5,8 @@ import { RegisterController, LoginController } from '../controllers/auth.control
 import { GetProfileController, UpdateProfileController, DeleteAccountController } from '../controllers/user.controller'
 import { ListCardsController, GetCardController, CreateCardController, UpdateCardController, DeleteCardController, MergeCardController } from '../controllers/card.controller'
 import { ListCategoriesController, GetCategoryController, CreateCategoryController, UpdateCategoryController, DeleteCategoryController } from '../controllers/category.controller'
-import { ListTransactionsController, GetTransactionController, CreateTransactionController, UpdateTransactionController, DeleteTransactionController, DeleteAllTransactionsController, MarkAsPaidController, CancelTransactionController, CancelRecurrenceController, PayFullInvoiceController, PayPartialInvoiceController, GetPendingController, TransferController, TransferToFamilyMemberController } from '../controllers/transaction.controller'
+import { ListTransactionsController, GetTransactionController, CreateTransactionController, UpdateTransactionController, DeleteTransactionController, DeleteAllTransactionsController, MarkAsPaidController, CancelTransactionController, CancelRecurrenceController, PayFullInvoiceController, PayPartialInvoiceController, GetPendingController, TransferController, TransferToFamilyMemberController, CreateTransactionForFamilyMemberController } from '../controllers/transaction.controller'
+import { PreviewImportController, ConfirmImportController } from '../controllers/transaction-import.controller'
 import { GetInvoiceController, UpdateInvoiceController, MoveTransactionInvoiceController } from '../controllers/invoice.controller'
 import { ListGoalsController, GetGoalController, CreateGoalController, UpdateGoalController, DeleteGoalController } from '../controllers/goal.controller'
 import { ListSavingsController, GetSavingsController, CreateSavingsController, UpdateSavingsController, DeleteSavingsController } from '../controllers/savings.controller'
@@ -65,7 +66,10 @@ container.register(TOKENS.PayPartialInvoiceController, { useClass: PayPartialInv
 container.register(TOKENS.GetPendingController, { useClass: GetPendingController })
 container.register(TOKENS.TransferController, { useClass: TransferController })
 container.register(TOKENS.TransferToFamilyMemberController, { useClass: TransferToFamilyMemberController })
+container.register(TOKENS.CreateTransactionForFamilyMemberController, { useClass: CreateTransactionForFamilyMemberController })
 container.register(TOKENS.MoveTransactionInvoiceController, { useClass: MoveTransactionInvoiceController })
+container.register(TOKENS.PreviewImportController, { useClass: PreviewImportController })
+container.register(TOKENS.ConfirmImportController, { useClass: ConfirmImportController })
 
 // Invoice
 container.register(TOKENS.GetInvoiceController, { useClass: GetInvoiceController })

@@ -17,6 +17,7 @@ export const TOKENS = {
     CardService: 'CardService',
     CategoryService: 'CategoryService',
     TransactionService: 'TransactionService',
+    TransactionImportService: 'TransactionImportService',
     GoalService: 'GoalService',
     SavingsService: 'SavingsService',
     SettingService: 'SettingService',
@@ -65,7 +66,10 @@ export const TOKENS = {
     GetPendingController: 'GetPendingController',
     TransferController: 'TransferController',
     TransferToFamilyMemberController: 'TransferToFamilyMemberController',
+    CreateTransactionForFamilyMemberController: 'CreateTransactionForFamilyMemberController',
     MoveTransactionInvoiceController: 'MoveTransactionInvoiceController',
+    PreviewImportController: 'PreviewImportController',
+    ConfirmImportController: 'ConfirmImportController',
 
     // Controllers - Invoice
     GetInvoiceController: 'GetInvoiceController',

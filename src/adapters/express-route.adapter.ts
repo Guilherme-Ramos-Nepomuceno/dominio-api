@@ -10,6 +10,8 @@ export const expressRouteAdapter = (controller: Controller) => {
             query: req.query || {},
             userId: (req as any).userId,
             id: req.params?.id,
+            // Presente só em rotas com upload (multer) — ex: import de extrato.
+            file: (req as any).file,
         }
 
         try {

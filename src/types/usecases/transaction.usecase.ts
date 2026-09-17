@@ -15,6 +15,10 @@ export interface CreateTransactionDTO {
     cardId?: string
     paymentMethod?: 'CREDIT' | 'DEBIT'
     isCasal?: boolean
+    // Import de extrato: descrição crua do banco e id único (FITID) — nulos
+    // pra transações criadas manualmente.
+    originalDescription?: string
+    externalId?: string
 }
 
 export interface TransactionFiltersDTO {
@@ -33,6 +37,19 @@ export interface TransferToFamilyMemberDTO {
     description?: string
 }
 
+// Cria só UMA ponta de uma transferência familiar, na conta de um membro da
+// família — usada quando a outra ponta já existe (ex: veio de um import de
+// extrato), então não faz sentido usar transferToFamilyMember (que cria as
+// duas de uma vez e duplicaria a ponta já existente).
+export interface CreateTransactionForFamilyMemberDTO {
+    toMemberId: string
+    toCardId: string
+    amount: number
+    date: string
+    type: 'INCOME' | 'EXPENSE'
+    description?: string
+}
+
 export interface ITransactionUseCase {
     create(userId: string, data: CreateTransactionDTO): Promise<TransactionWithDetails>
     findAll(userId: string, filters: TransactionFiltersDTO): Promise<TransactionWithDetails[]>
@@ -48,4 +65,5 @@ export interface ITransactionUseCase {
     getPendingVisible(userId: string, creditCardIds: string[]): Promise<TransactionWithDetails[]>
     transfer(userId: string, fromCardId: string, toCardId: string, amount: number, description?: string): Promise<{ success: boolean }>
     transferToFamilyMember(userId: string, dto: TransferToFamilyMemberDTO): Promise<{ success: boolean }>
+    createTransactionForFamilyMember(userId: string, dto: CreateTransactionForFamilyMemberDTO): Promise<{ success: boolean }>
 }

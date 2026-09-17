@@ -204,6 +204,13 @@ model Transaction {
   user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   
   description        String
+  // Descrição crua como veio do banco (import de extrato OFX/CSV) — preservada
+  // mesmo que o usuário edite `description`, pra servir de chave de comparação
+  // e sugerir nome/categoria em importações futuras da mesma origem.
+  originalDescription String?
+  // Identificador único da transação dado pelo banco (FITID do OFX) — usado
+  // pra não duplicar ao reimportar um extrato com período sobreposto.
+  externalId         String?
   amount             Decimal           @db.Decimal(10, 2)
   type               TransactionType
   status             TransactionStatus @default(PAID)
@@ -235,6 +242,7 @@ model Transaction {
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
 
+  @@unique([userId, externalId])
   @@index([userId])
   @@index([userId, date])
   @@index([cardId])

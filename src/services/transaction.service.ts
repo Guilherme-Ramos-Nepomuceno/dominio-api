@@ -1,6 +1,6 @@
 import { injectable, inject } from 'tsyringe'
 import { ITransactionRepository, TransactionWithDetails } from '../types/protocols/transaction-repository.protocol'
-import { ITransactionUseCase, CreateTransactionDTO, TransactionFiltersDTO, TransferToFamilyMemberDTO } from '../types/usecases/transaction.usecase'
+import { ITransactionUseCase, CreateTransactionDTO, TransactionFiltersDTO, TransferToFamilyMemberDTO, CreateTransactionForFamilyMemberDTO } from '../types/usecases/transaction.usecase'
 import { IUserRepository } from '../types/protocols/user-repository.protocol'
 import { IFamilyRepository } from '../types/protocols/family-repository.protocol'
 import { ICardRepository } from '../types/protocols/card-repository.protocol'
@@ -350,6 +350,45 @@ export class TransactionService implements ITransactionUseCase {
             status: 'PAID',
             date: new Date(),
             categoryId: incomeCategoryId,
+            cardId: dto.toCardId,
+            recurrence: 'NONE',
+        } as any)
+
+        return { success: true }
+    }
+
+    // Cria só a ponta do parceiro de uma transferência familiar cuja outra
+    // ponta já existe (ex: linha de um extrato importado marcada como
+    // "Transferência" com destino a conta de um familiar) — evita duplicar a
+    // ponta já criada, que transferToFamilyMember criaria de novo.
+    async createTransactionForFamilyMember(userId: string, dto: CreateTransactionForFamilyMemberDTO): Promise<{ success: boolean }> {
+        if (dto.amount <= 0) throw new AppError('Valor deve ser maior que zero', 400)
+
+        const user = await this.userRepository.findById(userId)
+        if (!user || !user.familyId) throw new AppError('Você precisa estar em uma família para transferir para outra conta', 400)
+
+        if (dto.toMemberId === userId) throw new AppError('Selecione um parceiro diferente de você', 400)
+
+        const targetMember = await this.userRepository.findById(dto.toMemberId)
+        if (!targetMember || targetMember.familyId !== user.familyId || targetMember.accountType !== 'PERSONAL') {
+            throw new AppError('Destinatário inválido', 400)
+        }
+
+        const toCard = await this.cardRepository.findById(dto.toCardId)
+        if (!toCard || toCard.userId !== dto.toMemberId || !toCard.hasDebit) {
+            throw new AppError('Conta de destino inválida — selecione uma conta débito do parceiro', 400)
+        }
+
+        const categoryId = await this.ensureSystemCategory(dto.toMemberId, 'Transferência Familiar', dto.type, '#3b82f6', 'UsersThree')
+
+        await this.transactionRepository.create({
+            userId: dto.toMemberId,
+            description: dto.description || 'Transferência',
+            amount: dto.amount,
+            type: dto.type,
+            status: 'PAID',
+            date: new Date(dto.date),
+            categoryId,
             cardId: dto.toCardId,
             recurrence: 'NONE',
         } as any)

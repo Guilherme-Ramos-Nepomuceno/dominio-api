@@ -706,4 +706,88 @@ describe('TransactionService', () => {
             expect(mockTransactionRepository.create).toHaveBeenNthCalledWith(2, expect.objectContaining({ categoryId: 'existing-income' }))
         })
     })
+
+    describe('createTransactionForFamilyMember', () => {
+        const fromUser = { ...mockPersonalUser, id: 'user-id', name: 'Me', familyId: 'family-1' }
+        const toUser = { ...mockPersonalUser, id: 'partner-id', name: 'Partner', familyId: 'family-1', accountType: 'PERSONAL' as const }
+
+        const validDto = {
+            toMemberId: 'partner-id',
+            toCardId: 'card-partner',
+            amount: 100,
+            date: '2026-09-02T00:00:00.000Z',
+            type: 'INCOME' as const,
+            description: 'Transferência para Partner',
+        }
+
+        it('should throw if amount is invalid', async () => {
+            await expect(sut.createTransactionForFamilyMember('user-id', { ...validDto, amount: 0 })).rejects.toThrow(new AppError('Valor deve ser maior que zero', 400))
+        })
+
+        it('should throw if user has no family', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce({ ...fromUser, familyId: null })
+            await expect(sut.createTransactionForFamilyMember('user-id', validDto)).rejects.toThrow(AppError)
+        })
+
+        it('should throw if trying to create for self', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce(fromUser)
+            await expect(sut.createTransactionForFamilyMember('user-id', { ...validDto, toMemberId: 'user-id' })).rejects.toThrow(new AppError('Selecione um parceiro diferente de você', 400))
+        })
+
+        it('should throw if target member is not a personal sibling in the same family', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce(fromUser).mockResolvedValueOnce(null)
+            await expect(sut.createTransactionForFamilyMember('user-id', validDto)).rejects.toThrow(new AppError('Destinatário inválido', 400))
+
+            mockUserRepository.findById.mockResolvedValueOnce(fromUser).mockResolvedValueOnce({ ...toUser, familyId: 'other-family' })
+            await expect(sut.createTransactionForFamilyMember('user-id', validDto)).rejects.toThrow(new AppError('Destinatário inválido', 400))
+
+            mockUserRepository.findById.mockResolvedValueOnce(fromUser).mockResolvedValueOnce({ ...toUser, accountType: 'COUPLE' })
+            await expect(sut.createTransactionForFamilyMember('user-id', validDto)).rejects.toThrow(new AppError('Destinatário inválido', 400))
+        })
+
+        it('should throw if toCard does not belong to the target member or is not debit-capable', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce(fromUser).mockResolvedValueOnce(toUser)
+            mockCardRepository.findById.mockResolvedValueOnce({ id: 'card-partner', userId: 'someone-else', hasDebit: true } as any)
+            await expect(sut.createTransactionForFamilyMember('user-id', validDto)).rejects.toThrow(/destino inválida/)
+
+            mockUserRepository.findById.mockResolvedValueOnce(fromUser).mockResolvedValueOnce(toUser)
+            mockCardRepository.findById.mockResolvedValueOnce({ id: 'card-partner', userId: 'partner-id', hasCredit: true, hasDebit: false } as any)
+            await expect(sut.createTransactionForFamilyMember('user-id', validDto)).rejects.toThrow(/destino inválida/)
+        })
+
+        it('should create a single transaction under the partner account, using the given date and type, creating the Transferência Familiar category if missing', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce(fromUser).mockResolvedValueOnce(toUser)
+            mockCardRepository.findById.mockResolvedValueOnce({ id: 'card-partner', userId: 'partner-id', hasDebit: true } as any)
+            mockCategoryRepository.findAll.mockResolvedValueOnce([])
+            mockCategoryRepository.create.mockResolvedValueOnce({ id: 'cat-income-partner' } as any)
+            mockTransactionRepository.create.mockResolvedValueOnce({} as any)
+
+            const result = await sut.createTransactionForFamilyMember('user-id', validDto)
+
+            expect(mockCategoryRepository.create).toHaveBeenCalledWith(expect.objectContaining({ userId: 'partner-id', name: 'Transferência Familiar', type: 'INCOME' }))
+            expect(mockTransactionRepository.create).toHaveBeenCalledTimes(1)
+            expect(mockTransactionRepository.create).toHaveBeenCalledWith(expect.objectContaining({
+                userId: 'partner-id',
+                amount: 100,
+                type: 'INCOME',
+                cardId: 'card-partner',
+                categoryId: 'cat-income-partner',
+                description: 'Transferência para Partner',
+                date: new Date('2026-09-02T00:00:00.000Z'),
+            }))
+            expect(result.success).toBe(true)
+        })
+
+        it('should reuse an existing Transferência Familiar category instead of creating a duplicate', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce(fromUser).mockResolvedValueOnce(toUser)
+            mockCardRepository.findById.mockResolvedValueOnce({ id: 'card-partner', userId: 'partner-id', hasDebit: true } as any)
+            mockCategoryRepository.findAll.mockResolvedValueOnce([{ id: 'existing-income', name: 'Transferência Familiar', type: 'INCOME' } as any])
+            mockTransactionRepository.create.mockResolvedValueOnce({} as any)
+
+            await sut.createTransactionForFamilyMember('user-id', validDto)
+
+            expect(mockCategoryRepository.create).not.toHaveBeenCalled()
+            expect(mockTransactionRepository.create).toHaveBeenCalledWith(expect.objectContaining({ categoryId: 'existing-income' }))
+        })
+    })
 })

@@ -132,4 +132,66 @@ export class TransactionRepository implements ITransactionRepository {
     async countByCategory(categoryId: string): Promise<number> {
         return prisma.transaction.count({ where: { categoryId } })
     }
+
+    async findExistingExternalIds(userId: string, externalIds: string[]): Promise<string[]> {
+        if (externalIds.length === 0) return []
+        const found = await prisma.transaction.findMany({
+            where: { userId, externalId: { in: externalIds } },
+            select: { externalId: true },
+        })
+        return found.map((f) => f.externalId).filter((id): id is string => !!id)
+    }
+
+    async findMostRecentByOriginalDescriptions(userId: string, originalDescriptions: string[]): Promise<Array<{ originalDescription: string; description: string; categoryId: string }>> {
+        if (originalDescriptions.length === 0) return []
+        const found = await prisma.transaction.findMany({
+            where: { userId, originalDescription: { in: originalDescriptions } },
+            select: { originalDescription: true, description: true, categoryId: true },
+            orderBy: { date: 'desc' },
+        })
+        // Uma linha por originalDescription — mantém só a mais recente (a lista já
+        // vem ordenada por data desc, então o primeiro encontro é o mais novo).
+        const seen = new Map<string, { originalDescription: string; description: string; categoryId: string }>()
+        for (const row of found) {
+            if (!row.originalDescription) continue
+            if (!seen.has(row.originalDescription)) {
+                seen.set(row.originalDescription, { originalDescription: row.originalDescription, description: row.description, categoryId: row.categoryId })
+            }
+        }
+        return Array.from(seen.values())
+    }
+
+    async findMostRecentByDescriptionPrefixes(userId: string, prefixes: string[]): Promise<Array<{ prefix: string; categoryId: string }>> {
+        if (prefixes.length === 0) return []
+        const found = await prisma.transaction.findMany({
+            where: {
+                userId,
+                OR: prefixes.map((prefix) => ({ originalDescription: { startsWith: `${prefix}*`, mode: 'insensitive' } })),
+            },
+            select: { originalDescription: true, categoryId: true },
+            orderBy: { date: 'desc' },
+        })
+        // Uma linha por prefixo — mantém só a mais recente (a lista já vem
+        // ordenada por data desc, então o primeiro encontro é o mais novo).
+        const seen = new Map<string, { prefix: string; categoryId: string }>()
+        for (const prefix of prefixes) {
+            const match = found.find((r) => r.originalDescription?.toLowerCase().startsWith(`${prefix.toLowerCase()}*`))
+            if (match) seen.set(prefix, { prefix, categoryId: match.categoryId })
+        }
+        return Array.from(seen.values())
+    }
+
+    async findPendingCandidatesByCard(
+        userId: string,
+        cardId: string,
+        type: 'INCOME' | 'EXPENSE',
+        monthStart: Date,
+        monthEnd: Date,
+    ): Promise<Array<{ id: string; description: string; amount: number }>> {
+        const found = await prisma.transaction.findMany({
+            where: { userId, cardId, type, status: 'PENDING', date: { gte: monthStart, lte: monthEnd } },
+            select: { id: true, description: true, amount: true },
+        })
+        return found.map((f) => ({ id: f.id, description: f.description, amount: Number(f.amount) }))
+    }
 }

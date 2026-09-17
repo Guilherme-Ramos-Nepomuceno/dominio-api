@@ -277,3 +277,22 @@ export class TransferToFamilyMemberController implements Controller {
         }
     }
 }
+
+@injectable()
+export class CreateTransactionForFamilyMemberController implements Controller {
+    constructor(
+        @inject(TOKENS.TransactionService)
+        private transactionService: ITransactionUseCase
+    ) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const { toMemberId, toCardId, amount, date, type, description } = request.body || {}
+            const result = await this.transactionService.createTransactionForFamilyMember(request.userId!, { toMemberId, toCardId, amount, date, type, description })
+            return ok(result)
+        } catch (error: any) {
+            if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }
+            return serverError(error)
+        }
+    }
+}

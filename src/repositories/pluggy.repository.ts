@@ -50,8 +50,31 @@ export class PluggyRepository implements IPluggyRepository {
         })
     }
 
-    async createAccountMapping(itemId: string, pluggyAccountId: string, cardId: string, paymentMethod?: PaymentMethod) {
-        return prisma.pluggyAccountMapping.create({ data: { itemId, pluggyAccountId, cardId, paymentMethod } })
+    async createAccountMapping(
+        itemId: string,
+        pluggyAccountId: string,
+        cardId: string,
+        paymentMethod?: PaymentMethod,
+        identity?: { ownerName: string | null; taxNumber: string | null; transferNumber: string | null },
+    ) {
+        return prisma.pluggyAccountMapping.create({
+            data: { itemId, pluggyAccountId, cardId, paymentMethod, ...identity },
+        })
+    }
+
+    async findIdentityRegistry(userIds: string[]) {
+        if (userIds.length === 0) return []
+        const mappings = await prisma.pluggyAccountMapping.findMany({
+            where: { item: { connection: { userId: { in: userIds } } } },
+            include: { item: { include: { connection: true } } },
+        })
+        return mappings.map((m) => ({
+            cardId: m.cardId,
+            userId: m.item.connection.userId,
+            ownerName: m.ownerName,
+            taxNumber: m.taxNumber,
+            transferNumber: m.transferNumber,
+        }))
     }
 
     async findAccountMappingsByUserId(userId: string) {

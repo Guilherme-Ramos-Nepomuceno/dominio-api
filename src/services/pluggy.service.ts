@@ -3,10 +3,12 @@ import { PluggyClient } from 'pluggy-sdk'
 import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
 import { encrypt, decrypt } from '../config/crypto'
-import { IPluggyRepository, PluggyPendingWithMapping } from '../types/protocols/pluggy-repository.protocol'
+import { IPluggyRepository, PluggyPendingWithMapping, PluggyIdentityEntry } from '../types/protocols/pluggy-repository.protocol'
 import { ICardRepository } from '../types/protocols/card-repository.protocol'
 import { ICategoryRepository } from '../types/protocols/category-repository.protocol'
 import { ITransactionRepository } from '../types/protocols/transaction-repository.protocol'
+import { IUserRepository } from '../types/protocols/user-repository.protocol'
+import { IFamilyRepository } from '../types/protocols/family-repository.protocol'
 import { ITransactionImportUseCase, ConfirmImportRowDTO } from '../types/usecases/transaction-import.usecase'
 import { ITransactionUseCase } from '../types/usecases/transaction.usecase'
 import {
@@ -46,10 +48,52 @@ function toPendingRowDTO(row: PluggyPendingWithMapping): PluggyPendingRowDTO {
         matchedInvoiceCardId: row.matchedInvoiceCardId ?? undefined,
         matchedInvoiceMonth: row.matchedInvoiceMonth ?? undefined,
         invoicePaymentDecision: row.invoicePaymentDecision ?? undefined,
+        matchedTransferCardId: row.matchedTransferCardId ?? undefined,
+        matchedTransferMemberId: row.matchedTransferMemberId ?? undefined,
     }
 }
 
 const INVOICE_MATCH_TOLERANCE = 0.02
+
+// Só dígitos — CPF/CNPJ e número de conta vêm formatados de jeitos diferentes
+// dependendo de onde a Pluggy tira o dado (conta mapeada vs. paymentData de
+// uma transação), então compara sempre a forma "crua".
+function onlyDigits(value: string | null | undefined): string | undefined {
+    if (!value) return undefined
+    const digits = value.replace(/\D/g, '')
+    return digits.length > 0 ? digits : undefined
+}
+
+type TransferMatch = { cardId: string; memberUserId?: string }
+
+// Registro de identidade: mapa de CPF/CNPJ e de número de conta (só dígitos)
+// -> conta já mapeada dona daquele documento/número. Construído uma vez por
+// sync (não por transação) a partir de todas as contas da família.
+function buildIdentityRegistry(entries: PluggyIdentityEntry[]) {
+    const byDoc = new Map<string, PluggyIdentityEntry>()
+    const byAccount = new Map<string, PluggyIdentityEntry>()
+    for (const entry of entries) {
+        const doc = onlyDigits(entry.taxNumber)
+        if (doc) byDoc.set(doc, entry)
+        const account = onlyDigits(entry.transferNumber)
+        if (account) byAccount.set(account, entry)
+    }
+    return { byDoc, byAccount }
+}
+
+function matchTransferCounterpart(
+    registry: ReturnType<typeof buildIdentityRegistry>,
+    userId: string,
+    ownCardId: string,
+    counterpart: { documentNumber?: string; accountNumber?: string } | undefined,
+): TransferMatch | undefined {
+    if (!counterpart) return undefined
+    const doc = onlyDigits(counterpart.documentNumber)
+    const account = onlyDigits(counterpart.accountNumber)
+    const entry = (doc && registry.byDoc.get(doc)) ?? (account && registry.byAccount.get(account))
+    if (!entry || entry.cardId === ownCardId) return undefined
+    return { cardId: entry.cardId, memberUserId: entry.userId !== userId ? entry.userId : undefined }
+}
 
 @injectable()
 export class PluggyService implements IPluggyUseCase {
@@ -66,7 +110,43 @@ export class PluggyService implements IPluggyUseCase {
         private transactionService: ITransactionUseCase,
         @inject(TOKENS.CategoryRepository)
         private categoryRepository: ICategoryRepository,
+        @inject(TOKENS.UserRepository)
+        private userRepository: IUserRepository,
+        @inject(TOKENS.FamilyRepository)
+        private familyRepository: IFamilyRepository,
     ) { }
+
+    // Todos os ids de conta PERSONAL da família (inclui o próprio usuário) —
+    // registro de identidade de transferência é por família, não só por
+    // usuário, já que cada um conecta a própria Pluggy separadamente.
+    private async getFamilyMemberUserIds(userId: string): Promise<string[]> {
+        const user = await this.userRepository.findById(userId)
+        if (!user?.familyId) return [userId]
+        const family = await this.familyRepository.findFamilyById(user.familyId)
+        if (!family) return [userId]
+        return family.users.filter((u) => u.accountType === 'PERSONAL').map((u) => u.id)
+    }
+
+    // "Transferência" exclui dos totais (dinheiro só mudou de conta minha pra
+    // minha); "Transferência Familiar" não exclui (dinheiro saiu/entrou de
+    // verdade da minha conta) — mesma regra do ensureSystemCategory do frontend.
+    private async ensureTransferCategory(userId: string, type: 'INCOME' | 'EXPENSE', isFamily: boolean): Promise<string> {
+        const name = isFamily ? 'Transferência Familiar' : 'Transferência'
+        const icon = isFamily ? 'UsersThree' : type === 'EXPENSE' ? 'HandArrowUp' : 'HandArrowDown'
+        const excludedFromTotals = !isFamily
+
+        const categories = await this.categoryRepository.findAll(userId)
+        const existing = categories.find((c) => c.name === name && c.type === type)
+        if (existing) {
+            if (existing.excludedFromTotals !== excludedFromTotals) {
+                await this.categoryRepository.update(existing.id, { excludedFromTotals })
+            }
+            return existing.id
+        }
+
+        const created = await this.categoryRepository.create({ userId, name, color: '#3b82f6', type, icon, excludedFromTotals })
+        return created.id
+    }
 
     // Mesmo padrão "find then create" do ensureSystemCategory já usado pra
     // "Transferência"/"Transferência Familiar" — só que essa categoria não
@@ -247,7 +327,25 @@ export class PluggyService implements IPluggyUseCase {
         const alreadyMapped = item.accountMappings.some((m) => m.pluggyAccountId === pluggyAccountId)
         if (alreadyMapped) throw new AppError('Essa conta já está mapeada', 409)
 
-        await this.pluggyRepository.createAccountMapping(itemId, pluggyAccountId, cardId, paymentMethod)
+        // Identidade do titular — capturada uma vez aqui pra alimentar o
+        // registro de identidade (reconhecer transferência automaticamente
+        // depois, sem cadastro manual de chave-pix). Se a Pluggy falhar em
+        // devolver a conta por algum motivo, mapeia mesmo assim sem identidade
+        // (degrada pra escolha manual, não bloqueia o mapeamento).
+        const { client } = await this.clientFor(userId)
+        let identity: { ownerName: string | null; taxNumber: string | null; transferNumber: string | null } | undefined
+        try {
+            const account: any = await client.fetchAccount(pluggyAccountId)
+            identity = {
+                ownerName: account?.owner ?? null,
+                taxNumber: account?.taxNumber ?? null,
+                transferNumber: account?.bankData?.transferNumber ?? null,
+            }
+        } catch {
+            identity = undefined
+        }
+
+        await this.pluggyRepository.createAccountMapping(itemId, pluggyAccountId, cardId, paymentMethod, identity)
     }
 
     async sync(userId: string): Promise<SyncResultDTO> {
@@ -260,6 +358,12 @@ export class PluggyService implements IPluggyUseCase {
         // comparado contra a mesma "foto" do que está pendente nos cartões de
         // crédito no momento em que o sync começou.
         const openInvoiceTotals = await this.computeOpenInvoiceTotals(userId)
+
+        // Registro de identidade (CPF/CNPJ + número de conta de todas as
+        // contas já mapeadas por mim e pela família) — usado pra reconhecer
+        // transferência PIX/TED automaticamente, sem cadastro manual.
+        const familyUserIds = await this.getFamilyMemberUserIds(userId)
+        const identityRegistry = buildIdentityRegistry(await this.pluggyRepository.findIdentityRegistry(familyUserIds))
 
         for (const item of connection.items) {
             if (item.accountMappings.length === 0) continue
@@ -346,6 +450,18 @@ export class PluggyService implements IPluggyUseCase {
                         continue
                     }
 
+                    // CPF/CNPJ ou número de conta de quem recebeu (despesa) ou enviou
+                    // (receita) bate com uma conta já mapeada — minha ou de um
+                    // familiar. Só avaliado na criação da linha (não reavaliado depois,
+                    // pra não sobrescrever uma edição manual já feita nela).
+                    const counterpart = type === 'EXPENSE' ? t.paymentData?.receiver : t.paymentData?.payer
+                    const transferMatch = matchTransferCounterpart(identityRegistry, userId, mapping.cardId, counterpart)
+
+                    let categoryId = exact?.categoryId ?? prefixSuggestion?.categoryId ?? null
+                    if (transferMatch) {
+                        categoryId = await this.ensureTransferCategory(userId, type, !!transferMatch.memberUserId)
+                    }
+
                     await this.pluggyRepository.upsertPendingTransaction({
                         accountMappingId: mapping.id,
                         externalId: t.id,
@@ -354,12 +470,14 @@ export class PluggyService implements IPluggyUseCase {
                         type,
                         originalDescription: rawDescription,
                         suggestedDescription: exact?.description ?? rawDescription,
-                        suggestedCategoryId: exact?.categoryId ?? prefixSuggestion?.categoryId ?? null,
+                        suggestedCategoryId: categoryId,
                         description: exact?.description ?? rawDescription,
-                        categoryId: exact?.categoryId ?? prefixSuggestion?.categoryId ?? null,
+                        categoryId,
                         include: true,
                         matchedInvoiceCardId,
                         matchedInvoiceMonth,
+                        matchedTransferCardId: transferMatch?.cardId,
+                        matchedTransferMemberId: transferMatch?.memberUserId,
                     })
                     created++
                 }

@@ -6,6 +6,16 @@ export type PluggyConnectionWithItems = PluggyConnection & {
 
 export type PluggyAccountMappingWithItem = PluggyAccountMapping & { item: PluggyItem }
 
+// Uma linha do "registro de identidade" — de qual usuário da família é essa
+// conta mapeada, junto com os dados de identificação capturados da Pluggy.
+export type PluggyIdentityEntry = {
+    cardId: string
+    userId: string // dono dessa conta (userId da PluggyConnection, não do request)
+    ownerName: string | null
+    taxNumber: string | null
+    transferNumber: string | null
+}
+
 export type PluggyPendingWithMapping = PluggyPendingTransaction & {
     accountMapping: PluggyAccountMappingWithItem
 }
@@ -26,9 +36,18 @@ export interface IPluggyRepository {
     // pendências antigas) pra também limpar o que já tinha caído na fila.
     deletePendingBefore(itemId: string, before: Date): Promise<Prisma.BatchPayload>
 
-    createAccountMapping(itemId: string, pluggyAccountId: string, cardId: string, paymentMethod?: PaymentMethod): Promise<PluggyAccountMapping>
+    createAccountMapping(
+        itemId: string,
+        pluggyAccountId: string,
+        cardId: string,
+        paymentMethod?: PaymentMethod,
+        identity?: { ownerName: string | null; taxNumber: string | null; transferNumber: string | null },
+    ): Promise<PluggyAccountMapping>
     findAccountMappingsByUserId(userId: string): Promise<PluggyAccountMappingWithItem[]>
     findAccountMappingById(id: string): Promise<PluggyAccountMappingWithItem | null>
+    // Registro de identidade pra reconhecer transferência automaticamente —
+    // todas as contas já mapeadas por qualquer usuário da lista (eu + família).
+    findIdentityRegistry(userIds: string[]): Promise<PluggyIdentityEntry[]>
 
     upsertPendingTransaction(data: Prisma.PluggyPendingTransactionUncheckedCreateInput): Promise<PluggyPendingTransaction>
     // Atualiza só os campos calculados pelo sistema (sugestão/match de fatura)

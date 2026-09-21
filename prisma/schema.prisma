@@ -358,6 +358,15 @@ model PluggyAccountMapping {
   // PaymentMethod já usado no import manual de extrato.
   paymentMethod       PaymentMethod?
 
+  // Identidade do titular dessa conta, capturada uma vez no momento do
+  // mapeamento (Pluggy `Account.owner`/`taxNumber`/`bankData.transferNumber`)
+  // — usada pra reconhecer automaticamente transferências PIX/TED entre
+  // contas já mapeadas (minhas ou de um familiar), sem cadastro manual de
+  // chave-pix. Ver PRD "Identidade de contas, dedupe e correção de fatura".
+  ownerName           String?
+  taxNumber           String? // CPF/CNPJ do titular, sem formatação
+  transferNumber      String? // número da conta usado em transferências (PIX/TED)
+
   pendingTransactions PluggyPendingTransaction[]
 
   createdAt           DateTime @default(now())
@@ -398,6 +407,14 @@ model PluggyPendingTransaction {
   matchedInvoiceCardId  String?
   matchedInvoiceMonth   String?  // "YYYY-MM"
   invoicePaymentDecision InvoicePaymentDecision?
+
+  // Detectado no sync: o CPF/CNPJ ou número de conta de quem recebeu (despesa)
+  // ou enviou (receita) essa transação (Pluggy `paymentData`) bate com uma
+  // conta já mapeada — minha ou de um familiar. Só preenchido na criação da
+  // pendência (não é reavaliado depois, pra não sobrescrever uma edição
+  // manual que a pessoa já tenha feito na linha).
+  matchedTransferCardId   String?
+  matchedTransferMemberId String? // userId do familiar dono da conta — ausente quando a conta é minha
 
   createdAt             DateTime @default(now())
 

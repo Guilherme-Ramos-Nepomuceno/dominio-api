@@ -63,6 +63,11 @@ export interface PluggyPendingRowDTO {
     matchedInvoiceCardId?: string
     matchedInvoiceMonth?: string // "YYYY-MM"
     invoicePaymentDecision?: 'YES' | 'NO'
+    // Detectado no sync: CPF/CNPJ ou número de conta de quem recebeu/enviou
+    // bate com uma conta já mapeada (minha ou de um familiar) — sugestão
+    // pré-preenchida pro seletor de transferência, a pessoa sempre pode trocar.
+    matchedTransferCardId?: string
+    matchedTransferMemberId?: string
 }
 
 export interface ConfirmPendingResultDTO {

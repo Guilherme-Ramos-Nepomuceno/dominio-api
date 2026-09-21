@@ -5,6 +5,11 @@ export interface CreateCategoryDTO {
     color: string
     type: 'INCOME' | 'EXPENSE'
     icon?: string
+    // Transferência/pagamento de fatura: dinheiro que sai de um lado e entra
+    // no outro, sem representar receita/despesa real. Só categorias de
+    // sistema (ensureSystemCategory no frontend) passam isso — categorias
+    // comuns criadas pelo usuário nunca setam essa flag.
+    excludedFromTotals?: boolean
 }
 
 export interface ICategoryUseCase {

@@ -49,16 +49,6 @@ function toPendingRowDTO(row: PluggyPendingWithMapping): PluggyPendingRowDTO {
     }
 }
 
-// Ignora acento/caixa pra achar "fatura" em qualquer variação de descrição
-// que os bancos mandam ("PAGTO FATURA", "Pagamento de Fatura Cartão", etc).
-function looksLikeInvoicePayment(description: string): boolean {
-    const normalized = description
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[̀-ͯ]/g, '')
-    return normalized.includes('fatura')
-}
-
 const INVOICE_MATCH_TOLERANCE = 0.02
 
 @injectable()
@@ -84,7 +74,13 @@ export class PluggyService implements IPluggyUseCase {
     private async ensureInvoicePaymentCategory(userId: string): Promise<string> {
         const categories = await this.categoryRepository.findAll(userId)
         const existing = categories.find((c) => c.name === INVOICE_PAYMENT_CATEGORY_NAME && c.type === 'EXPENSE')
-        if (existing) return existing.id
+        if (existing) {
+            // Categoria pode ter sido criada manualmente antes de excludedFromTotals
+            // existir (ex: usuário pré-criou "Pagamento de Fatura" na mão) — conserta
+            // a flag em vez de deixar essa categoria escapando da exclusão dos totais.
+            if (!existing.excludedFromTotals) await this.categoryRepository.update(existing.id, { excludedFromTotals: true })
+            return existing.id
+        }
 
         const created = await this.categoryRepository.create({
             userId,
@@ -92,6 +88,7 @@ export class PluggyService implements IPluggyUseCase {
             color: '#3b82f6',
             type: 'EXPENSE',
             icon: 'Receipt',
+            excludedFromTotals: true,
         })
         return created.id
     }
@@ -322,12 +319,16 @@ export class PluggyService implements IPluggyUseCase {
                     const amount = Number(t.amount)
                     const type: 'INCOME' | 'EXPENSE' = t.type === 'DEBIT' ? 'EXPENSE' : 'INCOME'
 
-                    // "Isso parece pagamento de fatura" só pra despesa cuja descrição
-                    // menciona fatura E cujo valor bate com o pendente de UM cartão+mês
-                    // só — se bater com mais de um (ou nenhum), não arrisca o palpite.
+                    // "Isso parece pagamento de fatura" pra toda despesa cujo valor bate
+                    // com o pendente de UM cartão+mês só — se bater com mais de um (ou
+                    // nenhum), não arrisca o palpite. Bancos reais raramente mandam a
+                    // palavra "fatura" na descrição (ex: "PGTO CARTAO", "PGTO. CASH AG...",
+                    // "pagamento on line") — o valor batendo é o sinal forte por si só, a
+                    // descrição não precisa mais confirmar nada (é só uma sugestão, a
+                    // pessoa sempre confirma Sim/Não antes de qualquer baixa acontecer).
                     let matchedInvoiceCardId: string | undefined
                     let matchedInvoiceMonth: string | undefined
-                    if (type === 'EXPENSE' && looksLikeInvoicePayment(rawDescription)) {
+                    if (type === 'EXPENSE') {
                         const candidates = Array.from(openInvoiceTotals.values()).filter(
                             (entry) => Math.abs(entry.total - Math.abs(amount)) <= INVOICE_MATCH_TOLERANCE,
                         )

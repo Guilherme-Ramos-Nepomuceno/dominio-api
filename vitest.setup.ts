@@ -4,3 +4,7 @@ process.env.DATABASE_URL = 'postgresql://postgres:postgres@localhost:5432/domini
 process.env.JWT_SECRET = 'super-secret-key-for-testing'
 process.env.JWT_EXPIRES_IN = '7d'
 process.env.PORT = '3333'
+// 32 bytes em base64 — só precisa decodificar certo, não precisa bater com
+// nenhuma chave real (nenhum teste criptografa/descriptografa credencial de
+// verdade contra um banco de verdade).
+process.env.PLUGGY_CREDENTIALS_ENCRYPTION_KEY = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='

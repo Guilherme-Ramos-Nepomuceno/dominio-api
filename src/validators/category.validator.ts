@@ -5,4 +5,5 @@ export const categorySchema = z.object({
     color: z.string().min(1),
     type: z.enum(['INCOME', 'EXPENSE']),
     icon: z.string().optional(),
+    excludedFromTotals: z.boolean().optional(),
 })

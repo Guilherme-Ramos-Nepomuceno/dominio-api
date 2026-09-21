@@ -197,6 +197,12 @@ model Category {
   color     String
   type      TransactionType
   icon      String?         // Phosphor icon name
+  // Transferência entre contas / pagamento de fatura: dinheiro que sai de um
+  // lado e entra no outro sem representar receita/despesa real — excluído dos
+  // totais por essa flag em vez de comparar nome de categoria (frágil: acento,
+  // maiúscula ou uma categoria homônima criada pelo próprio usuário quebra o
+  // match). Ver PRD "Identidade de contas, dedupe e correção de fatura".
+  excludedFromTotals Boolean @default(false)
 
   createdAt DateTime        @default(now())
   updatedAt DateTime        @updatedAt

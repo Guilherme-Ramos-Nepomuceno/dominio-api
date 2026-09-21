@@ -1,0 +1,45 @@
+import { Prisma, PluggyConnection, PluggyItem, PluggyAccountMapping, PluggyPendingTransaction, PaymentMethod } from '@prisma/client'
+
+export type PluggyConnectionWithItems = PluggyConnection & {
+    items: (PluggyItem & { accountMappings: PluggyAccountMapping[] })[]
+}
+
+export type PluggyAccountMappingWithItem = PluggyAccountMapping & { item: PluggyItem }
+
+export type PluggyPendingWithMapping = PluggyPendingTransaction & {
+    accountMapping: PluggyAccountMappingWithItem
+}
+
+export interface IPluggyRepository {
+    findConnectionByUserId(userId: string): Promise<PluggyConnectionWithItems | null>
+    upsertConnection(userId: string, clientIdCiphertext: string, clientSecretCiphertext: string): Promise<PluggyConnection>
+
+    createItem(connectionId: string, pluggyItemId: string, syncFromDate?: Date): Promise<PluggyItem>
+    findItemById(id: string): Promise<PluggyItem | null>
+    findItemByPluggyItemId(pluggyItemId: string): Promise<PluggyItem | null>
+    updateItemLastSyncedAt(id: string, date: Date | null): Promise<PluggyItem>
+    updateItemSyncFromDate(id: string, syncFromDate: Date | null): Promise<PluggyItem>
+    deleteItem(id: string): Promise<PluggyItem>
+
+    // Descarta pendências já geradas por um sync anterior, datadas antes do
+    // corte escolhido — complementa `syncFromDate` (que só evita gerar NOVAS
+    // pendências antigas) pra também limpar o que já tinha caído na fila.
+    deletePendingBefore(itemId: string, before: Date): Promise<Prisma.BatchPayload>
+
+    createAccountMapping(itemId: string, pluggyAccountId: string, cardId: string, paymentMethod?: PaymentMethod): Promise<PluggyAccountMapping>
+    findAccountMappingsByUserId(userId: string): Promise<PluggyAccountMappingWithItem[]>
+    findAccountMappingById(id: string): Promise<PluggyAccountMappingWithItem | null>
+
+    upsertPendingTransaction(data: Prisma.PluggyPendingTransactionUncheckedCreateInput): Promise<PluggyPendingTransaction>
+    // Atualiza só os campos calculados pelo sistema (sugestão/match de fatura)
+    // de uma linha JÁ pendente, e só se a pessoa ainda não decidiu nada nela —
+    // pra um sync novo poder refletir uma melhoria no algoritmo sem sobrescrever
+    // uma decisão/edição que ela já tenha feito.
+    refreshMatchIfUndecided(externalId: string, data: { matchedInvoiceCardId: string | null; matchedInvoiceMonth: string | null }): Promise<void>
+    findExistingPendingExternalIds(externalIds: string[]): Promise<string[]>
+    findPendingByUserId(userId: string): Promise<PluggyPendingWithMapping[]>
+    findPendingByIds(userId: string, ids: string[]): Promise<PluggyPendingWithMapping[]>
+    updatePending(id: string, data: Prisma.PluggyPendingTransactionUpdateInput): Promise<PluggyPendingTransaction>
+    deletePendingByIds(ids: string[]): Promise<Prisma.BatchPayload>
+    countPendingByUserId(userId: string): Promise<number>
+}

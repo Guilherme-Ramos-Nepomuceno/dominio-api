@@ -10,6 +10,7 @@ export const TOKENS = {
     StatsRepository: 'StatsRepository',
     FamilyRepository: 'FamilyRepository',
     InvoiceRepository: 'InvoiceRepository',
+    PluggyRepository: 'PluggyRepository',
 
     // Services
     AuthService: 'AuthService',
@@ -26,6 +27,7 @@ export const TOKENS = {
     FamilyService: 'FamilyService',
     FamilyAccessService: 'FamilyAccessService',
     InvoiceService: 'InvoiceService',
+    PluggyService: 'PluggyService',
 
     // Controllers - Auth
     RegisterController: 'RegisterController',
@@ -118,6 +120,19 @@ export const TOKENS = {
     GetFamilyMemberCardInvoicesController: 'GetFamilyMemberCardInvoicesController',
     GetFamilyMemberCategoryBreakdownController: 'GetFamilyMemberCategoryBreakdownController',
     GetFamilyMemberCategoryAlertsController: 'GetFamilyMemberCategoryAlertsController',
+
+    // Controllers - Pluggy
+    GetPluggyConnectionController: 'GetPluggyConnectionController',
+    SaveCredentialsController: 'SaveCredentialsController',
+    AddPluggyItemController: 'AddPluggyItemController',
+    UpdatePluggyItemController: 'UpdatePluggyItemController',
+    ListPluggyAccountsController: 'ListPluggyAccountsController',
+    MapPluggyAccountController: 'MapPluggyAccountController',
+    SyncPluggyController: 'SyncPluggyController',
+    ListPluggyPendingController: 'ListPluggyPendingController',
+    UpdatePluggyPendingController: 'UpdatePluggyPendingController',
+    ConfirmPluggyPendingController: 'ConfirmPluggyPendingController',
+    GetPluggyPendingCountController: 'GetPluggyPendingCountController',
 
     // Middlewares
     AuthMiddleware: 'AuthMiddleware',

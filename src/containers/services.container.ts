@@ -15,6 +15,7 @@ import { StatsService } from '../services/stats.service'
 import { FamilyService } from '../services/family.service'
 import { FamilyAccessService } from '../services/family-access.service'
 import { InvoiceService } from '../services/invoice.service'
+import { PluggyService } from '../services/pluggy.service'
 
 container.register(TOKENS.AuthService, { useClass: AuthService })
 container.register(TOKENS.UserService, { useClass: UserService })
@@ -30,3 +31,4 @@ container.register(TOKENS.StatsService, { useClass: StatsService })
 container.register(TOKENS.FamilyAccessService, { useClass: FamilyAccessService })
 container.register(TOKENS.FamilyService, { useClass: FamilyService })
 container.register(TOKENS.InvoiceService, { useClass: InvoiceService })
+container.register(TOKENS.PluggyService, { useClass: PluggyService })

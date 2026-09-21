@@ -1,0 +1,498 @@
+import { injectable, inject } from 'tsyringe'
+import { PluggyClient } from 'pluggy-sdk'
+import { TOKENS } from '../containers/constants'
+import { AppError } from '../errors/AppError'
+import { encrypt, decrypt } from '../config/crypto'
+import { IPluggyRepository, PluggyPendingWithMapping } from '../types/protocols/pluggy-repository.protocol'
+import { ICardRepository } from '../types/protocols/card-repository.protocol'
+import { ICategoryRepository } from '../types/protocols/category-repository.protocol'
+import { ITransactionRepository } from '../types/protocols/transaction-repository.protocol'
+import { ITransactionImportUseCase, ConfirmImportRowDTO } from '../types/usecases/transaction-import.usecase'
+import { ITransactionUseCase } from '../types/usecases/transaction.usecase'
+import {
+    IPluggyUseCase,
+    PluggyConnectionStatusDTO,
+    PluggyItemStatusDTO,
+    PluggyAccountDTO,
+    PluggyPendingRowDTO,
+    SyncResultDTO,
+    ConfirmPendingResultDTO,
+} from '../types/usecases/pluggy.usecase'
+import { extractMerchantPrefix } from '../utils/merchant-prefix'
+import { INVOICE_PAYMENT_CATEGORY_NAME } from '../utils/system-categories'
+
+// Reconcilia transações que mudaram de status (ex: pendente -> efetivada)
+// desde a última sincronização — mesma folga recomendada pela doc da Pluggy.
+const RECONCILIATION_WINDOW_DAYS = 4
+
+function toPendingRowDTO(row: PluggyPendingWithMapping): PluggyPendingRowDTO {
+    return {
+        id: row.id,
+        externalId: row.externalId,
+        date: row.date.toISOString(),
+        amount: Number(row.amount),
+        type: row.type,
+        originalDescription: row.originalDescription,
+        suggestedDescription: row.suggestedDescription,
+        suggestedCategoryId: row.suggestedCategoryId,
+        description: row.description,
+        categoryId: row.categoryId,
+        include: row.include,
+        isDuplicate: false,
+        pendingMatch: null,
+        cardId: row.accountMapping.cardId,
+        paymentMethod: row.accountMapping.paymentMethod ?? undefined,
+        itemId: row.accountMapping.itemId,
+        matchedInvoiceCardId: row.matchedInvoiceCardId ?? undefined,
+        matchedInvoiceMonth: row.matchedInvoiceMonth ?? undefined,
+        invoicePaymentDecision: row.invoicePaymentDecision ?? undefined,
+    }
+}
+
+// Ignora acento/caixa pra achar "fatura" em qualquer variação de descrição
+// que os bancos mandam ("PAGTO FATURA", "Pagamento de Fatura Cartão", etc).
+function looksLikeInvoicePayment(description: string): boolean {
+    const normalized = description
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[̀-ͯ]/g, '')
+    return normalized.includes('fatura')
+}
+
+const INVOICE_MATCH_TOLERANCE = 0.02
+
+@injectable()
+export class PluggyService implements IPluggyUseCase {
+    constructor(
+        @inject(TOKENS.PluggyRepository)
+        private pluggyRepository: IPluggyRepository,
+        @inject(TOKENS.CardRepository)
+        private cardRepository: ICardRepository,
+        @inject(TOKENS.TransactionRepository)
+        private transactionRepository: ITransactionRepository,
+        @inject(TOKENS.TransactionImportService)
+        private transactionImportService: ITransactionImportUseCase,
+        @inject(TOKENS.TransactionService)
+        private transactionService: ITransactionUseCase,
+        @inject(TOKENS.CategoryRepository)
+        private categoryRepository: ICategoryRepository,
+    ) { }
+
+    // Mesmo padrão "find then create" do ensureSystemCategory já usado pra
+    // "Transferência"/"Transferência Familiar" — só que essa categoria não
+    // tem um método exposto reutilizável, então repete o padrão aqui.
+    private async ensureInvoicePaymentCategory(userId: string): Promise<string> {
+        const categories = await this.categoryRepository.findAll(userId)
+        const existing = categories.find((c) => c.name === INVOICE_PAYMENT_CATEGORY_NAME && c.type === 'EXPENSE')
+        if (existing) return existing.id
+
+        const created = await this.categoryRepository.create({
+            userId,
+            name: INVOICE_PAYMENT_CATEGORY_NAME,
+            color: '#3b82f6',
+            type: 'EXPENSE',
+            icon: 'Receipt',
+        })
+        return created.id
+    }
+
+    // Soma, por cartão de crédito + mês calendário da data da compra, o total
+    // ainda pendente — mesmo critério que `payFullInvoice`/`payPartialInvoice`
+    // já usam (não por `invoiceId`), pra garantir que o que eu bato aqui é
+    // exatamente o que seria marcado como pago depois.
+    private async computeOpenInvoiceTotals(userId: string) {
+        const pending = await this.transactionRepository.findAll({ userId, status: 'PENDING' })
+        const totals = new Map<string, { cardId: string; month: string; total: number }>()
+
+        for (const t of pending) {
+            if (!t.card?.hasCredit || !t.cardId) continue
+            const d = new Date(t.date)
+            const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+            const key = `${t.cardId}:${month}`
+            const entry = totals.get(key) ?? { cardId: t.cardId, month, total: 0 }
+            entry.total += Number(t.amount)
+            totals.set(key, entry)
+        }
+
+        return totals
+    }
+
+    private async requireConnection(userId: string) {
+        const connection = await this.pluggyRepository.findConnectionByUserId(userId)
+        if (!connection) throw new AppError('Conecte sua conta Pluggy antes de continuar', 404)
+        return connection
+    }
+
+    private async clientFor(userId: string) {
+        const connection = await this.requireConnection(userId)
+        const clientId = decrypt(connection.clientIdCiphertext)
+        const clientSecret = decrypt(connection.clientSecretCiphertext)
+        return { connection, client: new PluggyClient({ clientId, clientSecret }) }
+    }
+
+    async getConnectionStatus(userId: string): Promise<PluggyConnectionStatusDTO> {
+        const connection = await this.pluggyRepository.findConnectionByUserId(userId)
+        if (!connection) return { connected: false, items: [] }
+
+        const items: PluggyItemStatusDTO[] = connection.items.map((item) => ({
+            id: item.id,
+            pluggyItemId: item.pluggyItemId,
+            lastSyncedAt: item.lastSyncedAt?.toISOString() ?? null,
+            syncFromDate: item.syncFromDate?.toISOString() ?? null,
+            accountMappings: item.accountMappings.map((m) => ({
+                id: m.id,
+                pluggyAccountId: m.pluggyAccountId,
+                cardId: m.cardId,
+                paymentMethod: m.paymentMethod ?? undefined,
+            })),
+        }))
+
+        return { connected: true, items }
+    }
+
+    async saveCredentials(userId: string, clientId: string, clientSecret: string): Promise<void> {
+        // Valida a credencial contra a própria Pluggy antes de gravar — evita
+        // guardar um par clientId/clientSecret digitado errado sem perceber.
+        try {
+            await new PluggyClient({ clientId, clientSecret }).fetchConnectors()
+        } catch {
+            throw new AppError('clientId/clientSecret inválidos — confira no dashboard.pluggy.ai', 400)
+        }
+
+        await this.pluggyRepository.upsertConnection(userId, encrypt(clientId), encrypt(clientSecret))
+    }
+
+    async addItem(userId: string, pluggyItemId: string, syncFromDate?: string): Promise<PluggyItemStatusDTO> {
+        const existing = await this.pluggyRepository.findItemByPluggyItemId(pluggyItemId)
+        if (existing) throw new AppError('Esse item já está conectado', 409)
+
+        const { connection, client } = await this.clientFor(userId)
+        try {
+            await client.fetchItem(pluggyItemId)
+        } catch {
+            throw new AppError('Item não encontrado — confira o itemId copiado do dashboard.pluggy.ai', 400)
+        }
+
+        const item = await this.pluggyRepository.createItem(connection.id, pluggyItemId, syncFromDate ? new Date(syncFromDate) : undefined)
+        return {
+            id: item.id,
+            pluggyItemId: item.pluggyItemId,
+            lastSyncedAt: null,
+            syncFromDate: item.syncFromDate?.toISOString() ?? null,
+            accountMappings: [],
+        }
+    }
+
+    async updateItemSyncFromDate(userId: string, itemId: string, syncFromDate: string | null, discardExistingBefore?: boolean): Promise<PluggyItemStatusDTO> {
+        const connection = await this.requireConnection(userId)
+        const item = connection.items.find((i) => i.id === itemId)
+        if (!item) throw new AppError('Item não encontrado', 404)
+
+        const parsedDate = syncFromDate ? new Date(syncFromDate) : null
+        await this.pluggyRepository.updateItemSyncFromDate(itemId, parsedDate)
+        if (parsedDate && discardExistingBefore) {
+            await this.pluggyRepository.deletePendingBefore(itemId, parsedDate)
+        }
+
+        // Escolher um corte novo precisa "reabrir" a sincronização a partir
+        // dali — senão o próximo sync ignora o corte de novo (só olha pra
+        // frente de `lastSyncedAt`) e a pessoa clica em "Sincronizar agora"
+        // sem nunca ver as transações do novo período aparecerem. É seguro
+        // rodar de novo desde essa data: transações já viradas Transaction ou
+        // já pendentes não duplicam (dedup por externalId).
+        const updated = parsedDate
+            ? await this.pluggyRepository.updateItemLastSyncedAt(itemId, null)
+            : await this.pluggyRepository.findItemById(itemId)
+        if (!updated) throw new AppError('Item não encontrado', 404)
+
+        return {
+            id: updated.id,
+            pluggyItemId: updated.pluggyItemId,
+            lastSyncedAt: updated.lastSyncedAt?.toISOString() ?? null,
+            syncFromDate: updated.syncFromDate?.toISOString() ?? null,
+            accountMappings: item.accountMappings.map((m) => ({
+                id: m.id,
+                pluggyAccountId: m.pluggyAccountId,
+                cardId: m.cardId,
+                paymentMethod: m.paymentMethod ?? undefined,
+            })),
+        }
+    }
+
+    async listAccounts(userId: string, itemId: string): Promise<PluggyAccountDTO[]> {
+        const { connection, client } = await this.clientFor(userId)
+        const item = connection.items.find((i) => i.id === itemId)
+        if (!item) throw new AppError('Item não encontrado', 404)
+
+        const response: any = await client.fetchAccounts(item.pluggyItemId)
+        const accounts: any[] = response?.results ?? response ?? []
+
+        return accounts.map((a) => ({
+            id: a.id,
+            name: a.name,
+            type: a.type,
+            subtype: a.subtype,
+            balance: a.balance,
+        }))
+    }
+
+    async mapAccount(userId: string, itemId: string, pluggyAccountId: string, cardId: string, paymentMethod?: 'CREDIT' | 'DEBIT'): Promise<void> {
+        const connection = await this.requireConnection(userId)
+        const item = connection.items.find((i) => i.id === itemId)
+        if (!item) throw new AppError('Item não encontrado', 404)
+
+        const card = await this.cardRepository.findById(cardId)
+        if (!card || card.userId !== userId) throw new AppError('Cartão não encontrado', 404)
+        if (card.hasCredit && card.hasDebit && !paymentMethod) {
+            throw new AppError('Esse cartão é combinado (crédito e débito) — diga qual dos dois lados essa conta representa', 400)
+        }
+
+        const alreadyMapped = item.accountMappings.some((m) => m.pluggyAccountId === pluggyAccountId)
+        if (alreadyMapped) throw new AppError('Essa conta já está mapeada', 409)
+
+        await this.pluggyRepository.createAccountMapping(itemId, pluggyAccountId, cardId, paymentMethod)
+    }
+
+    async sync(userId: string): Promise<SyncResultDTO> {
+        const { connection, client } = await this.clientFor(userId)
+
+        let created = 0
+        let skipped = 0
+
+        // Calculado uma vez por sync (não por transação) — todo o lote é
+        // comparado contra a mesma "foto" do que está pendente nos cartões de
+        // crédito no momento em que o sync começou.
+        const openInvoiceTotals = await this.computeOpenInvoiceTotals(userId)
+
+        for (const item of connection.items) {
+            if (item.accountMappings.length === 0) continue
+
+            // Já sincronizou antes: só busca desde a última vez (com folga de
+            // reconciliação). Primeira vez: respeita o corte escolhido pra esse
+            // item (`syncFromDate`) em vez de puxar todo o histórico disponível
+            // (até 12 meses) de uma vez só.
+            const dateFrom = item.lastSyncedAt
+                ? new Date(item.lastSyncedAt.getTime() - RECONCILIATION_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+                : item.syncFromDate
+                  ? item.syncFromDate.toISOString().slice(0, 10)
+                  : undefined
+
+            for (const mapping of item.accountMappings) {
+                const transactions: any[] = await client.fetchAllTransactions(mapping.pluggyAccountId, dateFrom ? { dateFrom } : undefined)
+                if (transactions.length === 0) continue
+
+                const existingReal = new Set(
+                    await this.transactionRepository.findExistingExternalIds(userId, transactions.map((t) => t.id)),
+                )
+                const existingPending = new Set(
+                    await this.pluggyRepository.findExistingPendingExternalIds(transactions.map((t) => t.id)),
+                )
+                // Já virou Transaction de verdade — não tem mais o que fazer com ela.
+                // Já pendente, por outro lado, ainda passa pelo cálculo abaixo: só não
+                // gera uma linha nova, mas o match de fatura é reavaliado (ex: uma
+                // melhoria no algoritmo depois que a linha já existia).
+                const toProcess = transactions.filter((t) => !existingReal.has(t.id))
+                skipped += transactions.length - toProcess.length
+                if (toProcess.length === 0) continue
+
+                const rawDescriptions = Array.from(new Set(toProcess.map((t) => t.descriptionRaw ?? t.description)))
+                const prefixByDescription = new Map<string, string>()
+                for (const desc of rawDescriptions) {
+                    const prefix = extractMerchantPrefix(desc)
+                    if (prefix) prefixByDescription.set(desc, prefix)
+                }
+
+                const [exactSuggestions, prefixSuggestions] = await Promise.all([
+                    this.transactionRepository.findMostRecentByOriginalDescriptions(userId, rawDescriptions),
+                    this.transactionRepository.findMostRecentByDescriptionPrefixes(userId, Array.from(new Set(prefixByDescription.values()))),
+                ])
+                const exactMap = new Map(exactSuggestions.map((s) => [s.originalDescription, s]))
+                const prefixMap = new Map(prefixSuggestions.map((s) => [s.prefix, s]))
+
+                for (const t of toProcess) {
+                    const rawDescription: string = t.descriptionRaw ?? t.description
+                    const exact = exactMap.get(rawDescription)
+                    const prefix = prefixByDescription.get(rawDescription)
+                    const prefixSuggestion = prefix ? prefixMap.get(prefix) : undefined
+
+                    // A Pluggy já manda a direção explícita (`t.type`: DEBIT = saiu da
+                    // conta/entrou na fatura, CREDIT = entrou) — mais confiável que
+                    // inferir pelo sinal de `amount`, que tem convenção diferente por
+                    // tipo de conta (documentado como fonte comum de confusão).
+                    const amount = Number(t.amount)
+                    const type: 'INCOME' | 'EXPENSE' = t.type === 'DEBIT' ? 'EXPENSE' : 'INCOME'
+
+                    // "Isso parece pagamento de fatura" só pra despesa cuja descrição
+                    // menciona fatura E cujo valor bate com o pendente de UM cartão+mês
+                    // só — se bater com mais de um (ou nenhum), não arrisca o palpite.
+                    let matchedInvoiceCardId: string | undefined
+                    let matchedInvoiceMonth: string | undefined
+                    if (type === 'EXPENSE' && looksLikeInvoicePayment(rawDescription)) {
+                        const candidates = Array.from(openInvoiceTotals.values()).filter(
+                            (entry) => Math.abs(entry.total - Math.abs(amount)) <= INVOICE_MATCH_TOLERANCE,
+                        )
+                        if (candidates.length === 1) {
+                            matchedInvoiceCardId = candidates[0].cardId
+                            matchedInvoiceMonth = candidates[0].month
+                        }
+                    }
+
+                    if (existingPending.has(t.id)) {
+                        await this.pluggyRepository.refreshMatchIfUndecided(t.id, {
+                            matchedInvoiceCardId: matchedInvoiceCardId ?? null,
+                            matchedInvoiceMonth: matchedInvoiceMonth ?? null,
+                        })
+                        continue
+                    }
+
+                    await this.pluggyRepository.upsertPendingTransaction({
+                        accountMappingId: mapping.id,
+                        externalId: t.id,
+                        date: new Date(t.date),
+                        amount: Math.abs(amount),
+                        type,
+                        originalDescription: rawDescription,
+                        suggestedDescription: exact?.description ?? rawDescription,
+                        suggestedCategoryId: exact?.categoryId ?? prefixSuggestion?.categoryId ?? null,
+                        description: exact?.description ?? rawDescription,
+                        categoryId: exact?.categoryId ?? prefixSuggestion?.categoryId ?? null,
+                        include: true,
+                        matchedInvoiceCardId,
+                        matchedInvoiceMonth,
+                    })
+                    created++
+                }
+            }
+
+            await this.pluggyRepository.updateItemLastSyncedAt(item.id, new Date())
+        }
+
+        return { created, skipped }
+    }
+
+    async listPending(userId: string): Promise<PluggyPendingRowDTO[]> {
+        const rows = await this.pluggyRepository.findPendingByUserId(userId)
+        return rows.map(toPendingRowDTO)
+    }
+
+    async updatePending(userId: string, pendingId: string, updates: { description?: string; categoryId?: string | null; include?: boolean; invoicePaymentDecision?: 'YES' | 'NO' | null }): Promise<PluggyPendingRowDTO> {
+        const [row] = await this.pluggyRepository.findPendingByIds(userId, [pendingId])
+        if (!row) throw new AppError('Transação pendente não encontrada', 404)
+
+        const updated = await this.pluggyRepository.updatePending(pendingId, updates)
+        return toPendingRowDTO({ ...updated, accountMapping: row.accountMapping })
+    }
+
+    async countPending(userId: string): Promise<number> {
+        return this.pluggyRepository.countPendingByUserId(userId)
+    }
+
+    async confirmPending(userId: string, pendingIds: string[]): Promise<ConfirmPendingResultDTO> {
+        const allRows = await this.pluggyRepository.findPendingByIds(userId, pendingIds)
+        if (allRows.length === 0) return { createdCount: 0, settledCount: 0, skippedCount: 0, createdExternalIds: [], rowErrors: [] }
+
+        let createdCount = 0
+        let settledCount = 0
+        let skippedCount = 0
+        const createdExternalIds: string[] = []
+        const rowErrors: Array<{ pendingId: string; message: string }> = []
+        const toDelete: string[] = []
+
+        // Confirmadas como "é pagamento de fatura": marca as compras já
+        // existentes daquele cartão/mês como pagas (reaproveita o mesmo
+        // "pagar fatura" que a tela de faturas já usa) E registra o próprio
+        // débito na conta corrente sob uma categoria exclusiva — senão o
+        // saldo dessa conta nunca refletiria que o dinheiro saiu de verdade.
+        // Uma chamada por cartão+mês único, mesmo que mais de uma linha tenha
+        // batido no mesmo (não deveria acontecer na prática, mas não custa
+        // proteger contra pagar a mesma fatura duas vezes).
+        const invoicePaymentRows = allRows.filter((r) => r.invoicePaymentDecision === 'YES' && r.matchedInvoiceCardId && r.matchedInvoiceMonth)
+        const invoicePaymentGroups = new Map<string, { cardId: string; month: string; rows: PluggyPendingWithMapping[] }>()
+        for (const row of invoicePaymentRows) {
+            const key = `${row.matchedInvoiceCardId}:${row.matchedInvoiceMonth}`
+            const group = invoicePaymentGroups.get(key) ?? { cardId: row.matchedInvoiceCardId!, month: row.matchedInvoiceMonth!, rows: [] }
+            group.rows.push(row)
+            invoicePaymentGroups.set(key, group)
+        }
+
+        const invoicePaymentCategoryId = invoicePaymentGroups.size > 0 ? await this.ensureInvoicePaymentCategory(userId) : null
+
+        for (const group of invoicePaymentGroups.values()) {
+            try {
+                await this.transactionService.payFullInvoice(userId, group.cardId, group.month)
+                for (const row of group.rows) {
+                    await this.transactionService.create(userId, {
+                        description: row.description,
+                        amount: Number(row.amount),
+                        type: 'EXPENSE',
+                        status: 'PAID',
+                        date: row.date,
+                        categoryId: invoicePaymentCategoryId!,
+                        cardId: row.accountMapping.cardId,
+                        paymentMethod: row.accountMapping.paymentMethod ?? undefined,
+                        originalDescription: row.originalDescription,
+                        externalId: row.externalId,
+                    })
+                }
+                settledCount += group.rows.length
+                toDelete.push(...group.rows.map((r) => r.id))
+            } catch (error: any) {
+                for (const row of group.rows) {
+                    rowErrors.push({ pendingId: row.id, message: error?.message ?? 'Não foi possível dar baixa na fatura' })
+                }
+            }
+        }
+
+        const rows = allRows.filter((r) => !invoicePaymentRows.includes(r))
+
+        const groups = new Map<string, { cardId: string; paymentMethod?: 'CREDIT' | 'DEBIT'; rows: PluggyPendingWithMapping[] }>()
+        for (const row of rows) {
+            const key = `${row.accountMapping.cardId}:${row.accountMapping.paymentMethod ?? ''}`
+            const group = groups.get(key) ?? { cardId: row.accountMapping.cardId, paymentMethod: row.accountMapping.paymentMethod ?? undefined, rows: [] }
+            group.rows.push(row)
+            groups.set(key, group)
+        }
+
+        for (const group of groups.values()) {
+            const pendingByExternalId = new Map(group.rows.map((r) => [r.externalId, r.id]))
+            const confirmRows: ConfirmImportRowDTO[] = group.rows
+                .filter((r) => r.include)
+                .map((r) => ({
+                    externalId: r.externalId,
+                    date: r.date.toISOString(),
+                    amount: Number(r.amount),
+                    type: r.type,
+                    originalDescription: r.originalDescription,
+                    description: r.description,
+                    categoryId: r.categoryId ?? undefined,
+                }))
+
+            if (confirmRows.length === 0) {
+                toDelete.push(...group.rows.map((r) => r.id))
+                continue
+            }
+
+            const result = await this.transactionImportService.confirm(userId, group.cardId, group.paymentMethod, confirmRows)
+
+            if (result.rowErrors.length > 0) {
+                for (const e of result.rowErrors) {
+                    const pendingId = pendingByExternalId.get(e.externalId)
+                    if (pendingId) rowErrors.push({ pendingId, message: e.message })
+                }
+                continue
+            }
+
+            createdCount += result.createdCount
+            skippedCount += result.skippedCount
+            createdExternalIds.push(...result.createdExternalIds)
+            toDelete.push(...group.rows.map((r) => r.id))
+            // Linhas não incluídas (`include: false`) nesse grupo também somem da
+            // fila — a pessoa decidiu explicitamente não importar aquele item.
+            toDelete.push(...group.rows.filter((r) => !r.include).map((r) => r.id))
+        }
+
+        if (toDelete.length > 0) await this.pluggyRepository.deletePendingByIds(Array.from(new Set(toDelete)))
+
+        return { createdCount, settledCount, skippedCount, createdExternalIds, rowErrors }
+    }
+}

@@ -1,0 +1,125 @@
+import { injectable } from 'tsyringe'
+import { prisma } from '../config/prisma'
+import { Prisma, PaymentMethod } from '@prisma/client'
+import { IPluggyRepository } from '../types/protocols/pluggy-repository.protocol'
+
+@injectable()
+export class PluggyRepository implements IPluggyRepository {
+    async findConnectionByUserId(userId: string) {
+        return prisma.pluggyConnection.findUnique({
+            where: { userId },
+            include: { items: { include: { accountMappings: true } } },
+        })
+    }
+
+    async upsertConnection(userId: string, clientIdCiphertext: string, clientSecretCiphertext: string) {
+        return prisma.pluggyConnection.upsert({
+            where: { userId },
+            create: { userId, clientIdCiphertext, clientSecretCiphertext },
+            update: { clientIdCiphertext, clientSecretCiphertext },
+        })
+    }
+
+    async createItem(connectionId: string, pluggyItemId: string, syncFromDate?: Date) {
+        return prisma.pluggyItem.create({ data: { connectionId, pluggyItemId, syncFromDate } })
+    }
+
+    async findItemById(id: string) {
+        return prisma.pluggyItem.findUnique({ where: { id } })
+    }
+
+    async findItemByPluggyItemId(pluggyItemId: string) {
+        return prisma.pluggyItem.findUnique({ where: { pluggyItemId } })
+    }
+
+    async updateItemLastSyncedAt(id: string, date: Date | null) {
+        return prisma.pluggyItem.update({ where: { id }, data: { lastSyncedAt: date } })
+    }
+
+    async updateItemSyncFromDate(id: string, syncFromDate: Date | null) {
+        return prisma.pluggyItem.update({ where: { id }, data: { syncFromDate } })
+    }
+
+    async deleteItem(id: string) {
+        return prisma.pluggyItem.delete({ where: { id } })
+    }
+
+    async deletePendingBefore(itemId: string, before: Date) {
+        return prisma.pluggyPendingTransaction.deleteMany({
+            where: { accountMapping: { itemId }, date: { lt: before } },
+        })
+    }
+
+    async createAccountMapping(itemId: string, pluggyAccountId: string, cardId: string, paymentMethod?: PaymentMethod) {
+        return prisma.pluggyAccountMapping.create({ data: { itemId, pluggyAccountId, cardId, paymentMethod } })
+    }
+
+    async findAccountMappingsByUserId(userId: string) {
+        return prisma.pluggyAccountMapping.findMany({
+            where: { item: { connection: { userId } } },
+            include: { item: true },
+        })
+    }
+
+    async findAccountMappingById(id: string) {
+        return prisma.pluggyAccountMapping.findUnique({ where: { id }, include: { item: true } })
+    }
+
+    // Idempotente por `externalId` — um novo sync que já viu essa transação
+    // (ainda pendente ou já revisada e apagada como "sem novidade") não gera
+    // duplicata nem sobrescreve edições que a pessoa já tenha feito na linha.
+    async upsertPendingTransaction(data: Prisma.PluggyPendingTransactionUncheckedCreateInput) {
+        return prisma.pluggyPendingTransaction.upsert({
+            where: { externalId: data.externalId },
+            create: data,
+            update: {},
+        })
+    }
+
+    async refreshMatchIfUndecided(externalId: string, data: { matchedInvoiceCardId: string | null; matchedInvoiceMonth: string | null }) {
+        await prisma.pluggyPendingTransaction.updateMany({
+            where: { externalId, invoicePaymentDecision: null },
+            data,
+        })
+    }
+
+    async findExistingPendingExternalIds(externalIds: string[]) {
+        if (externalIds.length === 0) return []
+        const rows = await prisma.pluggyPendingTransaction.findMany({
+            where: { externalId: { in: externalIds } },
+            select: { externalId: true },
+        })
+        return rows.map((r) => r.externalId)
+    }
+
+    async findPendingByUserId(userId: string) {
+        return prisma.pluggyPendingTransaction.findMany({
+            where: { accountMapping: { item: { connection: { userId } } } },
+            include: { accountMapping: { include: { item: true } } },
+            orderBy: { date: 'desc' },
+        })
+    }
+
+    async findPendingByIds(userId: string, ids: string[]) {
+        if (ids.length === 0) return []
+        return prisma.pluggyPendingTransaction.findMany({
+            where: { id: { in: ids }, accountMapping: { item: { connection: { userId } } } },
+            include: { accountMapping: { include: { item: true } } },
+        })
+    }
+
+    async updatePending(id: string, data: Prisma.PluggyPendingTransactionUpdateInput) {
+        return prisma.pluggyPendingTransaction.update({ where: { id }, data })
+    }
+
+    async deletePendingByIds(ids: string[]) {
+        if (ids.length === 0) return { count: 0 }
+        return prisma.pluggyPendingTransaction.deleteMany({ where: { id: { in: ids } } })
+    }
+
+    async countPendingByUserId(userId: string) {
+        return prisma.pluggyPendingTransaction.count({
+            where: { accountMapping: { item: { connection: { userId } } } },
+        })
+    }
+}

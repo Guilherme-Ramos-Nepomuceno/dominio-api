@@ -193,4 +193,31 @@ routes.get('/family/members/:userId/stats/card-invoices/:year/:month', auth, rou
 routes.get('/family/members/:userId/stats/category-breakdown/:year/:month', auth, route(getFamilyMemberCategoryBreakdownController))
 routes.get('/family/members/:userId/stats/category-alerts/:year/:month', auth, route(getFamilyMemberCategoryAlertsController))
 
+// Pluggy (open finance) — caminho gratuito de uso pessoal ("Meu Pluggy"),
+// credencial por usuário (não global). Ver prisma/schema.prisma e
+// src/services/pluggy.service.ts.
+const getPluggyConnectionController = container.resolve(TOKENS.GetPluggyConnectionController) as Controller
+const saveCredentialsController = container.resolve(TOKENS.SaveCredentialsController) as Controller
+const addPluggyItemController = container.resolve(TOKENS.AddPluggyItemController) as Controller
+const updatePluggyItemController = container.resolve(TOKENS.UpdatePluggyItemController) as Controller
+const listPluggyAccountsController = container.resolve(TOKENS.ListPluggyAccountsController) as Controller
+const mapPluggyAccountController = container.resolve(TOKENS.MapPluggyAccountController) as Controller
+const syncPluggyController = container.resolve(TOKENS.SyncPluggyController) as Controller
+const listPluggyPendingController = container.resolve(TOKENS.ListPluggyPendingController) as Controller
+const updatePluggyPendingController = container.resolve(TOKENS.UpdatePluggyPendingController) as Controller
+const confirmPluggyPendingController = container.resolve(TOKENS.ConfirmPluggyPendingController) as Controller
+const getPluggyPendingCountController = container.resolve(TOKENS.GetPluggyPendingCountController) as Controller
+
+routes.get('/pluggy/connection', auth, route(getPluggyConnectionController))
+routes.post('/pluggy/connection', auth, route(saveCredentialsController))
+routes.post('/pluggy/items', auth, route(addPluggyItemController))
+routes.patch('/pluggy/items/:itemId', auth, route(updatePluggyItemController))
+routes.get('/pluggy/items/:itemId/accounts', auth, route(listPluggyAccountsController))
+routes.post('/pluggy/items/:itemId/accounts/map', auth, route(mapPluggyAccountController))
+routes.post('/pluggy/sync', auth, route(syncPluggyController))
+routes.get('/pluggy/pending', auth, route(listPluggyPendingController))
+routes.get('/pluggy/pending/count', auth, route(getPluggyPendingCountController))
+routes.patch('/pluggy/pending/:id', auth, route(updatePluggyPendingController))
+routes.post('/pluggy/pending/confirm', auth, route(confirmPluggyPendingController))
+
 export { routes }

@@ -1,0 +1,95 @@
+export interface PluggyAccountMappingDTO {
+    id: string
+    pluggyAccountId: string
+    cardId: string
+    paymentMethod?: 'CREDIT' | 'DEBIT'
+}
+
+export interface PluggyItemStatusDTO {
+    id: string
+    pluggyItemId: string
+    lastSyncedAt: string | null
+    // Corte pra primeira sincronização (evita puxar até 12 meses de histórico
+    // de uma vez) — só tem efeito enquanto `lastSyncedAt` ainda for null.
+    syncFromDate: string | null
+    accountMappings: PluggyAccountMappingDTO[]
+}
+
+export interface PluggyConnectionStatusDTO {
+    connected: boolean
+    items: PluggyItemStatusDTO[]
+}
+
+// Formato mínimo que a Pluggy devolve por conta (só o que usamos aqui pra
+// popular o passo de mapear conta -> Card no frontend).
+export interface PluggyAccountDTO {
+    id: string
+    name: string
+    type: string // "BANK" | "CREDIT" na Pluggy
+    subtype?: string
+    balance: number
+}
+
+export interface SyncResultDTO {
+    created: number
+    skipped: number
+}
+
+// Espelha ReviewRow do frontend (app/cards/components/import-review/types.ts)
+// — é o formato que a tela de revisão já sabe renderizar.
+export interface PluggyPendingRowDTO {
+    id: string
+    externalId: string
+    date: string
+    amount: number
+    type: 'INCOME' | 'EXPENSE'
+    originalDescription: string
+    suggestedDescription: string
+    suggestedCategoryId: string | null
+    description: string
+    categoryId: string | null
+    include: boolean
+    isDuplicate: false
+    pendingMatch: null
+    cardId: string
+    paymentMethod?: 'CREDIT' | 'DEBIT'
+    // Item da Pluggy (banco) de onde essa pendência veio — permite a tela
+    // agrupar/filtrar a revisão por banco em vez de misturar tudo.
+    itemId: string
+    // Detectado no sync: parece ser o pagamento de uma fatura em aberto desse
+    // cartão/mês (descrição com "fatura" + valor batendo com o total
+    // pendente). Confirmando, marca as compras como pagas em vez de criar
+    // uma transação de despesa nova (senão duplicaria o gasto).
+    matchedInvoiceCardId?: string
+    matchedInvoiceMonth?: string // "YYYY-MM"
+    invoicePaymentDecision?: 'YES' | 'NO'
+}
+
+export interface ConfirmPendingResultDTO {
+    createdCount: number
+    settledCount: number
+    skippedCount: number
+    // externalId de cada linha que virou transação nova de fato — o frontend
+    // usa isso pra saber quais linhas marcadas como "Transferência" devem
+    // criar a ponta espelhada no outro cartão (mesmo padrão do import de OFX).
+    createdExternalIds: string[]
+    rowErrors: Array<{ pendingId: string; message: string }>
+}
+
+export interface IPluggyUseCase {
+    getConnectionStatus(userId: string): Promise<PluggyConnectionStatusDTO>
+    saveCredentials(userId: string, clientId: string, clientSecret: string): Promise<void>
+    addItem(userId: string, pluggyItemId: string, syncFromDate?: string): Promise<PluggyItemStatusDTO>
+    listAccounts(userId: string, itemId: string): Promise<PluggyAccountDTO[]>
+    // `syncFromDate: null` limpa o corte (volta a puxar todo o histórico
+    // disponível no próximo sync). `discardExistingBefore: true` também
+    // apaga pendências já geradas por um sync anterior, datadas antes do
+    // corte — não altera transações que já viraram de verdade.
+    updateItemSyncFromDate(userId: string, itemId: string, syncFromDate: string | null, discardExistingBefore?: boolean): Promise<PluggyItemStatusDTO>
+    mapAccount(userId: string, itemId: string, pluggyAccountId: string, cardId: string, paymentMethod?: 'CREDIT' | 'DEBIT'): Promise<void>
+    sync(userId: string): Promise<SyncResultDTO>
+    listPending(userId: string): Promise<PluggyPendingRowDTO[]>
+    updatePending(userId: string, pendingId: string, updates: { description?: string; categoryId?: string | null; include?: boolean; invoicePaymentDecision?: 'YES' | 'NO' | null }): Promise<PluggyPendingRowDTO>
+    confirmPending(userId: string, pendingIds: string[]): Promise<ConfirmPendingResultDTO>
+    countPending(userId: string): Promise<number>
+}

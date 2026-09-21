@@ -1,0 +1,199 @@
+import { injectable, inject } from 'tsyringe'
+import { IPluggyUseCase } from '../types/usecases/pluggy.usecase'
+import { TOKENS } from '../containers/constants'
+import { Controller, HttpRequest, HttpResponse, ok, noContent, serverError } from '../presentation/protocols'
+import { AppError } from '../errors/AppError'
+import { ValidationException } from '../types/validation-exception'
+import { saveCredentialsSchema, addItemSchema, updateItemSchema, mapAccountSchema, updatePendingSchema, confirmPendingSchema } from '../validators/pluggy.validator'
+
+function handleError(error: any): HttpResponse {
+    if (error instanceof ValidationException) throw error
+    if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }
+    return serverError(error)
+}
+
+@injectable()
+export class GetPluggyConnectionController implements Controller {
+    constructor(@inject(TOKENS.PluggyService) private pluggyService: IPluggyUseCase) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            return ok(await this.pluggyService.getConnectionStatus(request.userId!))
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}
+
+@injectable()
+export class SaveCredentialsController implements Controller {
+    constructor(@inject(TOKENS.PluggyService) private pluggyService: IPluggyUseCase) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const parsed = saveCredentialsSchema.safeParse(request.body)
+            if (!parsed.success) throw new ValidationException(parsed.error.issues)
+
+            await this.pluggyService.saveCredentials(request.userId!, parsed.data.clientId, parsed.data.clientSecret)
+            return noContent()
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}
+
+@injectable()
+export class AddPluggyItemController implements Controller {
+    constructor(@inject(TOKENS.PluggyService) private pluggyService: IPluggyUseCase) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const parsed = addItemSchema.safeParse(request.body)
+            if (!parsed.success) throw new ValidationException(parsed.error.issues)
+
+            const result = await this.pluggyService.addItem(request.userId!, parsed.data.pluggyItemId, parsed.data.syncFromDate)
+            return ok(result)
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}
+
+@injectable()
+export class UpdatePluggyItemController implements Controller {
+    constructor(@inject(TOKENS.PluggyService) private pluggyService: IPluggyUseCase) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const itemId = request.params?.itemId
+            if (!itemId) throw new AppError('itemId não informado', 400)
+
+            const parsed = updateItemSchema.safeParse(request.body)
+            if (!parsed.success) throw new ValidationException(parsed.error.issues)
+
+            const result = await this.pluggyService.updateItemSyncFromDate(
+                request.userId!,
+                itemId,
+                parsed.data.syncFromDate ?? null,
+                parsed.data.discardExistingBefore,
+            )
+            return ok(result)
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}
+
+@injectable()
+export class ListPluggyAccountsController implements Controller {
+    constructor(@inject(TOKENS.PluggyService) private pluggyService: IPluggyUseCase) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const itemId = request.params?.itemId
+            if (!itemId) throw new AppError('itemId não informado', 400)
+
+            const result = await this.pluggyService.listAccounts(request.userId!, itemId)
+            return ok(result)
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}
+
+@injectable()
+export class MapPluggyAccountController implements Controller {
+    constructor(@inject(TOKENS.PluggyService) private pluggyService: IPluggyUseCase) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const itemId = request.params?.itemId
+            if (!itemId) throw new AppError('itemId não informado', 400)
+
+            const parsed = mapAccountSchema.safeParse(request.body)
+            if (!parsed.success) throw new ValidationException(parsed.error.issues)
+
+            await this.pluggyService.mapAccount(request.userId!, itemId, parsed.data.pluggyAccountId, parsed.data.cardId, parsed.data.paymentMethod)
+            return noContent()
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}
+
+@injectable()
+export class SyncPluggyController implements Controller {
+    constructor(@inject(TOKENS.PluggyService) private pluggyService: IPluggyUseCase) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            return ok(await this.pluggyService.sync(request.userId!))
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}
+
+@injectable()
+export class ListPluggyPendingController implements Controller {
+    constructor(@inject(TOKENS.PluggyService) private pluggyService: IPluggyUseCase) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            return ok(await this.pluggyService.listPending(request.userId!))
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}
+
+@injectable()
+export class UpdatePluggyPendingController implements Controller {
+    constructor(@inject(TOKENS.PluggyService) private pluggyService: IPluggyUseCase) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const id = request.params?.id
+            if (!id) throw new AppError('id não informado', 400)
+
+            const parsed = updatePendingSchema.safeParse(request.body)
+            if (!parsed.success) throw new ValidationException(parsed.error.issues)
+
+            const result = await this.pluggyService.updatePending(request.userId!, id, parsed.data)
+            return ok(result)
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}
+
+@injectable()
+export class ConfirmPluggyPendingController implements Controller {
+    constructor(@inject(TOKENS.PluggyService) private pluggyService: IPluggyUseCase) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const parsed = confirmPendingSchema.safeParse(request.body)
+            if (!parsed.success) throw new ValidationException(parsed.error.issues)
+
+            const result = await this.pluggyService.confirmPending(request.userId!, parsed.data.ids)
+            return ok(result)
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}
+
+@injectable()
+export class GetPluggyPendingCountController implements Controller {
+    constructor(@inject(TOKENS.PluggyService) private pluggyService: IPluggyUseCase) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const count = await this.pluggyService.countPending(request.userId!)
+            return ok({ count })
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}

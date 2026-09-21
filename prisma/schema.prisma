@@ -37,6 +37,13 @@ enum PaymentMethod {
   DEBIT
 }
 
+// Decisão do usuário sobre uma sugestão de "isso é o pagamento de uma fatura
+// em aberto" detectada na sincronização Pluggy (ver PluggyPendingTransaction).
+enum InvoicePaymentDecision {
+  YES
+  NO
+}
+
 enum RecurrenceType {
   DAILY
   WEEKLY
@@ -81,6 +88,7 @@ model User {
   transactions  Transaction[]
   goals         Goal[]
   savingsGoals  SavingsGoal[]
+  pluggyConnection PluggyConnection?
 
   @@index([email])
   @@index([familyId])
@@ -150,6 +158,7 @@ model Card {
   transactions Transaction[]
   savings      SavingsGoal[]
   invoices     Invoice[]
+  pluggyAccountMappings PluggyAccountMapping[]
 
   @@index([userId])
   @@index([userId, hasCredit])
@@ -289,4 +298,102 @@ model SavingsGoal {
 
   @@index([userId])
   @@index([cardId])
+}
+
+// --- PLUGGY (open finance) ---
+// Caminho gratuito de uso pessoal ("Meu Pluggy" + Conector 200): uma
+// credencial só agrega contas do MESMO titular, então é armazenada por
+// usuário (não uma credencial global do app) — ver README do módulo.
+
+model PluggyConnection {
+  id                     String   @id @default(cuid())
+  userId                 String   @unique
+  user                   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Criptografado com src/config/crypto.ts (AES-256-GCM) — nunca gravado em
+  // texto puro nem devolvido pela API.
+  clientIdCiphertext     String
+  clientSecretCiphertext String
+
+  items                  PluggyItem[]
+
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+}
+
+model PluggyItem {
+  id              String   @id @default(cuid())
+  connectionId    String
+  connection      PluggyConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  pluggyItemId    String   @unique // id do Item na Pluggy
+  accountMappings PluggyAccountMapping[]
+
+  lastSyncedAt    DateTime?
+  // Corta a primeira sincronização (que senão traria até 12 meses de
+  // histórico) pra só a partir dessa data — evita gerar centenas de
+  // pendências antigas que a pessoa não tem interesse em categorizar.
+  syncFromDate    DateTime?
+  createdAt       DateTime @default(now())
+
+  @@index([connectionId])
+}
+
+model PluggyAccountMapping {
+  id                  String   @id @default(cuid())
+  itemId              String
+  item                PluggyItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  pluggyAccountId     String   @unique // id da conta na Pluggy
+  cardId              String
+  card                Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  // Só relevante quando o Card mapeado é combinado (crédito+débito) — em que
+  // lado essa conta específica da Pluggy deve cair. Mesmo conceito do
+  // PaymentMethod já usado no import manual de extrato.
+  paymentMethod       PaymentMethod?
+
+  pendingTransactions PluggyPendingTransaction[]
+
+  createdAt           DateTime @default(now())
+
+  @@index([itemId])
+}
+
+// Preview persistido (não transiente) — existe pra alimentar o badge de
+// notificação e a página dedicada de revisão mesmo sem o usuário ter o app
+// aberto no momento do sync. Vira Transaction de verdade só na confirmação
+// (reaproveita a mesma lógica de /transactions/import/confirm) e é apagada
+// depois.
+model PluggyPendingTransaction {
+  id                    String   @id @default(cuid())
+  accountMappingId      String
+  accountMapping        PluggyAccountMapping @relation(fields: [accountMappingId], references: [id], onDelete: Cascade)
+
+  externalId            String   @unique // id da transação na Pluggy — dedup contra novo sync
+  date                  DateTime
+  amount                Decimal  @db.Decimal(10, 2)
+  type                  TransactionType
+  originalDescription   String
+  suggestedDescription  String
+  suggestedCategoryId   String?
+
+  // Estado de revisão (espelha ReviewRow do frontend) — persistido pra
+  // sobreviver a fechar o app no meio da revisão.
+  description           String
+  categoryId            String?
+  include               Boolean  @default(true)
+
+  // Detectado no sync: essa transação de débito parece ser o pagamento de
+  // uma fatura em aberto (descrição contém "fatura" e o valor bate com o
+  // total pendente de UM cartão+mês só). Se confirmado, na hora de importar
+  // isso vira um "pagar fatura" (marca as compras daquele cartão/mês como
+  // pagas) em vez de criar uma transação de despesa nova — sem duplicar o
+  // gasto que as próprias compras já registram.
+  matchedInvoiceCardId  String?
+  matchedInvoiceMonth   String?  // "YYYY-MM"
+  invoicePaymentDecision InvoicePaymentDecision?
+
+  createdAt             DateTime @default(now())
+
+  @@index([accountMappingId])
 }

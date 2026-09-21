@@ -7,6 +7,7 @@ import { IStatsUseCase, MonthDataResponse, TotalBalanceResponse, CardInvoiceResp
 import { IInvoiceUseCase } from '../types/usecases/invoice.usecase'
 import { TOKENS } from '../containers/constants'
 import { getInvoiceMonth } from '../utils/invoice-date'
+import { INVOICE_PAYMENT_CATEGORY_NAME } from '../utils/system-categories'
 
 @injectable()
 export class StatsService implements IStatsUseCase {
@@ -48,19 +49,17 @@ export class StatsService implements IStatsUseCase {
         )
 
         const transferDescriptions = ['Transferência entre contas']
+        // Pagamento de fatura (sincronização Pluggy) já conta como gasto em
+        // cada compra individual da fatura — contar de novo aqui duplicaria.
+        const isExcludedFromTotals = (t: any) =>
+            transferDescriptions.some((d: string) => t.description?.includes(d)) || t.category.name === INVOICE_PAYMENT_CATEGORY_NAME
 
         const income = paidTransactions
-            .filter((t: any) => {
-                if (transferDescriptions.some((d: string) => t.description?.includes(d))) return false
-                return t.category.type === 'INCOME'
-            })
+            .filter((t: any) => !isExcludedFromTotals(t) && t.category.type === 'INCOME')
             .reduce((sum: number, t: any) => sum + Number(t.amount), 0)
 
         const expense = paidTransactions
-            .filter((t: any) => {
-                if (transferDescriptions.some((d: string) => t.description?.includes(d))) return false
-                return t.category.type === 'EXPENSE'
-            })
+            .filter((t: any) => !isExcludedFromTotals(t) && t.category.type === 'EXPENSE')
             .reduce((sum: number, t: any) => sum + Number(t.amount), 0)
 
         const balance = income - expense
@@ -161,7 +160,7 @@ export class StatsService implements IStatsUseCase {
         const spendingGoal = settings ? Number(settings.spendingGoal) : 0
 
         const paidTransactions = transactions.filter(
-            (t: any) => t.status !== 'PENDING' && t.status !== 'CANCELLED',
+            (t: any) => t.status !== 'PENDING' && t.status !== 'CANCELLED' && t.category.name !== INVOICE_PAYMENT_CATEGORY_NAME,
         )
 
         const categoryMap = new Map<string, { name: string; color: string; type: string; total: number; count: number }>()

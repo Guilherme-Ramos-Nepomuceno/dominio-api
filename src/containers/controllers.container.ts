@@ -26,6 +26,19 @@ import {
     GetFamilyMemberCategoryBreakdownController,
     GetFamilyMemberCategoryAlertsController,
 } from '../controllers/family-data.controller'
+import {
+    GetPluggyConnectionController,
+    SaveCredentialsController,
+    AddPluggyItemController,
+    UpdatePluggyItemController,
+    ListPluggyAccountsController,
+    MapPluggyAccountController,
+    SyncPluggyController,
+    ListPluggyPendingController,
+    UpdatePluggyPendingController,
+    ConfirmPluggyPendingController,
+    GetPluggyPendingCountController,
+} from '../controllers/pluggy.controller'
 
 // Auth
 container.register(TOKENS.RegisterController, { useClass: RegisterController })
@@ -118,3 +131,16 @@ container.register(TOKENS.GetFamilyMemberTotalBalanceController, { useClass: Get
 container.register(TOKENS.GetFamilyMemberCardInvoicesController, { useClass: GetFamilyMemberCardInvoicesController })
 container.register(TOKENS.GetFamilyMemberCategoryBreakdownController, { useClass: GetFamilyMemberCategoryBreakdownController })
 container.register(TOKENS.GetFamilyMemberCategoryAlertsController, { useClass: GetFamilyMemberCategoryAlertsController })
+
+// Pluggy
+container.register(TOKENS.GetPluggyConnectionController, { useClass: GetPluggyConnectionController })
+container.register(TOKENS.SaveCredentialsController, { useClass: SaveCredentialsController })
+container.register(TOKENS.AddPluggyItemController, { useClass: AddPluggyItemController })
+container.register(TOKENS.UpdatePluggyItemController, { useClass: UpdatePluggyItemController })
+container.register(TOKENS.ListPluggyAccountsController, { useClass: ListPluggyAccountsController })
+container.register(TOKENS.MapPluggyAccountController, { useClass: MapPluggyAccountController })
+container.register(TOKENS.SyncPluggyController, { useClass: SyncPluggyController })
+container.register(TOKENS.ListPluggyPendingController, { useClass: ListPluggyPendingController })
+container.register(TOKENS.UpdatePluggyPendingController, { useClass: UpdatePluggyPendingController })
+container.register(TOKENS.ConfirmPluggyPendingController, { useClass: ConfirmPluggyPendingController })
+container.register(TOKENS.GetPluggyPendingCountController, { useClass: GetPluggyPendingCountController })

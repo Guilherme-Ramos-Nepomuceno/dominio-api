@@ -121,6 +121,19 @@ function looksLikeSelfInvoicePayment(t: { category?: string; description?: strin
     return category.includes('credit card payment') || description.includes('fatura')
 }
 
+// "Saque no crédito": dinheiro sai do limite do cartão e entra na conta
+// corrente na hora, com juros já descontados — por isso os dois lados nunca
+// batem em valor exato (o par comum por valor não reconhece). Cada banco
+// tende a usar uma descrição fixa própria pra isso; hoje só reconhece o
+// padrão observado no Nubank — outros bancos podem precisar de um padrão
+// novo aqui quando aparecer um caso real.
+function looksLikeCreditCashAdvance(t: { description?: string }, mappingPaymentMethod: string | null, type: 'INCOME' | 'EXPENSE'): boolean {
+    const description = (t.description ?? '').trim().toLowerCase()
+    if (mappingPaymentMethod === 'DEBIT' && type === 'INCOME') return description === 'crédito em conta'
+    if (mappingPaymentMethod === 'CREDIT' && type === 'EXPENSE') return description === 'saldo adicionado na sua conta do nubank'
+    return false
+}
+
 function matchTransferCounterpart(
     registry: ReturnType<typeof buildIdentityRegistry>,
     userId: string,
@@ -203,6 +216,25 @@ export class PluggyService implements IPluggyUseCase {
         }
 
         const created = await this.categoryRepository.create({ userId, name, color: '#3b82f6', type, icon, excludedFromTotals })
+        return created.id
+    }
+
+    // Mesmo padrão de "Transferência" — dinheiro não mudou de patrimônio de
+    // verdade (saiu do limite do próprio cartão, entrou na própria conta),
+    // só que com juros embutidos, então cada lado (EXPENSE no cartão, INCOME
+    // na conta) tem sua própria categoria, excluída dos totais.
+    private async ensureCreditCashAdvanceCategory(userId: string, type: 'INCOME' | 'EXPENSE'): Promise<string> {
+        const name = 'Saque no Crédito'
+        const icon = type === 'EXPENSE' ? 'HandArrowUp' : 'HandArrowDown'
+
+        const categories = await this.categoryRepository.findAll(userId)
+        const existing = categories.find((c) => c.name === name && c.type === type)
+        if (existing) {
+            if (!existing.excludedFromTotals) await this.categoryRepository.update(existing.id, { excludedFromTotals: true })
+            return existing.id
+        }
+
+        const created = await this.categoryRepository.create({ userId, name, color: '#f59e0b', type, icon, excludedFromTotals: true })
         return created.id
     }
 
@@ -495,6 +527,8 @@ export class PluggyService implements IPluggyUseCase {
                         continue
                     }
 
+                    const isCashAdvance = looksLikeCreditCashAdvance(t, mapping.paymentMethod, type)
+
                     // CPF/CNPJ ou número de conta de quem recebeu (despesa) ou enviou
                     // (receita) bate com uma conta já mapeada — minha ou de um
                     // familiar. Recalculado em todo sync (mesmo pra pendência já
@@ -573,7 +607,9 @@ export class PluggyService implements IPluggyUseCase {
                         const categoryIdIfUnset =
                             transferMatch && !transferMatch.isInvoiceSide
                                 ? await this.ensureTransferCategory(userId, type, !!transferMatch.memberUserId)
-                                : undefined
+                                : isCashAdvance
+                                  ? await this.ensureCreditCashAdvanceCategory(userId, type)
+                                  : undefined
                         await this.pluggyRepository.refreshTransferMatch(t.id, {
                             matchedTransferCardId: transferMatch?.cardId ?? null,
                             matchedTransferMemberId: transferMatch?.memberUserId ?? null,
@@ -588,6 +624,8 @@ export class PluggyService implements IPluggyUseCase {
                     let categoryId = exact?.categoryId ?? prefixSuggestion?.categoryId ?? null
                     if (transferMatch && !transferMatch.isInvoiceSide) {
                         categoryId = await this.ensureTransferCategory(userId, type, !!transferMatch.memberUserId)
+                    } else if (isCashAdvance) {
+                        categoryId = await this.ensureCreditCashAdvanceCategory(userId, type)
                     }
 
                     await this.pluggyRepository.upsertPendingTransaction({

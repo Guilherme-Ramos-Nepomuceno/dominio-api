@@ -935,20 +935,30 @@ export class PluggyService implements IPluggyUseCase {
 
         for (const group of groups.values()) {
             const pendingByExternalId = new Map(group.rows.map((r) => [r.externalId, r.id]))
-            const confirmRows: ConfirmImportRowDTO[] = group.rows
-                .filter((r) => r.include)
-                .map((r) => ({
-                    externalId: r.externalId,
-                    date: r.date.toISOString(),
-                    amount: Number(r.amount),
-                    type: r.type,
-                    originalDescription: r.originalDescription,
-                    description: r.description,
-                    categoryId: r.categoryId ?? undefined,
-                }))
+            // Confirma só quem já tem categoria — `transactionImportService.confirm`
+            // é tudo-ou-nada (de propósito, pro import manual de OFX: melhor a
+            // pessoa corrigir tudo do que perder linha silenciosamente já que o
+            // preview não fica salvo em lugar nenhum). Mas aqui a pendência É
+            // persistida, então uma linha sem categoria não precisa travar as
+            // outras já prontas — ela só fica na fila pra revisar depois.
+            const categorizedRows = group.rows.filter((r) => r.include && r.categoryId)
+            const confirmRows: ConfirmImportRowDTO[] = categorizedRows.map((r) => ({
+                externalId: r.externalId,
+                date: r.date.toISOString(),
+                amount: Number(r.amount),
+                type: r.type,
+                originalDescription: r.originalDescription,
+                description: r.description,
+                categoryId: r.categoryId ?? undefined,
+            }))
+
+            // Não incluídas (`include: false`) saem da fila mesmo sem confirmar
+            // nada — a pessoa decidiu explicitamente não importar. As incluídas
+            // mas ainda sem categoria continuam na fila (não entram aqui).
+            const excluded = group.rows.filter((r) => !r.include)
 
             if (confirmRows.length === 0) {
-                toDelete.push(...group.rows.map((r) => r.id))
+                toDelete.push(...excluded.map((r) => r.id))
                 continue
             }
 
@@ -959,16 +969,15 @@ export class PluggyService implements IPluggyUseCase {
                     const pendingId = pendingByExternalId.get(e.externalId)
                     if (pendingId) rowErrors.push({ pendingId, message: e.message })
                 }
+                toDelete.push(...excluded.map((r) => r.id))
                 continue
             }
 
             createdCount += result.createdCount
             skippedCount += result.skippedCount
             createdExternalIds.push(...result.createdExternalIds)
-            toDelete.push(...group.rows.map((r) => r.id))
-            // Linhas não incluídas (`include: false`) nesse grupo também somem da
-            // fila — a pessoa decidiu explicitamente não importar aquele item.
-            toDelete.push(...group.rows.filter((r) => !r.include).map((r) => r.id))
+            toDelete.push(...categorizedRows.map((r) => r.id))
+            toDelete.push(...excluded.map((r) => r.id))
         }
 
         if (toDelete.length > 0) await this.pluggyRepository.deletePendingByIds(Array.from(new Set(toDelete)))

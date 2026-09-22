@@ -44,6 +44,11 @@ enum InvoicePaymentDecision {
   NO
 }
 
+enum DuplicateMatchDecision {
+  YES
+  NO
+}
+
 enum RecurrenceType {
   DAILY
   WEEKLY
@@ -415,6 +420,13 @@ model PluggyPendingTransaction {
   // manual que a pessoa já tenha feito na linha).
   matchedTransferCardId   String?
   matchedTransferMemberId String? // userId do familiar dono da conta — ausente quando a conta é minha
+
+  // Detectado no sync: uma transferência já lançada manualmente (tela /transfer,
+  // sem externalId) parece ser a MESMA movimentação que acabou de chegar do
+  // banco (mesmo cartão + valor exato + data próxima). Se confirmado, só
+  // vincula o externalId na transação existente em vez de criar uma duplicata.
+  matchedManualTransactionId String?
+  duplicateDecision          DuplicateMatchDecision?
 
   createdAt             DateTime @default(now())
 

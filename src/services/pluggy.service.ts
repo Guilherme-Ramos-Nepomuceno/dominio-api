@@ -27,7 +27,7 @@ import { INVOICE_PAYMENT_CATEGORY_NAME } from '../utils/system-categories'
 // desde a última sincronização — mesma folga recomendada pela doc da Pluggy.
 const RECONCILIATION_WINDOW_DAYS = 4
 
-function toPendingRowDTO(row: PluggyPendingWithMapping): PluggyPendingRowDTO {
+function toPendingRowDTO(row: PluggyPendingWithMapping, manualMatch?: { description: string; date: Date } | null): PluggyPendingRowDTO {
     return {
         id: row.id,
         externalId: row.externalId,
@@ -50,10 +50,15 @@ function toPendingRowDTO(row: PluggyPendingWithMapping): PluggyPendingRowDTO {
         invoicePaymentDecision: row.invoicePaymentDecision ?? undefined,
         matchedTransferCardId: row.matchedTransferCardId ?? undefined,
         matchedTransferMemberId: row.matchedTransferMemberId ?? undefined,
+        matchedManualTransactionId: row.matchedManualTransactionId ?? undefined,
+        matchedManualTransactionDescription: manualMatch?.description,
+        matchedManualTransactionDate: manualMatch?.date.toISOString(),
+        duplicateDecision: row.duplicateDecision ?? undefined,
     }
 }
 
 const INVOICE_MATCH_TOLERANCE = 0.02
+const MANUAL_DUPLICATE_TOLERANCE_DAYS = 3
 
 // Só dígitos — CPF/CNPJ e número de conta vêm formatados de jeitos diferentes
 // dependendo de onde a Pluggy tira o dado (conta mapeada vs. paymentData de
@@ -442,11 +447,27 @@ export class PluggyService implements IPluggyUseCase {
                         }
                     }
 
+                    // "Essa transferência já foi lançada manualmente?" — mesmo
+                    // cartão + valor exato + data próxima (±3 dias) de uma
+                    // transação já PAGA e sem externalId ainda, categorizada como
+                    // transferência/pagamento de fatura. Cobre o caso comum de a
+                    // pessoa registrar a transferência na hora (tela /transfer) e
+                    // só depois o extrato do banco confirmar a mesma movimentação.
+                    const manualMatch = await this.transactionRepository.findManualTransferDuplicate(
+                        userId,
+                        mapping.cardId,
+                        Math.abs(amount),
+                        new Date(t.date),
+                        MANUAL_DUPLICATE_TOLERANCE_DAYS,
+                    )
+                    const matchedManualTransactionId = manualMatch?.id
+
                     if (existingPending.has(t.id)) {
                         await this.pluggyRepository.refreshMatchIfUndecided(t.id, {
                             matchedInvoiceCardId: matchedInvoiceCardId ?? null,
                             matchedInvoiceMonth: matchedInvoiceMonth ?? null,
                         })
+                        await this.pluggyRepository.refreshManualMatchIfUndecided(t.id, matchedManualTransactionId ?? null)
                         continue
                     }
 
@@ -478,6 +499,7 @@ export class PluggyService implements IPluggyUseCase {
                         matchedInvoiceMonth,
                         matchedTransferCardId: transferMatch?.cardId,
                         matchedTransferMemberId: transferMatch?.memberUserId,
+                        matchedManualTransactionId,
                     })
                     created++
                 }
@@ -489,17 +511,26 @@ export class PluggyService implements IPluggyUseCase {
         return { created, skipped }
     }
 
-    async listPending(userId: string): Promise<PluggyPendingRowDTO[]> {
-        const rows = await this.pluggyRepository.findPendingByUserId(userId)
-        return rows.map(toPendingRowDTO)
+    // Busca descrição/data da transação manual candidata a duplicata, pra
+    // mostrar na revisão ("essa é a transferência X de [data] que você já
+    // registrou?") — só o id fica salvo na pendência, o resto é buscado aqui.
+    private async attachManualMatch(row: PluggyPendingWithMapping): Promise<PluggyPendingRowDTO> {
+        if (!row.matchedManualTransactionId) return toPendingRowDTO(row)
+        const tx = await this.transactionRepository.findById(row.matchedManualTransactionId)
+        return toPendingRowDTO(row, tx ? { description: tx.description, date: tx.date } : null)
     }
 
-    async updatePending(userId: string, pendingId: string, updates: { description?: string; categoryId?: string | null; include?: boolean; invoicePaymentDecision?: 'YES' | 'NO' | null }): Promise<PluggyPendingRowDTO> {
+    async listPending(userId: string): Promise<PluggyPendingRowDTO[]> {
+        const rows = await this.pluggyRepository.findPendingByUserId(userId)
+        return Promise.all(rows.map((row) => this.attachManualMatch(row)))
+    }
+
+    async updatePending(userId: string, pendingId: string, updates: { description?: string; categoryId?: string | null; include?: boolean; invoicePaymentDecision?: 'YES' | 'NO' | null; duplicateDecision?: 'YES' | 'NO' | null }): Promise<PluggyPendingRowDTO> {
         const [row] = await this.pluggyRepository.findPendingByIds(userId, [pendingId])
         if (!row) throw new AppError('Transação pendente não encontrada', 404)
 
         const updated = await this.pluggyRepository.updatePending(pendingId, updates)
-        return toPendingRowDTO({ ...updated, accountMapping: row.accountMapping })
+        return this.attachManualMatch({ ...updated, accountMapping: row.accountMapping })
     }
 
     async countPending(userId: string): Promise<number> {
@@ -508,10 +539,11 @@ export class PluggyService implements IPluggyUseCase {
 
     async confirmPending(userId: string, pendingIds: string[]): Promise<ConfirmPendingResultDTO> {
         const allRows = await this.pluggyRepository.findPendingByIds(userId, pendingIds)
-        if (allRows.length === 0) return { createdCount: 0, settledCount: 0, skippedCount: 0, createdExternalIds: [], rowErrors: [] }
+        if (allRows.length === 0) return { createdCount: 0, settledCount: 0, linkedCount: 0, skippedCount: 0, createdExternalIds: [], rowErrors: [] }
 
         let createdCount = 0
         let settledCount = 0
+        let linkedCount = 0
         let skippedCount = 0
         const createdExternalIds: string[] = []
         const rowErrors: Array<{ pendingId: string; message: string }> = []
@@ -562,7 +594,23 @@ export class PluggyService implements IPluggyUseCase {
             }
         }
 
-        const rows = allRows.filter((r) => !invoicePaymentRows.includes(r))
+        // Confirmadas como "já lancei isso na mão antes": só vincula o
+        // externalId na transação manual existente, sem criar nada novo — evita
+        // duplicar uma movimentação que já está no saldo/histórico.
+        const duplicateLinkRows = allRows.filter(
+            (r) => r.duplicateDecision === 'YES' && r.matchedManualTransactionId && !invoicePaymentRows.includes(r),
+        )
+        for (const row of duplicateLinkRows) {
+            try {
+                await this.transactionRepository.update(row.matchedManualTransactionId!, { externalId: row.externalId })
+                linkedCount++
+                toDelete.push(row.id)
+            } catch (error: any) {
+                rowErrors.push({ pendingId: row.id, message: error?.message ?? 'Não foi possível vincular a transferência já existente' })
+            }
+        }
+
+        const rows = allRows.filter((r) => !invoicePaymentRows.includes(r) && !duplicateLinkRows.includes(r))
 
         const groups = new Map<string, { cardId: string; paymentMethod?: 'CREDIT' | 'DEBIT'; rows: PluggyPendingWithMapping[] }>()
         for (const row of rows) {
@@ -612,6 +660,6 @@ export class PluggyService implements IPluggyUseCase {
 
         if (toDelete.length > 0) await this.pluggyRepository.deletePendingByIds(Array.from(new Set(toDelete)))
 
-        return { createdCount, settledCount, skippedCount, createdExternalIds, rowErrors }
+        return { createdCount, settledCount, linkedCount, skippedCount, createdExternalIds, rowErrors }
     }
 }

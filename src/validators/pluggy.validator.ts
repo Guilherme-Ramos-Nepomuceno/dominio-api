@@ -26,6 +26,7 @@ export const updatePendingSchema = z.object({
     categoryId: z.string().min(1).nullable().optional(),
     include: z.boolean().optional(),
     invoicePaymentDecision: z.enum(['YES', 'NO']).nullable().optional(),
+    duplicateDecision: z.enum(['YES', 'NO']).nullable().optional(),
 })
 
 export const confirmPendingSchema = z.object({

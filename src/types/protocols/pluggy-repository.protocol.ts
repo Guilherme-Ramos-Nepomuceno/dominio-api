@@ -55,6 +55,9 @@ export interface IPluggyRepository {
     // pra um sync novo poder refletir uma melhoria no algoritmo sem sobrescrever
     // uma decisão/edição que ela já tenha feito.
     refreshMatchIfUndecided(externalId: string, data: { matchedInvoiceCardId: string | null; matchedInvoiceMonth: string | null }): Promise<void>
+    // Mesma ideia, pro match de "essa transferência já foi lançada manualmente"
+    // — só atualiza se a pessoa ainda não decidiu (duplicateDecision null).
+    refreshManualMatchIfUndecided(externalId: string, matchedManualTransactionId: string | null): Promise<void>
     findExistingPendingExternalIds(externalIds: string[]): Promise<string[]>
     findPendingByUserId(userId: string): Promise<PluggyPendingWithMapping[]>
     findPendingByIds(userId: string, ids: string[]): Promise<PluggyPendingWithMapping[]>

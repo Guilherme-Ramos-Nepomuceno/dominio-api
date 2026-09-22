@@ -68,11 +68,22 @@ export interface PluggyPendingRowDTO {
     // pré-preenchida pro seletor de transferência, a pessoa sempre pode trocar.
     matchedTransferCardId?: string
     matchedTransferMemberId?: string
+    // Detectado no sync: parece ser a mesma transferência já lançada manualmente
+    // antes (mesmo cartão + valor + data próxima, sem externalId ainda). Se
+    // confirmado, só vincula em vez de criar uma transação nova (evita duplicar
+    // uma movimentação que a pessoa já tinha registrado na mão).
+    matchedManualTransactionId?: string
+    matchedManualTransactionDescription?: string
+    matchedManualTransactionDate?: string
+    duplicateDecision?: 'YES' | 'NO'
 }
 
 export interface ConfirmPendingResultDTO {
     createdCount: number
     settledCount: number
+    // Vinculadas a uma transação manual já existente em vez de criar uma nova
+    // (confirmação do match de duplicata).
+    linkedCount: number
     skippedCount: number
     // externalId de cada linha que virou transação nova de fato — o frontend
     // usa isso pra saber quais linhas marcadas como "Transferência" devem
@@ -94,7 +105,7 @@ export interface IPluggyUseCase {
     mapAccount(userId: string, itemId: string, pluggyAccountId: string, cardId: string, paymentMethod?: 'CREDIT' | 'DEBIT'): Promise<void>
     sync(userId: string): Promise<SyncResultDTO>
     listPending(userId: string): Promise<PluggyPendingRowDTO[]>
-    updatePending(userId: string, pendingId: string, updates: { description?: string; categoryId?: string | null; include?: boolean; invoicePaymentDecision?: 'YES' | 'NO' | null }): Promise<PluggyPendingRowDTO>
+    updatePending(userId: string, pendingId: string, updates: { description?: string; categoryId?: string | null; include?: boolean; invoicePaymentDecision?: 'YES' | 'NO' | null; duplicateDecision?: 'YES' | 'NO' | null }): Promise<PluggyPendingRowDTO>
     confirmPending(userId: string, pendingIds: string[]): Promise<ConfirmPendingResultDTO>
     countPending(userId: string): Promise<number>
 }

@@ -106,6 +106,13 @@ export class PluggyRepository implements IPluggyRepository {
         })
     }
 
+    async refreshManualMatchIfUndecided(externalId: string, matchedManualTransactionId: string | null) {
+        await prisma.pluggyPendingTransaction.updateMany({
+            where: { externalId, duplicateDecision: null },
+            data: { matchedManualTransactionId },
+        })
+    }
+
     async findExistingPendingExternalIds(externalIds: string[]) {
         if (externalIds.length === 0) return []
         const rows = await prisma.pluggyPendingTransaction.findMany({

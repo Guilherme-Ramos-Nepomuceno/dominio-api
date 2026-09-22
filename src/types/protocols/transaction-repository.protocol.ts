@@ -50,4 +50,16 @@ export interface ITransactionRepository {
         monthStart: Date,
         monthEnd: Date,
     ): Promise<Array<{ id: string; description: string; amount: number }>>
+    // Sincronização Pluggy: uma transferência lançada manualmente (tela /transfer,
+    // sem externalId) pode ser a MESMA movimentação que acabou de chegar do banco
+    // — candidata por cartão + valor exato + data próxima + categoria de
+    // transferência (via Category.excludedFromTotals). Só considera transações já
+    // pagas e ainda sem externalId (evita re-matchar uma que já foi vinculada).
+    findManualTransferDuplicate(
+        userId: string,
+        cardId: string,
+        amount: number,
+        date: Date,
+        toleranceDays: number,
+    ): Promise<{ id: string; description: string; date: Date } | null>
 }

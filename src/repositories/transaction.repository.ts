@@ -194,4 +194,24 @@ export class TransactionRepository implements ITransactionRepository {
         })
         return found.map((f) => ({ id: f.id, description: f.description, amount: Number(f.amount) }))
     }
+
+    async findManualTransferDuplicate(userId: string, cardId: string, amount: number, date: Date, toleranceDays: number) {
+        const from = new Date(date)
+        from.setDate(from.getDate() - toleranceDays)
+        const to = new Date(date)
+        to.setDate(to.getDate() + toleranceDays)
+
+        return prisma.transaction.findFirst({
+            where: {
+                userId,
+                cardId,
+                amount,
+                externalId: null,
+                status: 'PAID',
+                date: { gte: from, lte: to },
+                category: { excludedFromTotals: true },
+            },
+            select: { id: true, description: true, date: true },
+        })
+    }
 }

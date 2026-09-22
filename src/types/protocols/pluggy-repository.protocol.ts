@@ -74,6 +74,11 @@ export interface IPluggyRepository {
         data: { matchedTransferCardId: string | null; matchedTransferMemberId: string | null; categoryIdIfUnset?: string },
     ): Promise<void>
     findExistingPendingExternalIds(externalIds: string[]): Promise<string[]>
+    // Some da fila de revisão uma pendência que passou a ser reconhecida como
+    // "não deveria ter virado pendência" num sync novo (ex: espelho de
+    // pagamento de fatura do lado cartão) — mesma ideia de `deletePendingBefore`,
+    // só que por externalId em vez de data de corte.
+    deletePendingByExternalIds(externalIds: string[]): Promise<Prisma.BatchPayload>
     findPendingByUserId(userId: string): Promise<PluggyPendingWithMapping[]>
     findPendingByIds(userId: string, ids: string[]): Promise<PluggyPendingWithMapping[]>
     updatePending(id: string, data: Prisma.PluggyPendingTransactionUpdateInput): Promise<PluggyPendingTransaction>

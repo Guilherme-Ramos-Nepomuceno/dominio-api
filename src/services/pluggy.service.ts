@@ -482,6 +482,19 @@ export class PluggyService implements IPluggyUseCase {
                     const amount = Number(t.amount)
                     const type: 'INCOME' | 'EXPENSE' = t.type === 'DEBIT' ? 'EXPENSE' : 'INCOME'
 
+                    // "Pagamento recebido" do lado cartão de crédito é só o espelho,
+                    // visto de dentro do cartão, do MESMO PIX que já paga a fatura —
+                    // não é dinheiro novo entrando. Já é tratado pelo lado débito
+                    // (caixa de "pagamento de fatura") ou, quando não veio de uma
+                    // conta que a gente acompanha, pelo botão manual de pagar fatura
+                    // na tela de faturas. Mostrar aqui duplicaria a mesma baixa como
+                    // se fosse uma receita de verdade.
+                    if (mapping.paymentMethod === 'CREDIT' && type === 'INCOME' && (t.category ?? '').toLowerCase().includes('credit card payment')) {
+                        if (existingPending.has(t.id)) await this.pluggyRepository.deletePendingByExternalIds([t.id])
+                        skipped++
+                        continue
+                    }
+
                     // CPF/CNPJ ou número de conta de quem recebeu (despesa) ou enviou
                     // (receita) bate com uma conta já mapeada — minha ou de um
                     // familiar. Recalculado em todo sync (mesmo pra pendência já

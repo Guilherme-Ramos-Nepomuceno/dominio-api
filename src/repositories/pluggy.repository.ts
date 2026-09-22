@@ -140,6 +140,11 @@ export class PluggyRepository implements IPluggyRepository {
         return rows.map((r) => r.externalId)
     }
 
+    async deletePendingByExternalIds(externalIds: string[]) {
+        if (externalIds.length === 0) return { count: 0 }
+        return prisma.pluggyPendingTransaction.deleteMany({ where: { externalId: { in: externalIds } } })
+    }
+
     async findPendingByUserId(userId: string) {
         return prisma.pluggyPendingTransaction.findMany({
             where: { accountMapping: { item: { connection: { userId } } } },

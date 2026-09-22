@@ -134,6 +134,22 @@ function looksLikeCreditCashAdvance(t: { description?: string }, mappingPaymentM
     return false
 }
 
+// Entre as faturas em aberto de um cartão, qual delas esse pagamento
+// provavelmente quita. Com só uma aberta não tem dúvida; com mais de uma
+// (cartão com fatura de dois meses pendente ao mesmo tempo), desempata pelo
+// mês da própria data do pagamento — não arrisca palpite quando nem isso
+// bate com nenhuma das abertas.
+function resolveInvoiceMonth(
+    openInvoiceTotals: Map<string, { cardId: string; month: string; total: number }>,
+    cardId: string,
+    paymentDate: string,
+): { cardId: string; month: string } | undefined {
+    const byCard = Array.from(openInvoiceTotals.values()).filter((entry) => entry.cardId === cardId)
+    if (byCard.length === 1) return byCard[0]
+    const paymentMonth = new Date(paymentDate).toISOString().slice(0, 7)
+    return byCard.find((entry) => entry.month === paymentMonth)
+}
+
 function matchTransferCounterpart(
     registry: ReturnType<typeof buildIdentityRegistry>,
     userId: string,
@@ -557,10 +573,10 @@ export class PluggyService implements IPluggyUseCase {
                             matchedInvoiceCardId = candidates[0].cardId
                             matchedInvoiceMonth = candidates[0].month
                         } else if (transferMatch?.isInvoiceSide) {
-                            const byCard = Array.from(openInvoiceTotals.values()).filter((entry) => entry.cardId === transferMatch.cardId)
-                            if (byCard.length === 1) {
-                                matchedInvoiceCardId = byCard[0].cardId
-                                matchedInvoiceMonth = byCard[0].month
+                            const resolved = resolveInvoiceMonth(openInvoiceTotals, transferMatch.cardId, t.date)
+                            if (resolved) {
+                                matchedInvoiceCardId = resolved.cardId
+                                matchedInvoiceMonth = resolved.month
                             }
                         } else if (
                             mapping.paymentMethod === 'DEBIT' &&
@@ -571,10 +587,10 @@ export class PluggyService implements IPluggyUseCase {
                             // MESMO cartão combinado (débito+crédito no mesmo Card) —
                             // não precisa de identidade nenhuma, o cartão de destino já
                             // é o próprio.
-                            const byCard = Array.from(openInvoiceTotals.values()).filter((entry) => entry.cardId === mapping.cardId)
-                            if (byCard.length === 1) {
-                                matchedInvoiceCardId = byCard[0].cardId
-                                matchedInvoiceMonth = byCard[0].month
+                            const resolved = resolveInvoiceMonth(openInvoiceTotals, mapping.cardId, t.date)
+                            if (resolved) {
+                                matchedInvoiceCardId = resolved.cardId
+                                matchedInvoiceMonth = resolved.month
                             }
                         }
                     }

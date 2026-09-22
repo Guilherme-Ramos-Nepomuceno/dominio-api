@@ -66,7 +66,13 @@ export interface IPluggyRepository {
     // seletor da revisão pré-preencher, nunca é a categoria/decisão em si, e o
     // valor local escolhido pela pessoa sempre tem prioridade no frontend —
     // por isso não precisa de guarda "só se ainda não decidiu" feito os outros.
-    refreshTransferMatch(externalId: string, data: { matchedTransferCardId: string | null; matchedTransferMemberId: string | null }): Promise<void>
+    // `categoryIdIfUnset`, se vier, só é aplicado quando a linha ainda estiver
+    // com categoria null (nunca foi tocada) — nesse caso é seguro fechar a
+    // categorização automaticamente, sem risco de sobrescrever uma escolha.
+    refreshTransferMatch(
+        externalId: string,
+        data: { matchedTransferCardId: string | null; matchedTransferMemberId: string | null; categoryIdIfUnset?: string },
+    ): Promise<void>
     findExistingPendingExternalIds(externalIds: string[]): Promise<string[]>
     findPendingByUserId(userId: string): Promise<PluggyPendingWithMapping[]>
     findPendingByIds(userId: string, ids: string[]): Promise<PluggyPendingWithMapping[]>

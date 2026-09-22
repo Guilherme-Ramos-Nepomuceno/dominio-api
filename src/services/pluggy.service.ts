@@ -500,9 +500,18 @@ export class PluggyService implements IPluggyUseCase {
                             matchedInvoiceMonth: matchedInvoiceMonth ?? null,
                         })
                         await this.pluggyRepository.refreshManualMatchIfUndecided(t.id, matchedManualTransactionId ?? null)
+                        // Se a linha ainda estiver sem categoria nenhuma (nunca foi
+                        // tocada), fecha a categorização agora também — não só a
+                        // sugestão de destino — pra pendência antiga (de antes desse
+                        // match existir) não ficar presa sem categoria pra sempre.
+                        const categoryIdIfUnset =
+                            transferMatch && !transferMatch.isInvoiceSide
+                                ? await this.ensureTransferCategory(userId, type, !!transferMatch.memberUserId)
+                                : undefined
                         await this.pluggyRepository.refreshTransferMatch(t.id, {
                             matchedTransferCardId: transferMatch?.cardId ?? null,
                             matchedTransferMemberId: transferMatch?.memberUserId ?? null,
+                            categoryIdIfUnset,
                         })
                         continue
                     }

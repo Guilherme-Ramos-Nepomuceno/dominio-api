@@ -113,6 +113,13 @@ export class PluggyRepository implements IPluggyRepository {
         })
     }
 
+    async refreshTransferMatch(externalId: string, data: { matchedTransferCardId: string | null; matchedTransferMemberId: string | null }) {
+        await prisma.pluggyPendingTransaction.updateMany({
+            where: { externalId },
+            data,
+        })
+    }
+
     async findExistingPendingExternalIds(externalIds: string[]) {
         if (externalIds.length === 0) return []
         const rows = await prisma.pluggyPendingTransaction.findMany({

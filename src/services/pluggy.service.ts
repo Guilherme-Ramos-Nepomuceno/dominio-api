@@ -462,21 +462,28 @@ export class PluggyService implements IPluggyUseCase {
                     )
                     const matchedManualTransactionId = manualMatch?.id
 
+                    // CPF/CNPJ ou número de conta de quem recebeu (despesa) ou enviou
+                    // (receita) bate com uma conta já mapeada — minha ou de um
+                    // familiar. Recalculado em todo sync (mesmo pra pendência já
+                    // existente): é só a SUGESTÃO de destino que o seletor
+                    // pré-preenche, nunca a categoria/decisão em si, e a escolha
+                    // local da pessoa sempre tem prioridade no frontend — não corre
+                    // risco de sobrescrever nada que ela já tenha decidido.
+                    const counterpart = type === 'EXPENSE' ? t.paymentData?.receiver : t.paymentData?.payer
+                    const transferMatch = matchTransferCounterpart(identityRegistry, userId, mapping.cardId, counterpart)
+
                     if (existingPending.has(t.id)) {
                         await this.pluggyRepository.refreshMatchIfUndecided(t.id, {
                             matchedInvoiceCardId: matchedInvoiceCardId ?? null,
                             matchedInvoiceMonth: matchedInvoiceMonth ?? null,
                         })
                         await this.pluggyRepository.refreshManualMatchIfUndecided(t.id, matchedManualTransactionId ?? null)
+                        await this.pluggyRepository.refreshTransferMatch(t.id, {
+                            matchedTransferCardId: transferMatch?.cardId ?? null,
+                            matchedTransferMemberId: transferMatch?.memberUserId ?? null,
+                        })
                         continue
                     }
-
-                    // CPF/CNPJ ou número de conta de quem recebeu (despesa) ou enviou
-                    // (receita) bate com uma conta já mapeada — minha ou de um
-                    // familiar. Só avaliado na criação da linha (não reavaliado depois,
-                    // pra não sobrescrever uma edição manual já feita nela).
-                    const counterpart = type === 'EXPENSE' ? t.paymentData?.receiver : t.paymentData?.payer
-                    const transferMatch = matchTransferCounterpart(identityRegistry, userId, mapping.cardId, counterpart)
 
                     let categoryId = exact?.categoryId ?? prefixSuggestion?.categoryId ?? null
                     if (transferMatch) {

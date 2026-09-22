@@ -72,7 +72,14 @@ function onlyDigits(value: string | number | null | undefined): string | undefin
     return digits.length > 0 ? digits : undefined
 }
 
-type TransferMatch = { cardId: string; memberUserId?: string }
+type TransferMatch = {
+    cardId: string
+    memberUserId?: string
+    // Destino identificado é o lado CRÉDITO de um cartão combinado — um PIX/TED
+    // pra essa conta é pagamento de fatura desse cartão, não uma transferência
+    // comum entre contas correntes.
+    isInvoiceSide: boolean
+}
 
 // Registro de identidade: mapa de CPF/CNPJ e de número de conta (só dígitos)
 // -> conta já mapeada dona daquele documento/número. Construído uma vez por
@@ -100,7 +107,11 @@ function matchTransferCounterpart(
     const account = onlyDigits(counterpart.accountNumber)
     const entry = (doc && registry.byDoc.get(doc)) ?? (account && registry.byAccount.get(account))
     if (!entry || entry.cardId === ownCardId) return undefined
-    return { cardId: entry.cardId, memberUserId: entry.userId !== userId ? entry.userId : undefined }
+    return {
+        cardId: entry.cardId,
+        memberUserId: entry.userId !== userId ? entry.userId : undefined,
+        isInvoiceSide: entry.paymentMethod === 'CREDIT',
+    }
 }
 
 @injectable()
@@ -432,13 +443,24 @@ export class PluggyService implements IPluggyUseCase {
                     const amount = Number(t.amount)
                     const type: 'INCOME' | 'EXPENSE' = t.type === 'DEBIT' ? 'EXPENSE' : 'INCOME'
 
-                    // "Isso parece pagamento de fatura" pra toda despesa cujo valor bate
-                    // com o pendente de UM cartão+mês só — se bater com mais de um (ou
-                    // nenhum), não arrisca o palpite. Bancos reais raramente mandam a
-                    // palavra "fatura" na descrição (ex: "PGTO CARTAO", "PGTO. CASH AG...",
-                    // "pagamento on line") — o valor batendo é o sinal forte por si só, a
-                    // descrição não precisa mais confirmar nada (é só uma sugestão, a
-                    // pessoa sempre confirma Sim/Não antes de qualquer baixa acontecer).
+                    // CPF/CNPJ ou número de conta de quem recebeu (despesa) ou enviou
+                    // (receita) bate com uma conta já mapeada — minha ou de um
+                    // familiar. Recalculado em todo sync (mesmo pra pendência já
+                    // existente): é só a SUGESTÃO de destino que o seletor
+                    // pré-preenche, nunca a categoria/decisão em si, e a escolha
+                    // local da pessoa sempre tem prioridade no frontend — não corre
+                    // risco de sobrescrever nada que ela já tenha decidido.
+                    const counterpart = type === 'EXPENSE' ? t.paymentData?.receiver : t.paymentData?.payer
+                    const transferMatch = matchTransferCounterpart(identityRegistry, userId, mapping.cardId, counterpart)
+
+                    // "Isso parece pagamento de fatura" — dois sinais independentes:
+                    // (1) valor batendo com o pendente de UM cartão+mês só (bancos
+                    // reais raramente mandam a palavra "fatura" na descrição, então o
+                    // valor é o sinal forte por si só); (2) o destino identificado por
+                    // CPF/conta é o lado crédito de um cartão — um PIX pra essa conta é
+                    // sempre pagamento de fatura, mesmo que o valor seja parcial e não
+                    // bata exato com o total pendente. Os dois só geram sugestão — a
+                    // pessoa sempre confirma Sim/Não antes de qualquer baixa acontecer.
                     let matchedInvoiceCardId: string | undefined
                     let matchedInvoiceMonth: string | undefined
                     if (type === 'EXPENSE') {
@@ -448,6 +470,12 @@ export class PluggyService implements IPluggyUseCase {
                         if (candidates.length === 1) {
                             matchedInvoiceCardId = candidates[0].cardId
                             matchedInvoiceMonth = candidates[0].month
+                        } else if (transferMatch?.isInvoiceSide) {
+                            const byCard = Array.from(openInvoiceTotals.values()).filter((entry) => entry.cardId === transferMatch.cardId)
+                            if (byCard.length === 1) {
+                                matchedInvoiceCardId = byCard[0].cardId
+                                matchedInvoiceMonth = byCard[0].month
+                            }
                         }
                     }
 
@@ -466,16 +494,6 @@ export class PluggyService implements IPluggyUseCase {
                     )
                     const matchedManualTransactionId = manualMatch?.id
 
-                    // CPF/CNPJ ou número de conta de quem recebeu (despesa) ou enviou
-                    // (receita) bate com uma conta já mapeada — minha ou de um
-                    // familiar. Recalculado em todo sync (mesmo pra pendência já
-                    // existente): é só a SUGESTÃO de destino que o seletor
-                    // pré-preenche, nunca a categoria/decisão em si, e a escolha
-                    // local da pessoa sempre tem prioridade no frontend — não corre
-                    // risco de sobrescrever nada que ela já tenha decidido.
-                    const counterpart = type === 'EXPENSE' ? t.paymentData?.receiver : t.paymentData?.payer
-                    const transferMatch = matchTransferCounterpart(identityRegistry, userId, mapping.cardId, counterpart)
-
                     if (existingPending.has(t.id)) {
                         await this.pluggyRepository.refreshMatchIfUndecided(t.id, {
                             matchedInvoiceCardId: matchedInvoiceCardId ?? null,
@@ -489,8 +507,11 @@ export class PluggyService implements IPluggyUseCase {
                         continue
                     }
 
+                    // Destino é o lado crédito de um cartão: fica pra decisão Sim/Não
+                    // do pagamento de fatura (matchedInvoiceCardId acima), não vira
+                    // "Transferência" — senão as duas sugestões brigariam na revisão.
                     let categoryId = exact?.categoryId ?? prefixSuggestion?.categoryId ?? null
-                    if (transferMatch) {
+                    if (transferMatch && !transferMatch.isInvoiceSide) {
                         categoryId = await this.ensureTransferCategory(userId, type, !!transferMatch.memberUserId)
                     }
 

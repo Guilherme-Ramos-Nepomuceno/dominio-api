@@ -14,6 +14,10 @@ export type PluggyIdentityEntry = {
     ownerName: string | null
     taxNumber: string | null
     transferNumber: string | null
+    // Lado do cartão que essa conta mapeada representa (relevante só em
+    // cartão combinado) — quando é CREDIT, um PIX pra essa conta é o
+    // pagamento da fatura desse cartão, não uma transferência comum.
+    paymentMethod: PaymentMethod | null
 }
 
 export type PluggyPendingWithMapping = PluggyPendingTransaction & {

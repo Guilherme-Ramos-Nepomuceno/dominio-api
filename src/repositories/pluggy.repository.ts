@@ -74,6 +74,7 @@ export class PluggyRepository implements IPluggyRepository {
             ownerName: m.ownerName,
             taxNumber: m.taxNumber,
             transferNumber: m.transferNumber,
+            paymentMethod: m.paymentMethod,
         }))
     }
 

@@ -82,31 +82,51 @@ type TransferMatch = {
 }
 
 // Registro de identidade: mapa de CPF/CNPJ e de número de conta (só dígitos)
-// -> conta já mapeada dona daquele documento/número. Construído uma vez por
-// sync (não por transação) a partir de todas as contas da família.
+// -> TODAS as contas já mapeadas donas daquele documento/número (lista, não
+// uma só) — uma pessoa com várias contas próprias mapeadas compartilha o
+// MESMO CPF entre todas elas, então um CPF sozinho não identifica uma conta
+// específica; só serve quando resolve pra exatamente uma candidata (fora a
+// própria conta de origem). Construído uma vez por sync a partir de todas as
+// contas da família.
 function buildIdentityRegistry(entries: PluggyIdentityEntry[]) {
-    const byDoc = new Map<string, PluggyIdentityEntry>()
-    const byAccount = new Map<string, PluggyIdentityEntry>()
+    const byDoc = new Map<string, PluggyIdentityEntry[]>()
+    const byAccount = new Map<string, PluggyIdentityEntry[]>()
     for (const entry of entries) {
         const doc = onlyDigits(entry.taxNumber)
-        if (doc) byDoc.set(doc, entry)
+        if (doc) byDoc.set(doc, [...(byDoc.get(doc) ?? []), entry])
         const account = onlyDigits(entry.transferNumber)
-        if (account) byAccount.set(account, entry)
+        if (account) byAccount.set(account, [...(byAccount.get(account) ?? []), entry])
     }
     return { byDoc, byAccount }
+}
+
+// `documentNumber` do payer/receiver da Pluggy NÃO é uma string solta — é um
+// objeto `{ type: "CPF" | "CNPJ", value: "123.456.789-09" }`. Só `accountNumber`
+// é mesmo um escalar. Sem isso, `onlyDigits` recebia o objeto inteiro,
+// `String({...})` virava "[object Object]" e o match nunca batia com nada.
+function extractDocumentValue(doc: { value?: string | number } | string | number | null | undefined): string | number | null | undefined {
+    if (doc && typeof doc === 'object') return doc.value
+    return doc
 }
 
 function matchTransferCounterpart(
     registry: ReturnType<typeof buildIdentityRegistry>,
     userId: string,
     ownCardId: string,
-    counterpart: { documentNumber?: string | number; accountNumber?: string | number } | undefined,
+    counterpart: { documentNumber?: { value?: string | number } | string | number; accountNumber?: string | number } | undefined,
 ): TransferMatch | undefined {
     if (!counterpart) return undefined
-    const doc = onlyDigits(counterpart.documentNumber)
+    const doc = onlyDigits(extractDocumentValue(counterpart.documentNumber))
     const account = onlyDigits(counterpart.accountNumber)
-    const entry = (doc && registry.byDoc.get(doc)) ?? (account && registry.byAccount.get(account))
-    if (!entry || entry.cardId === ownCardId) return undefined
+    // Conta é mais específica que CPF — um CPF pode bater em VÁRIAS contas
+    // mapeadas ao mesmo tempo (mesma pessoa, contas diferentes), então só
+    // prioriza CPF quando não tem número de conta pra desambiguar.
+    const candidates = (account ? registry.byAccount.get(account) : undefined) ?? (doc ? registry.byDoc.get(doc) : undefined) ?? []
+    const others = candidates.filter((entry) => entry.cardId !== ownCardId)
+    // Nenhuma candidata, ou mais de uma (CPF ambíguo entre contas próprias
+    // sem número de conta pra desempatar) — não arrisca um palpite errado.
+    if (others.length !== 1) return undefined
+    const entry = others[0]
     return {
         cardId: entry.cardId,
         memberUserId: entry.userId !== userId ? entry.userId : undefined,

@@ -109,10 +109,29 @@ function extractDocumentValue(doc: { value?: string | number } | string | number
     return doc
 }
 
+// Sinal direto da própria Pluggy pra "isso é pagamento de fatura" — mais
+// confiável que tentar casar CPF/conta do lado cartão de crédito, porque
+// conta do tipo cartão (ao contrário de conta corrente) normalmente NÃO
+// carrega CPF/número de conta no paymentData (é um cartão, não uma conta
+// bancária com titular identificável da mesma forma) — o match por
+// identidade nunca teria como reconhecer esse lado.
+function looksLikeSelfInvoicePayment(t: { category?: string; description?: string; descriptionRaw?: string }): boolean {
+    const category = (t.category ?? '').toLowerCase()
+    const description = `${t.description ?? ''} ${t.descriptionRaw ?? ''}`.toLowerCase()
+    return category.includes('credit card payment') || description.includes('fatura')
+}
+
 function matchTransferCounterpart(
     registry: ReturnType<typeof buildIdentityRegistry>,
     userId: string,
     ownCardId: string,
+    // Lado específico da conta de ORIGEM (não só o cartão) — num cartão
+    // combinado, débito e crédito são duas contas mapeadas diferentes que
+    // compartilham o MESMO cardId. Só exclui o candidato que é literalmente
+    // essa mesma conta (mesmo cardId + mesmo lado); um PIX da conta débito
+    // pro lado crédito do MESMO cartão é justamente pagamento de fatura, não
+    // deve ser descartado por "cardId === ownCardId".
+    ownPaymentMethod: string | null,
     counterpart: { documentNumber?: { value?: string | number } | string | number; accountNumber?: string | number } | undefined,
 ): TransferMatch | undefined {
     if (!counterpart) return undefined
@@ -122,7 +141,7 @@ function matchTransferCounterpart(
     // mapeadas ao mesmo tempo (mesma pessoa, contas diferentes), então só
     // prioriza CPF quando não tem número de conta pra desambiguar.
     const candidates = (account ? registry.byAccount.get(account) : undefined) ?? (doc ? registry.byDoc.get(doc) : undefined) ?? []
-    const others = candidates.filter((entry) => entry.cardId !== ownCardId)
+    const others = candidates.filter((entry) => !(entry.cardId === ownCardId && entry.paymentMethod === ownPaymentMethod))
     // Nenhuma candidata, ou mais de uma (CPF ambíguo entre contas próprias
     // sem número de conta pra desempatar) — não arrisca um palpite errado.
     if (others.length !== 1) return undefined
@@ -471,7 +490,7 @@ export class PluggyService implements IPluggyUseCase {
                     // local da pessoa sempre tem prioridade no frontend — não corre
                     // risco de sobrescrever nada que ela já tenha decidido.
                     const counterpart = type === 'EXPENSE' ? t.paymentData?.receiver : t.paymentData?.payer
-                    const transferMatch = matchTransferCounterpart(identityRegistry, userId, mapping.cardId, counterpart)
+                    const transferMatch = matchTransferCounterpart(identityRegistry, userId, mapping.cardId, mapping.paymentMethod, counterpart)
 
                     // "Isso parece pagamento de fatura" — dois sinais independentes:
                     // (1) valor batendo com o pendente de UM cartão+mês só (bancos
@@ -492,6 +511,20 @@ export class PluggyService implements IPluggyUseCase {
                             matchedInvoiceMonth = candidates[0].month
                         } else if (transferMatch?.isInvoiceSide) {
                             const byCard = Array.from(openInvoiceTotals.values()).filter((entry) => entry.cardId === transferMatch.cardId)
+                            if (byCard.length === 1) {
+                                matchedInvoiceCardId = byCard[0].cardId
+                                matchedInvoiceMonth = byCard[0].month
+                            }
+                        } else if (
+                            mapping.paymentMethod === 'DEBIT' &&
+                            looksLikeSelfInvoicePayment(t) &&
+                            item.accountMappings.some((m) => m.cardId === mapping.cardId && m.paymentMethod === 'CREDIT')
+                        ) {
+                            // PIX/débito saindo da conta corrente pra pagar a fatura do
+                            // MESMO cartão combinado (débito+crédito no mesmo Card) —
+                            // não precisa de identidade nenhuma, o cartão de destino já
+                            // é o próprio.
+                            const byCard = Array.from(openInvoiceTotals.values()).filter((entry) => entry.cardId === mapping.cardId)
                             if (byCard.length === 1) {
                                 matchedInvoiceCardId = byCard[0].cardId
                                 matchedInvoiceMonth = byCard[0].month

@@ -282,7 +282,11 @@ export class PluggyService implements IPluggyUseCase {
     // Soma, por cartão de crédito + mês calendário da data da compra, o total
     // ainda pendente — mesmo critério que `payFullInvoice`/`payPartialInvoice`
     // já usam (não por `invoiceId`), pra garantir que o que eu bato aqui é
-    // exatamente o que seria marcado como pago depois.
+    // exatamente o que seria marcado como pago depois. Soma tanto compras já
+    // confirmadas (Transaction PENDING de verdade) quanto compras que a
+    // Pluggy já trouxe mas a pessoa ainda não revisou/confirmou — o
+    // reconhecimento de pagamento de fatura não pode depender de já ter
+    // revisado cada compra uma por uma antes.
     private async computeOpenInvoiceTotals(userId: string) {
         const pending = await this.transactionRepository.findAll({ userId, status: 'PENDING' })
         const totals = new Map<string, { cardId: string; month: string; total: number }>()
@@ -294,6 +298,17 @@ export class PluggyService implements IPluggyUseCase {
             const key = `${t.cardId}:${month}`
             const entry = totals.get(key) ?? { cardId: t.cardId, month, total: 0 }
             entry.total += Number(t.amount)
+            totals.set(key, entry)
+        }
+
+        const pluggyPending = await this.pluggyRepository.findPendingByUserId(userId)
+        for (const row of pluggyPending) {
+            if (row.type !== 'EXPENSE' || row.accountMapping.paymentMethod !== 'CREDIT') continue
+            const d = new Date(row.date)
+            const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+            const key = `${row.accountMapping.cardId}:${month}`
+            const entry = totals.get(key) ?? { cardId: row.accountMapping.cardId, month, total: 0 }
+            entry.total += Number(row.amount)
             totals.set(key, entry)
         }
 
@@ -677,7 +692,97 @@ export class PluggyService implements IPluggyUseCase {
             await this.pluggyRepository.updateItemLastSyncedAt(item.id, new Date())
         }
 
+        await this.autoCategorizeUnmatchedTransferPairs(userId)
+        await this.suppressInvoicePaymentEchoes(userId)
+
         return { created, skipped }
+    }
+
+    // Complementa o match por CPF/conta (que falha quando a pessoa tem várias
+    // contas próprias mapeadas sob o mesmo CPF, sem número de conta suficiente
+    // pra desambiguar): pareia por valor exato + data mais próxima entre
+    // pendências de contas diferentes — mesma lógica do `pairTransfers` do
+    // frontend (usado pra "Transferências identificadas"), só que aqui já
+    // fecha a sugestão de categoria em vez de só exibir o par. O lado a
+    // fechar precisa estar com categoria null (nunca foi tocado, ou a pessoa
+    // removeu de propósito — tratado igual, é seguro sugerir de novo); o
+    // contraparte pode já estar categorizado como Transferência (não mexe
+    // nele de novo) ou também null (aí fecha os dois).
+    private async autoCategorizeUnmatchedTransferPairs(userId: string): Promise<void> {
+        const TRANSFER_PAIR_MAX_DIFF_MS = 3 * 24 * 60 * 60 * 1000
+
+        const expenseCategoryId = await this.ensureTransferCategory(userId, 'EXPENSE', false)
+        const incomeCategoryId = await this.ensureTransferCategory(userId, 'INCOME', false)
+        const transferCategoryIds = new Set(
+            (await this.categoryRepository.findAll(userId))
+                .filter((c) => c.name === 'Transferência' || c.name === 'Transferência Familiar')
+                .map((c) => c.id),
+        )
+
+        const pending = await this.pluggyRepository.findPendingByUserId(userId)
+        const isOpenSlot = (r: PluggyPendingWithMapping) => r.categoryId === null || transferCategoryIds.has(r.categoryId ?? '')
+        const consumed = new Set<string>()
+
+        const fillSide = async (type: 'EXPENSE' | 'INCOME', ownCategoryId: string, otherCategoryId: string) => {
+            const otherType = type === 'EXPENSE' ? 'INCOME' : 'EXPENSE'
+            const toFill = pending.filter((r) => r.type === type && r.categoryId === null && !consumed.has(r.id))
+            const candidates = pending.filter((r) => r.type === otherType && isOpenSlot(r) && !consumed.has(r.id))
+
+            for (const row of toFill) {
+                let bestIndex = -1
+                let bestDiff = Infinity
+                candidates.forEach((candidate, index) => {
+                    if (candidate.accountMapping.cardId === row.accountMapping.cardId) return
+                    if (Number(candidate.amount) !== Number(row.amount)) return
+                    const diff = Math.abs(candidate.date.getTime() - row.date.getTime())
+                    if (diff <= TRANSFER_PAIR_MAX_DIFF_MS && diff < bestDiff) {
+                        bestDiff = diff
+                        bestIndex = index
+                    }
+                })
+                if (bestIndex < 0) continue
+                const [match] = candidates.splice(bestIndex, 1)
+                consumed.add(row.id)
+                consumed.add(match.id)
+
+                await this.pluggyRepository.updatePending(row.id, { categoryId: ownCategoryId, suggestedCategoryId: ownCategoryId })
+                if (match.categoryId === null) {
+                    await this.pluggyRepository.updatePending(match.id, { categoryId: otherCategoryId, suggestedCategoryId: otherCategoryId })
+                }
+            }
+        }
+
+        await fillSide('EXPENSE', expenseCategoryId, incomeCategoryId)
+        await fillSide('INCOME', incomeCategoryId, expenseCategoryId)
+    }
+
+    // Quando o lado débito de um cartão combinado já foi reconhecido como
+    // pagamento da própria fatura (matchedInvoiceCardId aponta pro mesmo
+    // cartão), o espelho no lado crédito — mesmo cartão, mesmo valor, mesmo
+    // instante — é sempre o mesmo evento visto de dentro do cartão, nunca
+    // dinheiro novo. Não dá pra confiar só na categoria bruta da Pluggy pra
+    // reconhecer isso (varia por banco: "Credit card payment" na Nubank,
+    // "Shopping" no Inter) — aqui usa o próprio pareamento valor+data como
+    // sinal, então cobre qualquer banco sem precisar de um padrão por conector.
+    private async suppressInvoicePaymentEchoes(userId: string): Promise<void> {
+        const ECHO_MAX_DIFF_MS = 3 * 24 * 60 * 60 * 1000
+
+        const pending = await this.pluggyRepository.findPendingByUserId(userId)
+        const selfPayExpenses = pending.filter(
+            (r) => r.type === 'EXPENSE' && r.accountMapping.paymentMethod === 'DEBIT' && r.matchedInvoiceCardId === r.accountMapping.cardId,
+        )
+        if (selfPayExpenses.length === 0) return
+
+        const echoes = pending.filter((r) => {
+            if (r.type !== 'INCOME' || r.accountMapping.paymentMethod !== 'CREDIT') return false
+            return selfPayExpenses.some(
+                (expense) =>
+                    expense.accountMapping.cardId === r.accountMapping.cardId &&
+                    Number(expense.amount) === Number(r.amount) &&
+                    Math.abs(expense.date.getTime() - r.date.getTime()) <= ECHO_MAX_DIFF_MS,
+            )
+        })
+        if (echoes.length > 0) await this.pluggyRepository.deletePendingByExternalIds(echoes.map((r) => r.externalId))
     }
 
     // Busca descrição/data da transação manual candidata a duplicata, pra
@@ -739,7 +844,46 @@ export class PluggyService implements IPluggyUseCase {
 
         for (const group of invoicePaymentGroups.values()) {
             try {
-                await this.transactionService.payFullInvoice(userId, group.cardId, group.month)
+                // Compras que a Pluggy já trouxe pro mesmo cartão+mês mas a
+                // pessoa ainda não confirmou/categorizou individualmente — o
+                // reconhecimento de pagamento de fatura não depende mais de
+                // já ter revisado cada uma primeiro (ver computeOpenInvoiceTotals),
+                // então dar baixa na fatura precisa varrer e importar essas
+                // também, direto como pagas, usando a categoria já sugerida
+                // quando existe (nunca inventa uma).
+                const allPending = await this.pluggyRepository.findPendingByUserId(userId)
+                const siblingPurchases = allPending.filter(
+                    (r) =>
+                        r.type === 'EXPENSE' &&
+                        r.accountMapping.paymentMethod === 'CREDIT' &&
+                        r.accountMapping.cardId === group.cardId &&
+                        `${r.date.getFullYear()}-${String(r.date.getMonth() + 1).padStart(2, '0')}` === group.month &&
+                        (r.categoryId || r.suggestedCategoryId) &&
+                        !group.rows.some((gr) => gr.id === r.id),
+                )
+                for (const purchase of siblingPurchases) {
+                    await this.transactionService.create(userId, {
+                        description: purchase.description,
+                        amount: Number(purchase.amount),
+                        type: 'EXPENSE',
+                        status: 'PAID',
+                        date: purchase.date,
+                        categoryId: (purchase.categoryId ?? purchase.suggestedCategoryId)!,
+                        cardId: purchase.accountMapping.cardId,
+                        paymentMethod: purchase.accountMapping.paymentMethod ?? undefined,
+                        originalDescription: purchase.originalDescription,
+                        externalId: purchase.externalId,
+                    })
+                }
+                if (siblingPurchases.length > 0) await this.pluggyRepository.deletePendingByIds(siblingPurchases.map((r) => r.id))
+
+                try {
+                    await this.transactionService.payFullInvoice(userId, group.cardId, group.month)
+                } catch (error: any) {
+                    // Nada REAL pendente pra marcar (pode já ter sido tudo
+                    // coberto pela varredura acima) — não é uma falha.
+                    if (!(error instanceof AppError) || error.statusCode !== 400) throw error
+                }
                 for (const row of group.rows) {
                     await this.transactionService.create(userId, {
                         description: row.description,

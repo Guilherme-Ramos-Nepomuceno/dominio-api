@@ -62,10 +62,13 @@ const MANUAL_DUPLICATE_TOLERANCE_DAYS = 3
 
 // Só dígitos — CPF/CNPJ e número de conta vêm formatados de jeitos diferentes
 // dependendo de onde a Pluggy tira o dado (conta mapeada vs. paymentData de
-// uma transação), então compara sempre a forma "crua".
-function onlyDigits(value: string | null | undefined): string | undefined {
-    if (!value) return undefined
-    const digits = value.replace(/\D/g, '')
+// uma transação), então compara sempre a forma "crua". `paymentData` vem de
+// `t: any` (resposta crua da Pluggy) — alguns conectores mandam
+// accountNumber/documentNumber como number em vez de string, então converte
+// antes de usar .replace (senão quebra a sincronização inteira num throw).
+function onlyDigits(value: string | number | null | undefined): string | undefined {
+    if (value === null || value === undefined) return undefined
+    const digits = String(value).replace(/\D/g, '')
     return digits.length > 0 ? digits : undefined
 }
 
@@ -90,7 +93,7 @@ function matchTransferCounterpart(
     registry: ReturnType<typeof buildIdentityRegistry>,
     userId: string,
     ownCardId: string,
-    counterpart: { documentNumber?: string; accountNumber?: string } | undefined,
+    counterpart: { documentNumber?: string | number; accountNumber?: string | number } | undefined,
 ): TransferMatch | undefined {
     if (!counterpart) return undefined
     const doc = onlyDigits(counterpart.documentNumber)
@@ -416,6 +419,7 @@ export class PluggyService implements IPluggyUseCase {
                 const prefixMap = new Map(prefixSuggestions.map((s) => [s.prefix, s]))
 
                 for (const t of toProcess) {
+                  try {
                     const rawDescription: string = t.descriptionRaw ?? t.description
                     const exact = exactMap.get(rawDescription)
                     const prefix = prefixByDescription.get(rawDescription)
@@ -509,6 +513,14 @@ export class PluggyService implements IPluggyUseCase {
                         matchedManualTransactionId,
                     })
                     created++
+                  } catch (error: any) {
+                    // Um formato inesperado numa transação (ex: campo que a Pluggy
+                    // manda como number em vez de string pra esse conector
+                    // específico) não pode travar a sincronização inteira — loga e
+                    // segue pras próximas, essa transação só fica de fora dessa vez.
+                    console.error(`[pluggy.sync] falha processando transação ${t?.id}:`, error?.message ?? error)
+                    skipped++
+                  }
                 }
             }
 

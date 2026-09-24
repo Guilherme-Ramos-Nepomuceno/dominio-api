@@ -98,6 +98,22 @@ export class StatsService implements IStatsUseCase {
         const balance = income - expense
         const pendingInvoice = await this.computePendingInvoiceTotal(personalIds ?? [userId], year, month)
 
+        // Pendente sem cartão: já veio no MESMO fetch de `transactions` (por
+        // data da própria transação, sem lógica de fatura) — não precisa de
+        // outra consulta. Só despesa — "o que eu ainda tenho que pagar", não
+        // receita pendente (que é um conceito diferente, já coberto em
+        // outro lugar do app).
+        const cardlessPending = transactions
+            .filter((t: any) => t.status === 'PENDING' && !t.cardId && t.category.type === 'EXPENSE')
+            .map((t: any) => ({
+                id: t.id,
+                description: t.description,
+                amount: Number(t.amount),
+                date: t.date.toISOString(),
+                categoryName: t.category.name,
+            }))
+        const cardlessPendingTotal = cardlessPending.reduce((sum, t) => sum + t.amount, 0)
+
         return {
             month: `${year}-${String(month).padStart(2, '0')}`,
             income,
@@ -106,6 +122,8 @@ export class StatsService implements IStatsUseCase {
             transactionCount: paidTransactions.length,
             pendingInvoiceTotal: pendingInvoice.total,
             pendingInvoiceByCard: pendingInvoice.byCard,
+            cardlessPendingTotal,
+            cardlessPending,
         }
     }
 

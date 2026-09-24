@@ -85,6 +85,15 @@ describe('StatsService', () => {
                 { amount: 200, category: { type: 'INCOME' }, status: 'PENDING' }, // Ignorad
                 { amount: 300, category: { type: 'EXPENSE' }, status: 'CANCELLED' }, // Ignorad
                 { amount: 1000, category: { type: 'INCOME' }, status: 'PAID', description: 'Transferência entre contas' }, // Transfer Ignited
+                {
+                    id: 'pending-1',
+                    amount: 80,
+                    category: { type: 'EXPENSE', name: 'Moradia' },
+                    status: 'PENDING',
+                    cardId: null,
+                    description: 'Aluguel',
+                    date: new Date('2026-03-10'),
+                },
             ] as any)
 
             const result = await sut.getMonthData('user-id', 2026, 3)
@@ -98,6 +107,10 @@ describe('StatsService', () => {
                 transactionCount: 3, // Only the valid 2 PAID non-transfer + 1 Transfer which counts as PAID transaction
                 pendingInvoiceTotal: 0,
                 pendingInvoiceByCard: [],
+                cardlessPendingTotal: 80,
+                cardlessPending: [
+                    { id: 'pending-1', description: 'Aluguel', amount: 80, date: new Date('2026-03-10').toISOString(), categoryName: 'Moradia' },
+                ],
             })
         })
 

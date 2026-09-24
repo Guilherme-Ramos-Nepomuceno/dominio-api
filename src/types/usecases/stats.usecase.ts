@@ -9,6 +9,12 @@ export interface MonthDataResponse {
     // pessoa realmente precisa saber: "quanto ainda vou pagar de fatura".
     pendingInvoiceTotal: number
     pendingInvoiceByCard: Array<{ cardId: string; name: string; bankName: string; total: number }>
+    // Pendências SEM cartão vinculado (conta corrente/débito) — geralmente
+    // um boleto/aluguel/PIX que a pessoa ainda precisa pagar na mão, não sai
+    // sozinho como a fatura. Junto com `pendingInvoiceTotal` forma o "quanto
+    // eu ainda tenho que pagar esse mês" da tela de Fechamento do Mês.
+    cardlessPendingTotal: number
+    cardlessPending: Array<{ id: string; description: string; amount: number; date: string; categoryName: string }>
 }
 
 export interface TotalBalanceResponse {

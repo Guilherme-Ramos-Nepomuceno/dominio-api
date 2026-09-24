@@ -4,6 +4,11 @@ export interface MonthDataResponse {
     expense: number
     balance: number
     transactionCount: number
+    // Total ainda pendente das faturas de cartão de crédito desse mês — não
+    // entra em `expense` (só conta o que já foi pago), mas é o número que a
+    // pessoa realmente precisa saber: "quanto ainda vou pagar de fatura".
+    pendingInvoiceTotal: number
+    pendingInvoiceByCard: Array<{ cardId: string; name: string; bankName: string; total: number }>
 }
 
 export interface TotalBalanceResponse {

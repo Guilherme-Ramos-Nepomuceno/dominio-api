@@ -33,7 +33,11 @@ describe('StatsService', () => {
             getMonthlyTransactions: vi.fn(),
             getMonthlyTransactionsForCouple: vi.fn(),
             getAllTransactionsByCard: vi.fn(),
-            getCardsByUserId: vi.fn(),
+            // Padrão "sem cartão nenhum" — os testes de getCardInvoices/pending
+            // invoice sobrescrevem com mockResolvedValueOnce quando precisam de
+            // cartões de verdade; os demais (ex: getTotalBalance) não deveriam
+            // ter que se preocupar com esse cálculo interno de getMonthData.
+            getCardsByUserId: vi.fn().mockResolvedValue([]),
             getSavingsTotals: vi.fn(),
             getSavingsTotalsForCouple: vi.fn(),
             getAccountBalance: vi.fn(),
@@ -91,7 +95,9 @@ describe('StatsService', () => {
                 income: 100,
                 expense: 50,
                 balance: 50,
-                transactionCount: 3 // Only the valid 2 PAID non-transfer + 1 Transfer which counts as PAID transaction
+                transactionCount: 3, // Only the valid 2 PAID non-transfer + 1 Transfer which counts as PAID transaction
+                pendingInvoiceTotal: 0,
+                pendingInvoiceByCard: [],
             })
         })
 

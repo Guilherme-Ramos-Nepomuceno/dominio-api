@@ -37,6 +37,40 @@ export class StatsService implements IStatsUseCase {
         return family.users.filter((u) => u.accountType === 'PERSONAL').map((u) => u.id)
     }
 
+    // Soma, por cartão de crédito, o que ainda está pendente na fatura desse
+    // mês — mesmo critério de atribuição de fatura que `getCardInvoices` já
+    // usa (invoiceId quando existe, senão o dia de fechamento do cartão).
+    // Extraído aqui pra `getMonthData` poder mostrar esse total junto do
+    // saldo do mês, sem duplicar a lógica.
+    private async computePendingInvoiceTotal(
+        userIds: string[],
+        year: number,
+        month: number,
+    ): Promise<{ total: number; byCard: Array<{ cardId: string; name: string; bankName: string; total: number }> }> {
+        const cardsPerUser = await Promise.all(userIds.map((id) => this.statsRepository.getCardsByUserId(id)))
+        const creditCards = cardsPerUser.flat().filter((c: any) => c.hasCredit)
+
+        const byCard = await Promise.all(
+            creditCards.map(async (card: any) => {
+                const allTransactions = await this.statsRepository.getAllTransactionsByCard(card.userId, card.id)
+                const targetInvoice = await this.invoiceService.getOrCreateInvoice(card.userId, card.id, year, month)
+
+                const pendingTransactions = allTransactions.filter((t: any) => {
+                    if (t.category.type !== 'EXPENSE' || t.status !== 'PENDING') return false
+                    if (card.hasDebit && t.paymentMethod !== 'CREDIT') return false
+                    if (t.invoiceId) return t.invoiceId === targetInvoice.id
+                    const invoice = getInvoiceMonth(new Date(t.date), card.closingDate)
+                    return invoice.year === year && invoice.month === month
+                })
+
+                const total = pendingTransactions.reduce((sum: number, t: any) => sum + Number(t.amount), 0)
+                return { cardId: card.id, name: card.name, bankName: card.bankName, total }
+            }),
+        )
+
+        return { total: byCard.reduce((sum, c) => sum + c.total, 0), byCard: byCard.filter((c) => c.total > 0) }
+    }
+
     async getMonthData(userId: string, year: number, month: number): Promise<MonthDataResponse> {
         const personalIds = await this.getPersonalSiblingIds(userId)
         const transactions = personalIds
@@ -62,6 +96,7 @@ export class StatsService implements IStatsUseCase {
             .reduce((sum: number, t: any) => sum + Number(t.amount), 0)
 
         const balance = income - expense
+        const pendingInvoice = await this.computePendingInvoiceTotal(personalIds ?? [userId], year, month)
 
         return {
             month: `${year}-${String(month).padStart(2, '0')}`,
@@ -69,6 +104,8 @@ export class StatsService implements IStatsUseCase {
             expense,
             balance,
             transactionCount: paidTransactions.length,
+            pendingInvoiceTotal: pendingInvoice.total,
+            pendingInvoiceByCard: pendingInvoice.byCard,
         }
     }
 

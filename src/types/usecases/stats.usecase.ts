@@ -14,7 +14,18 @@ export interface MonthDataResponse {
     // sozinho como a fatura. Junto com `pendingInvoiceTotal` forma o "quanto
     // eu ainda tenho que pagar esse mês" da tela de Fechamento do Mês.
     cardlessPendingTotal: number
-    cardlessPending: Array<{ id: string; description: string; amount: number; date: string; categoryName: string }>
+    // `installments`/`recurrence` deixam o consumidor agrupar em "Parcelas"
+    // vs "Recorrentes" vs avulsas, sem precisar adivinhar pela descrição.
+    cardlessPending: Array<{
+        id: string
+        description: string
+        amount: number
+        date: string
+        categoryName: string
+        installments: number | null
+        currentInstallment: number | null
+        recurrence: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'NONE'
+    }>
 }
 
 export interface TotalBalanceResponse {

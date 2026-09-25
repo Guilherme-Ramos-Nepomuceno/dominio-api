@@ -98,19 +98,32 @@ export class StatsService implements IStatsUseCase {
         const balance = income - expense
         const pendingInvoice = await this.computePendingInvoiceTotal(personalIds ?? [userId], year, month)
 
-        // Pendente sem cartão: já veio no MESMO fetch de `transactions` (por
-        // data da própria transação, sem lógica de fatura) — não precisa de
-        // outra consulta. Só despesa — "o que eu ainda tenho que pagar", não
-        // receita pendente (que é um conceito diferente, já coberto em
-        // outro lugar do app).
+        // Pendente fora da fatura de crédito: qualquer despesa pendente que
+        // NÃO seja o lado crédito de um cartão (já contada em
+        // pendingInvoiceTotal) — cobre tanto quem não tem cartão nenhum
+        // (boleto/aluguel/PIX) quanto parcela pendente lançada no débito
+        // (cartão só-débito, ou lado débito de um cartão combinado). Ao
+        // contrário da fatura, não agrupa por mês de fechamento — usa a
+        // própria data da parcela, já que débito não tem ciclo de fatura.
+        // Já veio no MESMO fetch de `transactions`, não precisa de outra
+        // consulta. Só despesa — receita pendente é conceito diferente,
+        // já coberto em outro lugar do app.
+        const isCreditSideExpense = (t: any) => {
+            if (!t.card?.hasCredit) return false
+            if (t.card.hasDebit) return t.paymentMethod === 'CREDIT'
+            return true
+        }
         const cardlessPending = transactions
-            .filter((t: any) => t.status === 'PENDING' && !t.cardId && t.category.type === 'EXPENSE')
+            .filter((t: any) => t.status === 'PENDING' && t.category.type === 'EXPENSE' && !isCreditSideExpense(t))
             .map((t: any) => ({
                 id: t.id,
                 description: t.description,
                 amount: Number(t.amount),
                 date: t.date.toISOString(),
                 categoryName: t.category.name,
+                installments: t.installments,
+                currentInstallment: t.currentInstallment,
+                recurrence: t.recurrence,
             }))
         const cardlessPendingTotal = cardlessPending.reduce((sum, t) => sum + t.amount, 0)
 

@@ -7,6 +7,8 @@ import { ListCardsController, GetCardController, CreateCardController, UpdateCar
 import { ListCategoriesController, GetCategoryController, CreateCategoryController, UpdateCategoryController, DeleteCategoryController } from '../controllers/category.controller'
 import { ListTransactionsController, GetTransactionController, CreateTransactionController, UpdateTransactionController, DeleteTransactionController, DeleteAllTransactionsController, MarkAsPaidController, CancelTransactionController, CancelRecurrenceController, PayFullInvoiceController, PayPartialInvoiceController, GetPendingController, TransferController, TransferToFamilyMemberController, CreateTransactionForFamilyMemberController } from '../controllers/transaction.controller'
 import { PreviewImportController, ConfirmImportController } from '../controllers/transaction-import.controller'
+import { GetInboxController, GetInboxCountController, CategorizeTransactionsController } from '../controllers/inbox.controller'
+import { SuggestCategoryController } from '../controllers/categorization.controller'
 import { GetInvoiceController, UpdateInvoiceController, MoveTransactionInvoiceController } from '../controllers/invoice.controller'
 import { ListGoalsController, GetGoalController, CreateGoalController, UpdateGoalController, DeleteGoalController } from '../controllers/goal.controller'
 import { ListSavingsController, GetSavingsController, CreateSavingsController, UpdateSavingsController, DeleteSavingsController } from '../controllers/savings.controller'
@@ -81,8 +83,14 @@ container.register(TOKENS.TransferController, { useClass: TransferController })
 container.register(TOKENS.TransferToFamilyMemberController, { useClass: TransferToFamilyMemberController })
 container.register(TOKENS.CreateTransactionForFamilyMemberController, { useClass: CreateTransactionForFamilyMemberController })
 container.register(TOKENS.MoveTransactionInvoiceController, { useClass: MoveTransactionInvoiceController })
+container.register(TOKENS.GetInboxController, { useClass: GetInboxController })
+container.register(TOKENS.GetInboxCountController, { useClass: GetInboxCountController })
+container.register(TOKENS.CategorizeTransactionsController, { useClass: CategorizeTransactionsController })
 container.register(TOKENS.PreviewImportController, { useClass: PreviewImportController })
 container.register(TOKENS.ConfirmImportController, { useClass: ConfirmImportController })
+
+// Categorization
+container.register(TOKENS.SuggestCategoryController, { useClass: SuggestCategoryController })
 
 // Invoice
 container.register(TOKENS.GetInvoiceController, { useClass: GetInvoiceController })

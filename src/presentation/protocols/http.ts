@@ -3,6 +3,9 @@ export interface HttpRequest {
     params?: any
     query?: any
     userId?: string
+    // Usuário que fez login — difere de `userId` quando a requisição opera na
+    // conta do casal (header x-account-id).
+    baseUserId?: string
     [key: string]: any
 }
 

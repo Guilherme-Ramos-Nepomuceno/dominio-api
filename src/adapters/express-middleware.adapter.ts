@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express'
 
 export interface Middleware {
-    handle(request: any): Promise<{ userId?: string; error?: string }>
+    handle(request: any): Promise<{ userId?: string; baseUserId?: string; error?: string }>
 }
 
 export const expressMiddlewareAdapter = (middleware: Middleware) => {
@@ -20,6 +20,10 @@ export const expressMiddlewareAdapter = (middleware: Middleware) => {
 
         if (result.userId) {
             ; (req as any).userId = result.userId
+        }
+
+        if (result.baseUserId) {
+            ; (req as any).baseUserId = result.baseUserId
         }
 
         next()

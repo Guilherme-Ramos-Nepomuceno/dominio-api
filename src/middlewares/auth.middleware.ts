@@ -11,7 +11,10 @@ export class AuthMiddleware implements Middleware {
         @inject(TOKENS.FamilyAccessService) private familyAccessService: IFamilyAccessUseCase
     ) { }
 
-    async handle(request: any): Promise<{ userId?: string; error?: string }> {
+    // `userId` = conta ativa (a do casal, se veio no header); `baseUserId` =
+    // quem fez login de verdade. A maioria das rotas opera na conta ativa, mas
+    // algumas são sempre da pessoa (conexão Pluggy, eventos de produto, admin).
+    async handle(request: any): Promise<{ userId?: string; baseUserId?: string; error?: string }> {
         const accessToken = request.accessToken
 
         if (!accessToken) {
@@ -30,7 +33,7 @@ export class AuthMiddleware implements Middleware {
         // Permite operar como a conta do casal via header, sem exigir novo login
         const activeAccountId = request['x-account-id']
         if (!activeAccountId || activeAccountId === baseUserId) {
-            return { userId: baseUserId }
+            return { userId: baseUserId, baseUserId }
         }
 
         const allowed = await this.familyAccessService.canWrite(baseUserId, activeAccountId)
@@ -38,6 +41,6 @@ export class AuthMiddleware implements Middleware {
             return { error: 'Acesso negado à conta selecionada' }
         }
 
-        return { userId: activeAccountId }
+        return { userId: activeAccountId, baseUserId }
     }
 }

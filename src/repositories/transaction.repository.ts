@@ -1,6 +1,6 @@
 import { injectable } from 'tsyringe'
 import { prisma } from '../config/prisma'
-import { Prisma } from '@prisma/client'
+import { Prisma, CategorizedBy } from '@prisma/client'
 import { ITransactionRepository, TransactionFilters } from '../types/protocols/transaction-repository.protocol'
 
 @injectable()
@@ -225,6 +225,51 @@ export class TransactionRepository implements ITransactionRepository {
             if (match?.categoryId) seen.set(prefix, { prefix, categoryId: match.categoryId })
         }
         return Array.from(seen.values())
+    }
+
+    // Caixa de entrada: lançamentos de receita/despesa sem categoria e não
+    // cancelados — mesmo filtro em findUncategorized e countUncategorized.
+    private uncategorizedWhere(userId: string): Prisma.TransactionWhereInput {
+        return { userId, categoryId: null, status: { not: 'CANCELLED' }, type: { in: ['EXPENSE', 'INCOME'] } }
+    }
+
+    async findUncategorized(userId: string, limit: number) {
+        const rows = await prisma.transaction.findMany({
+            where: this.uncategorizedWhere(userId),
+            select: {
+                id: true,
+                description: true,
+                originalDescription: true,
+                merchantKey: true,
+                amount: true,
+                date: true,
+                type: true,
+                cardId: true,
+                paymentMethod: true,
+            },
+            orderBy: { date: 'desc' },
+            take: limit,
+        })
+        return rows.map((r) => ({ ...r, amount: Number(r.amount) }))
+    }
+
+    async countUncategorized(userId: string): Promise<number> {
+        return prisma.transaction.count({ where: this.uncategorizedWhere(userId) })
+    }
+
+    async findOwnershipByIds(ids: string[]) {
+        if (ids.length === 0) return []
+        return prisma.transaction.findMany({
+            where: { id: { in: ids } },
+            select: { id: true, userId: true, type: true },
+        })
+    }
+
+    async setCategoryForUser(userId: string, ids: string[], categoryId: string, categorizedBy: CategorizedBy) {
+        return prisma.transaction.updateMany({
+            where: { id: { in: ids }, userId },
+            data: { categoryId, categorizedBy },
+        })
     }
 
     async findPendingCandidatesByCard(

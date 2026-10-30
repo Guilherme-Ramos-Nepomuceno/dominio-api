@@ -29,6 +29,7 @@ export const TOKENS = {
     InvoiceService: 'InvoiceService',
     PluggyService: 'PluggyService',
     CategorizationService: 'CategorizationService',
+    InboxService: 'InboxService',
 
     // Controllers - Auth
     RegisterController: 'RegisterController',
@@ -71,8 +72,14 @@ export const TOKENS = {
     TransferToFamilyMemberController: 'TransferToFamilyMemberController',
     CreateTransactionForFamilyMemberController: 'CreateTransactionForFamilyMemberController',
     MoveTransactionInvoiceController: 'MoveTransactionInvoiceController',
+    GetInboxController: 'GetInboxController',
+    GetInboxCountController: 'GetInboxCountController',
+    CategorizeTransactionsController: 'CategorizeTransactionsController',
     PreviewImportController: 'PreviewImportController',
     ConfirmImportController: 'ConfirmImportController',
+
+    // Controllers - Categorization
+    SuggestCategoryController: 'SuggestCategoryController',
 
     // Controllers - Invoice
     GetInvoiceController: 'GetInvoiceController',

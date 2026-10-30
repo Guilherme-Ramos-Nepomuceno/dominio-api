@@ -1,4 +1,4 @@
-import { Prisma, Transaction, TransactionStatus, Category, Card } from '@prisma/client'
+import { Prisma, Transaction, TransactionStatus, Category, Card, CategorizedBy, PaymentMethod } from '@prisma/client'
 
 export interface TransactionFilters {
     userId: string
@@ -13,6 +13,18 @@ export type TransactionWithDetails = Transaction & {
     category: Category | null,
     card: Card | null,
     children?: Transaction[]
+}
+
+export interface UncategorizedTransaction {
+    id: string
+    description: string
+    originalDescription: string | null
+    merchantKey: string | null
+    amount: number
+    date: Date
+    type: 'INCOME' | 'EXPENSE'
+    cardId: string | null
+    paymentMethod: PaymentMethod | null
 }
 
 export interface ITransactionRepository {
@@ -52,6 +64,14 @@ export interface ITransactionRepository {
     findCategorizedSince(userId: string, type: 'INCOME' | 'EXPENSE', since: Date, limit: number): Promise<Array<{ categoryId: string; createdAt: Date }>>
     // Fallback das mais usadas: contagem por categoria em todo o histórico, maior primeiro.
     countByCategoryForType(userId: string, type: 'INCOME' | 'EXPENSE'): Promise<Array<{ categoryId: string; count: number }>>
+    // Caixa de entrada: receita/despesa sem categoria e não cancelada, mais
+    // recentes primeiro (limitado — o total vem de countUncategorized).
+    findUncategorized(userId: string, limit: number): Promise<UncategorizedTransaction[]>
+    countUncategorized(userId: string): Promise<number>
+    // Categorizar em lote: dono e tipo de cada id, pra validar antes de gravar.
+    findOwnershipByIds(ids: string[]): Promise<Array<{ id: string; userId: string; type: 'INCOME' | 'EXPENSE' }>>
+    // Só atualiza ids da própria conta (userId no where é a última barreira).
+    setCategoryForUser(userId: string, ids: string[], categoryId: string, categorizedBy: CategorizedBy): Promise<Prisma.BatchPayload>
     // Import de extrato: pendências em aberto do mesmo cartão/conta e mês do
     // lançamento importado — candidatas a "essa é a mesma conta" (ex: recorrência
     // do Wellhub pré-cadastrada como pendente, que o débito automático do extrato

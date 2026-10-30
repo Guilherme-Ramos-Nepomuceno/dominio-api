@@ -9,6 +9,8 @@ export const expressRouteAdapter = (controller: Controller) => {
             params: req.params || {},
             query: req.query || {},
             userId: (req as any).userId,
+            // Quem fez login (≠ userId quando opera na conta do casal via header).
+            baseUserId: (req as any).baseUserId,
             id: req.params?.id,
             // Presente só em rotas com upload (multer) — ex: import de extrato.
             file: (req as any).file,

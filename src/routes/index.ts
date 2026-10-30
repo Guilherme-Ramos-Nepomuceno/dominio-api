@@ -91,6 +91,16 @@ const transferToFamilyMemberController = container.resolve(TOKENS.TransferToFami
 const createTransactionForFamilyMemberController = container.resolve(TOKENS.CreateTransactionForFamilyMemberController) as Controller
 const moveTransactionInvoiceController = container.resolve(TOKENS.MoveTransactionInvoiceController) as Controller
 
+// Caixa de entrada (lançamentos sem categoria) — antes de /transactions/:id,
+// senão "inbox" seria lido como um id.
+const getInboxController = container.resolve(TOKENS.GetInboxController) as Controller
+const getInboxCountController = container.resolve(TOKENS.GetInboxCountController) as Controller
+const categorizeTransactionsController = container.resolve(TOKENS.CategorizeTransactionsController) as Controller
+
+routes.get('/transactions/inbox', auth, route(getInboxController))
+routes.get('/transactions/inbox/count', auth, route(getInboxCountController))
+routes.post('/transactions/categorize', auth, route(categorizeTransactionsController))
+
 routes.get('/transactions', auth, route(listTransactionsController))
 routes.get('/transactions/:id', auth, route(getTransactionController))
 routes.post('/transactions', auth, route(createTransactionController))
@@ -114,6 +124,11 @@ const confirmImportController = container.resolve(TOKENS.ConfirmImportController
 
 routes.post('/transactions/import/preview', auth, uploadOfx.single('file'), route(previewImportController))
 routes.post('/transactions/import/confirm', auth, route(confirmImportController))
+
+// Categorization (sugestão de categoria pro lançamento rápido)
+const suggestCategoryController = container.resolve(TOKENS.SuggestCategoryController) as Controller
+
+routes.get('/categorization/suggest', auth, route(suggestCategoryController))
 
 // Goal
 const listGoalsController = container.resolve(TOKENS.ListGoalsController) as Controller

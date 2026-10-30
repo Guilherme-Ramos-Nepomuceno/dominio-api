@@ -13,6 +13,7 @@ vi.mock('../../config/prisma', () => ({
             delete: vi.fn(),
             deleteMany: vi.fn(),
             count: vi.fn(),
+            groupBy: vi.fn(),
         }
     }
 }))
@@ -264,6 +265,93 @@ describe('TransactionRepository', () => {
 
             expect(prisma.transaction.count).toHaveBeenCalledWith({ where: { categoryId: 'cat-1' } })
             expect(result).toBe(5)
+        })
+    })
+    describe('findMostRecentByOriginalDescriptions', () => {
+        it('ignora sem categoria e mantém a mais recente por descrição + tipo', async () => {
+            vi.mocked(prisma.transaction.findMany).mockResolvedValueOnce([
+                { originalDescription: 'IFD*X', description: 'Novo', categoryId: 'c1', type: 'EXPENSE' },
+                { originalDescription: 'IFD*X', description: 'Velho', categoryId: 'c2', type: 'EXPENSE' },
+                { originalDescription: 'IFD*X', description: 'Estorno', categoryId: 'c3', type: 'INCOME' },
+            ] as any)
+
+            const result = await sut.findMostRecentByOriginalDescriptions('user-id', ['IFD*X'])
+
+            expect(prisma.transaction.findMany).toHaveBeenCalledWith(expect.objectContaining({
+                where: { userId: 'user-id', originalDescription: { in: ['IFD*X'] }, categoryId: { not: null } },
+            }))
+            expect(result).toEqual([
+                { originalDescription: 'IFD*X', description: 'Novo', categoryId: 'c1', type: 'EXPENSE' },
+                { originalDescription: 'IFD*X', description: 'Estorno', categoryId: 'c3', type: 'INCOME' },
+            ])
+        })
+    })
+
+    describe('countCategoriesByMerchantKeys', () => {
+        it('não consulta sem chaves', async () => {
+            expect(await sut.countCategoriesByMerchantKeys('user-id', [], new Date())).toEqual([])
+            expect(prisma.transaction.groupBy).not.toHaveBeenCalled()
+        })
+
+        it('agrupa por comerciante/categoria/tipo desde a data informada', async () => {
+            const since = new Date('2026-05-01')
+            vi.mocked(prisma.transaction.groupBy).mockResolvedValueOnce([
+                { merchantKey: 'ifood', categoryId: 'c1', type: 'EXPENSE', _count: { _all: 4 } },
+            ] as any)
+
+            const result = await sut.countCategoriesByMerchantKeys('user-id', ['ifood'], since)
+
+            expect(prisma.transaction.groupBy).toHaveBeenCalledWith({
+                by: ['merchantKey', 'categoryId', 'type'],
+                where: { userId: 'user-id', merchantKey: { in: ['ifood'] }, categoryId: { not: null }, status: { not: 'CANCELLED' }, date: { gte: since } },
+                _count: { _all: true },
+            })
+            expect(result).toEqual([{ merchantKey: 'ifood', categoryId: 'c1', type: 'EXPENSE', count: 4 }])
+        })
+    })
+
+    describe('countByCategoryForType', () => {
+        it('ordena da mais usada pra menos usada', async () => {
+            vi.mocked(prisma.transaction.groupBy).mockResolvedValueOnce([
+                { categoryId: 'c1', _count: { _all: 1 } },
+                { categoryId: 'c2', _count: { _all: 5 } },
+            ] as any)
+
+            expect(await sut.countByCategoryForType('user-id', 'EXPENSE')).toEqual([
+                { categoryId: 'c2', count: 5 },
+                { categoryId: 'c1', count: 1 },
+            ])
+        })
+    })
+
+    describe('caixa de entrada', () => {
+        const inboxWhere = { userId: 'user-id', categoryId: null, status: { not: 'CANCELLED' }, type: { in: ['EXPENSE', 'INCOME'] } }
+
+        it('findUncategorized filtra sem categoria/não cancelada e converte o valor', async () => {
+            vi.mocked(prisma.transaction.findMany).mockResolvedValueOnce([{ id: 't1', amount: '12.50' }] as any)
+
+            const result = await sut.findUncategorized('user-id', 100)
+
+            expect(prisma.transaction.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: inboxWhere, orderBy: { date: 'desc' }, take: 100 }))
+            expect(result).toEqual([{ id: 't1', amount: 12.5 }])
+        })
+
+        it('countUncategorized usa o mesmo filtro', async () => {
+            vi.mocked(prisma.transaction.count).mockResolvedValueOnce(3)
+
+            expect(await sut.countUncategorized('user-id')).toBe(3)
+            expect(prisma.transaction.count).toHaveBeenCalledWith({ where: inboxWhere })
+        })
+
+        it('setCategoryForUser restringe ao dono no where', async () => {
+            vi.mocked(prisma.transaction.updateMany).mockResolvedValueOnce({ count: 2 })
+
+            await sut.setCategoryForUser('user-id', ['t1', 't2'], 'c1', 'MANUAL')
+
+            expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+                where: { id: { in: ['t1', 't2'] }, userId: 'user-id' },
+                data: { categoryId: 'c1', categorizedBy: 'MANUAL' },
+            })
         })
     })
 })

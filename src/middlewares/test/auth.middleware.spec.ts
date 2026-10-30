@@ -41,7 +41,7 @@ describe('AuthMiddleware', () => {
 
         const result = await sut.handle({ accessToken: 'Bearer good-token' })
 
-        expect(result).toEqual({ userId: 'user-1' })
+        expect(result).toEqual({ userId: 'user-1', baseUserId: 'user-1' })
         expect(mockFamilyAccessService.canWrite).not.toHaveBeenCalled()
     })
 
@@ -52,7 +52,7 @@ describe('AuthMiddleware', () => {
         const result = await sut.handle({ accessToken: 'Bearer good-token', 'x-account-id': 'couple-1' })
 
         expect(mockFamilyAccessService.canWrite).toHaveBeenCalledWith('user-1', 'couple-1')
-        expect(result).toEqual({ userId: 'couple-1' })
+        expect(result).toEqual({ userId: 'couple-1', baseUserId: 'user-1' })
     })
 
     it('denies switching to an unauthorized account', async () => {

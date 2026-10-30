@@ -7,7 +7,8 @@
 CREATE TYPE "CategorizedBy" AS ENUM ('MANUAL', 'RULE', 'HISTORY', 'MERCHANT', 'PLUGGY', 'DICTIONARY');
 
 -- AlterTable
-ALTER TABLE "Transaction" ADD COLUMN     "categorizedBy" "CategorizedBy",
+ALTER TABLE "Transaction" ADD COLUMN     "categorizedAt" TIMESTAMP(3),
+ADD COLUMN     "categorizedBy" "CategorizedBy",
 ADD COLUMN     "merchantKey" TEXT,
 ALTER COLUMN "categoryId" DROP NOT NULL;
 

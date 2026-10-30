@@ -267,6 +267,9 @@ model Transaction {
   merchantKey   String?
   // Origem da categoria atual — nulo enquanto a transação está sem categoria.
   categorizedBy CategorizedBy?
+  // Quando a categoria atual foi definida — junto com createdAt, mede quanto
+  // tempo um lançamento ficou na caixa de entrada (métrica do admin).
+  categorizedAt DateTime?
 
   // Relations
   // Opcional: um lançamento pode ser registrado sem categoria (registro sem

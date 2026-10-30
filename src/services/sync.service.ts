@@ -13,6 +13,7 @@ function withTransactionDerivedFields(data: any) {
         ...data,
         merchantKey: data.merchantKey ?? normalizeMerchantKey(data.originalDescription || data.description),
         categorizedBy: data.categoryId ? (data.categorizedBy ?? 'MANUAL') : null,
+        categorizedAt: data.categoryId ? (data.categorizedAt ?? new Date()) : null,
     }
 }
 
@@ -41,7 +42,12 @@ export class SyncService implements ISyncUseCase {
                         const result = await (model as any).create({ data: { ...createData, userId } })
                         processed.push({ entity, action, id: result.id, success: true })
                     } else if (action === 'update' && id) {
-                        const result = await (model as any).update({ where: { id }, data })
+                        // Trocar/tirar a categoria offline também redefine a origem dela.
+                        const updateData =
+                            entity === 'transaction' && data && typeof data === 'object' && 'categoryId' in data
+                                ? { ...data, categorizedBy: data.categoryId ? 'MANUAL' : null, categorizedAt: data.categoryId ? new Date() : null }
+                                : data
+                        const result = await (model as any).update({ where: { id }, data: updateData })
                         processed.push({ entity, action, id: result.id, success: true })
                     } else if (action === 'delete' && id) {
                         await (model as any).delete({ where: { id } })

@@ -350,7 +350,7 @@ describe('TransactionRepository', () => {
 
             expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
                 where: { id: { in: ['t1', 't2'] }, userId: 'user-id' },
-                data: { categoryId: 'c1', categorizedBy: 'MANUAL' },
+                data: { categoryId: 'c1', categorizedBy: 'MANUAL', categorizedAt: expect.any(Date) },
             })
         })
     })

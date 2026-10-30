@@ -268,7 +268,7 @@ export class TransactionRepository implements ITransactionRepository {
     async setCategoryForUser(userId: string, ids: string[], categoryId: string, categorizedBy: CategorizedBy) {
         return prisma.transaction.updateMany({
             where: { id: { in: ids }, userId },
-            data: { categoryId, categorizedBy },
+            data: { categoryId, categorizedBy, categorizedAt: new Date() },
         })
     }
 

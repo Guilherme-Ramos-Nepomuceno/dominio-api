@@ -134,6 +134,7 @@ describe('TransactionService', () => {
                 userId: 'user-id',
                 merchantKey: 'groceries',
                 categorizedBy: 'MANUAL',
+                categorizedAt: expect.any(Date),
             })
             expect(result).toEqual(mockTransaction)
         })
@@ -151,6 +152,7 @@ describe('TransactionService', () => {
             expect(mockTransactionRepository.create).toHaveBeenCalledWith(expect.objectContaining({
                 categoryId: null,
                 categorizedBy: null,
+                categorizedAt: null,
                 merchantKey: 'padaria',
             }))
         })
@@ -376,10 +378,10 @@ describe('TransactionService', () => {
             mockTransactionRepository.update.mockResolvedValue(mockTransaction)
 
             await sut.update('user-id', 'tx-1', { categoryId: 'cat-2' })
-            expect(mockTransactionRepository.update).toHaveBeenLastCalledWith('tx-1', { categoryId: 'cat-2', categorizedBy: 'MANUAL' })
+            expect(mockTransactionRepository.update).toHaveBeenLastCalledWith('tx-1', { categoryId: 'cat-2', categorizedBy: 'MANUAL', categorizedAt: expect.any(Date) })
 
             await sut.update('user-id', 'tx-1', { categoryId: null })
-            expect(mockTransactionRepository.update).toHaveBeenLastCalledWith('tx-1', { categoryId: null, categorizedBy: null })
+            expect(mockTransactionRepository.update).toHaveBeenLastCalledWith('tx-1', { categoryId: null, categorizedBy: null, categorizedAt: null })
         })
 
         it('should not touch merchantKey when description changes but originalDescription exists', async () => {

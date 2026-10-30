@@ -23,6 +23,7 @@ function withDerivedFields<T extends { description: string; originalDescription?
         categoryId: data.categoryId ?? null,
         merchantKey: normalizeMerchantKey(data.originalDescription || data.description),
         categorizedBy: data.categoryId ? (data.categorizedBy ?? defaultCategorizedBy) : null,
+        categorizedAt: data.categoryId ? new Date() : null,
     }
 }
 
@@ -118,9 +119,10 @@ export class TransactionService implements ITransactionUseCase {
         // Trocar a categoria (inclusive tirar) redefine a origem dela; mexer na
         // descrição que serve de base pro merchantKey recalcula a chave.
         const { categorizedBy, ...rest } = data
-        const derived: { categorizedBy?: CategorizedBy | null; merchantKey?: string | null } = {}
+        const derived: { categorizedBy?: CategorizedBy | null; categorizedAt?: Date | null; merchantKey?: string | null } = {}
         if (data.categoryId !== undefined) {
             derived.categorizedBy = data.categoryId ? (categorizedBy ?? 'MANUAL') : null
+            derived.categorizedAt = data.categoryId ? new Date() : null
         }
         if (data.originalDescription !== undefined || (data.description !== undefined && !current.originalDescription)) {
             derived.merchantKey = normalizeMerchantKey(

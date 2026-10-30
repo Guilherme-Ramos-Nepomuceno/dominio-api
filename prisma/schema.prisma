@@ -49,6 +49,18 @@ enum DuplicateMatchDecision {
   NO
 }
 
+// Quem (ou o quê) decidiu a categoria de uma transação — nulo quando a
+// transação ainda está sem categoria (caixa de entrada). Serve pra medir o
+// quanto das categorizações vem de sugestão automática vs. escolha manual.
+enum CategorizedBy {
+  MANUAL
+  RULE
+  HISTORY
+  MERCHANT
+  PLUGGY
+  DICTIONARY
+}
+
 enum RecurrenceType {
   DAILY
   WEEKLY
@@ -70,30 +82,31 @@ enum InviteStatus {
 }
 
 model User {
-  id            String    @id @default(cuid())
-  email         String    @unique
-  name          String?
-  passwordHash  String
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   // SaaS Settings
-  settings      Setting?
+  settings Setting?
 
   // Família / Conta do casal
-  accountType     AccountType @default(PERSONAL)
+  accountType     AccountType    @default(PERSONAL)
   familyId        String?
-  family          Family?     @relation(fields: [familyId], references: [id], onDelete: SetNull)
+  family          Family?        @relation(fields: [familyId], references: [id], onDelete: SetNull)
   createdInvites  FamilyInvite[] @relation("InviteCreatedBy")
   acceptedInvites FamilyInvite[] @relation("InviteAcceptedBy")
 
   // Relations
-  cards         Card[]
-  categories    Category[]
-  transactions  Transaction[]
-  goals         Goal[]
-  savingsGoals  SavingsGoal[]
+  cards            Card[]
+  categories       Category[]
+  transactions     Transaction[]
+  goals            Goal[]
+  savingsGoals     SavingsGoal[]
   pluggyConnection PluggyConnection?
+  productEvents    ProductEvent[]
 
   @@index([email])
   @@index([familyId])
@@ -104,65 +117,65 @@ model Family {
   name      String
   createdAt DateTime @default(now())
 
-  users     User[]
-  invites   FamilyInvite[]
+  users   User[]
+  invites FamilyInvite[]
 }
 
 model FamilyInvite {
-  id           String       @id @default(cuid())
-  familyId     String
-  family       Family       @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  id       String @id @default(cuid())
+  familyId String
+  family   Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
 
-  token        String       @unique
-  status       InviteStatus @default(PENDING)
-  expiresAt    DateTime
+  token     String       @unique
+  status    InviteStatus @default(PENDING)
+  expiresAt DateTime
 
   createdById  String
-  createdBy    User         @relation("InviteCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+  createdBy    User    @relation("InviteCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
   acceptedById String?
-  acceptedBy   User?        @relation("InviteAcceptedBy", fields: [acceptedById], references: [id], onDelete: SetNull)
+  acceptedBy   User?   @relation("InviteAcceptedBy", fields: [acceptedById], references: [id], onDelete: SetNull)
 
-  createdAt    DateTime     @default(now())
+  createdAt DateTime @default(now())
 
   @@index([familyId])
 }
 
 model Setting {
-  id             String   @id @default(cuid())
-  userId         String   @unique
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
-  spendingGoal   Decimal  @default(5000) @db.Decimal(10, 2)
-  currency       String   @default("BRL")
-  firstDayOfWeek Int      @default(0)
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  spendingGoal   Decimal @default(5000) @db.Decimal(10, 2)
+  currency       String  @default("BRL")
+  firstDayOfWeek Int     @default(0)
   categoryGoals  Json?
 
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model Card {
-  id          String   @id @default(cuid())
-  userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
-  name        String   // Ex: Nubank Platinum
-  bankName    String   // Ex: nubank, inter, etc.
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  name        String // Ex: Nubank Platinum
+  bankName    String // Ex: nubank, inter, etc.
   lastDigits  String   @db.VarChar(4)
   hasCredit   Boolean  @default(false)
   hasDebit    Boolean  @default(false)
   kind        CardKind @default(CARD)
   color       String
   limit       Decimal? @db.Decimal(10, 2)
-  dueDate     Int?     // Dia do vencimento (1-31)
-  closingDate Int?     // Dia de fechamento da fatura (1-31) — compras a partir desse dia entram na fatura do mês seguinte
+  dueDate     Int? // Dia do vencimento (1-31)
+  closingDate Int? // Dia de fechamento da fatura (1-31) — compras a partir desse dia entram na fatura do mês seguinte
 
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  transactions Transaction[]
-  savings      SavingsGoal[]
-  invoices     Invoice[]
+  transactions          Transaction[]
+  savings               SavingsGoal[]
+  invoices              Invoice[]
   pluggyAccountMappings PluggyAccountMapping[]
 
   @@index([userId])
@@ -175,17 +188,17 @@ model Card {
 // diferente do cartão, pode ser editada individualmente (ex: "esse mês o
 // Nubank fechou um dia depois"), sem afetar as demais faturas desse cartão.
 model Invoice {
-  id          String   @id @default(cuid())
-  cardId      String
-  card        Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  id     String @id @default(cuid())
+  cardId String
+  card   Card   @relation(fields: [cardId], references: [id], onDelete: Cascade)
 
   year        Int
-  month       Int      // 1-12
+  month       Int // 1-12
   closingDate DateTime // Data real de fechamento desta fatura específica
   dueDate     DateTime // Data real de vencimento desta fatura específica
 
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   transactions Transaction[]
 
@@ -194,23 +207,23 @@ model Invoice {
 }
 
 model Category {
-  id        String          @id @default(cuid())
-  userId    String
-  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
-  name      String
-  color     String
-  type      TransactionType
-  icon      String?         // Phosphor icon name
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  name               String
+  color              String
+  type               TransactionType
+  icon               String? // Phosphor icon name
   // Transferência entre contas / pagamento de fatura: dinheiro que sai de um
   // lado e entra no outro sem representar receita/despesa real — excluído dos
   // totais por essa flag em vez de comparar nome de categoria (frágil: acento,
   // maiúscula ou uma categoria homônima criada pelo próprio usuário quebra o
   // match). Ver PRD "Identidade de contas, dedupe e correção de fatura".
-  excludedFromTotals Boolean @default(false)
+  excludedFromTotals Boolean         @default(false)
 
-  createdAt DateTime        @default(now())
-  updatedAt DateTime        @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   transactions Transaction[]
 
@@ -219,48 +232,60 @@ model Category {
 }
 
 model Transaction {
-  id                 String            @id @default(cuid())
-  userId             String
-  user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
-  description        String
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  description         String
   // Descrição crua como veio do banco (import de extrato OFX/CSV) — preservada
   // mesmo que o usuário edite `description`, pra servir de chave de comparação
   // e sugerir nome/categoria em importações futuras da mesma origem.
   originalDescription String?
   // Identificador único da transação dado pelo banco (FITID do OFX) — usado
   // pra não duplicar ao reimportar um extrato com período sobreposto.
-  externalId         String?
-  amount             Decimal           @db.Decimal(10, 2)
-  type               TransactionType
-  status             TransactionStatus @default(PAID)
-  date               DateTime
-  isCasal            Boolean           @default(false) // Marca um gasto pessoal como do casal, para aparecer agregado na conta do casal
+  externalId          String?
+  amount              Decimal           @db.Decimal(10, 2)
+  type                TransactionType
+  status              TransactionStatus @default(PAID)
+  date                DateTime
+  isCasal             Boolean           @default(false) // Marca um gasto pessoal como do casal, para aparecer agregado na conta do casal
 
   // Recurrence Logic
-  recurrence         RecurrenceType    @default(NONE)
-  parentId           String?           // For related recurring/installment items
-  parent             Transaction?      @relation("InstallmentGroup", fields: [parentId], references: [id], onDelete: Cascade)
-  children           Transaction[]     @relation("InstallmentGroup")
+  recurrence RecurrenceType @default(NONE)
+  parentId   String? // For related recurring/installment items
+  parent     Transaction?   @relation("InstallmentGroup", fields: [parentId], references: [id], onDelete: Cascade)
+  children   Transaction[]  @relation("InstallmentGroup")
 
   // Installment Logic
-  installments       Int?              // Ex: 12
-  currentInstallment Int?              // Ex: 1, 2, 3...
-  
+  installments       Int? // Ex: 12
+  currentInstallment Int? // Ex: 1, 2, 3...
+
+  // Comerciante normalizado (ver src/utils/merchant-key.ts) a partir da
+  // descrição original (ou da descrição, se não houver original) — agrupa
+  // "IFD*SUBWAY 8f5489c" e "IFOOD *BURGER KING" sob o mesmo "ifood" pra
+  // sugerir categoria e montar a caixa de entrada por comerciante.
+  merchantKey   String?
+  // Origem da categoria atual — nulo enquanto a transação está sem categoria.
+  categorizedBy CategorizedBy?
+
   // Relations
-  categoryId         String
-  category           Category          @relation(fields: [categoryId], references: [id])
-  cardId             String?
-  card               Card?             @relation(fields: [cardId], references: [id])
-  paymentMethod      PaymentMethod?
+  // Opcional: um lançamento pode ser registrado sem categoria (registro sem
+  // atrito) e categorizado depois, pela caixa de entrada. onDelete Restrict
+  // explícito pra manter a FK como já está no banco (a exclusão de categoria
+  // com transações continua bloqueada no CategoryService).
+  categoryId    String?
+  category      Category?      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  cardId        String?
+  card          Card?          @relation(fields: [cardId], references: [id])
+  paymentMethod PaymentMethod?
   // Fatura em que essa transação (lado crédito) efetivamente entra — atribuída
   // na criação, e ajustável depois via "mover para fatura seguinte/anterior".
   // Nula em transações antigas (de antes dessa feature) e em débito/dinheiro.
-  invoiceId          String?
-  invoice            Invoice?          @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  invoiceId     String?
+  invoice       Invoice?       @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
 
-  createdAt          DateTime          @default(now())
-  updatedAt          DateTime          @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([userId, externalId])
   @@index([userId])
@@ -270,42 +295,43 @@ model Transaction {
   @@index([parentId])
   @@index([status])
   @@index([invoiceId])
+  @@index([userId, merchantKey])
 }
 
 model Goal {
-  id            String   @id @default(cuid())
-  userId        String
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   name          String
-  targetAmount  Decimal  @db.Decimal(10, 2)
-  currentAmount Decimal  @default(0) @db.Decimal(10, 2)
+  targetAmount  Decimal   @db.Decimal(10, 2)
+  currentAmount Decimal   @default(0) @db.Decimal(10, 2)
   deadline      DateTime?
   icon          String?
 
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([userId])
 }
 
 model SavingsGoal {
-  id            String   @id @default(cuid())
-  userId        String
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   name          String
-  targetAmount  Decimal  @db.Decimal(10, 2)
-  currentAmount Decimal  @default(0) @db.Decimal(10, 2)
-  icon          String   @default("PiggyBank")
-  isCasal       Boolean  @default(false) // Reserva compartilhada: entra inteira (com todo o histórico) na conta do casal
+  targetAmount  Decimal @db.Decimal(10, 2)
+  currentAmount Decimal @default(0) @db.Decimal(10, 2)
+  icon          String  @default("PiggyBank")
+  isCasal       Boolean @default(false) // Reserva compartilhada: entra inteira (com todo o histórico) na conta do casal
 
   // Linked account for this reserve
-  cardId        String
-  card          Card     @relation(fields: [cardId], references: [id])
+  cardId String
+  card   Card   @relation(fields: [cardId], references: [id])
 
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([userId])
   @@index([cardId])
@@ -317,64 +343,70 @@ model SavingsGoal {
 // usuário (não uma credencial global do app) — ver README do módulo.
 
 model PluggyConnection {
-  id                     String   @id @default(cuid())
-  userId                 String   @unique
-  user                   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   // Criptografado com src/config/crypto.ts (AES-256-GCM) — nunca gravado em
   // texto puro nem devolvido pela API.
   clientIdCiphertext     String
   clientSecretCiphertext String
 
-  items                  PluggyItem[]
+  items PluggyItem[]
 
-  createdAt              DateTime @default(now())
-  updatedAt              DateTime @updatedAt
+  // Trava simples contra dois syncs simultâneos (ex: sync automático do
+  // login + clique em "Sincronizar agora") — preenchido no início e limpo no
+  // fim (inclusive em erro). Um valor antigo (> 30 min) é tratado como trava
+  // abandonada (processo morto no meio) e ignorado.
+  syncStartedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model PluggyItem {
-  id              String   @id @default(cuid())
-  connectionId    String
-  connection      PluggyConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  id           String           @id @default(cuid())
+  connectionId String
+  connection   PluggyConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
 
-  pluggyItemId    String   @unique // id do Item na Pluggy
+  pluggyItemId    String                 @unique // id do Item na Pluggy
   accountMappings PluggyAccountMapping[]
 
-  lastSyncedAt    DateTime?
+  lastSyncedAt DateTime?
   // Corta a primeira sincronização (que senão traria até 12 meses de
   // histórico) pra só a partir dessa data — evita gerar centenas de
   // pendências antigas que a pessoa não tem interesse em categorizar.
-  syncFromDate    DateTime?
-  createdAt       DateTime @default(now())
+  syncFromDate DateTime?
+  createdAt    DateTime  @default(now())
 
   @@index([connectionId])
 }
 
 model PluggyAccountMapping {
-  id                  String   @id @default(cuid())
-  itemId              String
-  item                PluggyItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  id     String     @id @default(cuid())
+  itemId String
+  item   PluggyItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
 
-  pluggyAccountId     String   @unique // id da conta na Pluggy
-  cardId              String
-  card                Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  pluggyAccountId String         @unique // id da conta na Pluggy
+  cardId          String
+  card            Card           @relation(fields: [cardId], references: [id], onDelete: Cascade)
   // Só relevante quando o Card mapeado é combinado (crédito+débito) — em que
   // lado essa conta específica da Pluggy deve cair. Mesmo conceito do
   // PaymentMethod já usado no import manual de extrato.
-  paymentMethod       PaymentMethod?
+  paymentMethod   PaymentMethod?
 
   // Identidade do titular dessa conta, capturada uma vez no momento do
   // mapeamento (Pluggy `Account.owner`/`taxNumber`/`bankData.transferNumber`)
   // — usada pra reconhecer automaticamente transferências PIX/TED entre
   // contas já mapeadas (minhas ou de um familiar), sem cadastro manual de
   // chave-pix. Ver PRD "Identidade de contas, dedupe e correção de fatura".
-  ownerName           String?
-  taxNumber           String? // CPF/CNPJ do titular, sem formatação
-  transferNumber      String? // número da conta usado em transferências (PIX/TED)
+  ownerName      String?
+  taxNumber      String? // CPF/CNPJ do titular, sem formatação
+  transferNumber String? // número da conta usado em transferências (PIX/TED)
 
   pendingTransactions PluggyPendingTransaction[]
 
-  createdAt           DateTime @default(now())
+  createdAt DateTime @default(now())
 
   @@index([itemId])
 }
@@ -385,23 +417,23 @@ model PluggyAccountMapping {
 // (reaproveita a mesma lógica de /transactions/import/confirm) e é apagada
 // depois.
 model PluggyPendingTransaction {
-  id                    String   @id @default(cuid())
-  accountMappingId      String
-  accountMapping        PluggyAccountMapping @relation(fields: [accountMappingId], references: [id], onDelete: Cascade)
+  id               String               @id @default(cuid())
+  accountMappingId String
+  accountMapping   PluggyAccountMapping @relation(fields: [accountMappingId], references: [id], onDelete: Cascade)
 
-  externalId            String   @unique // id da transação na Pluggy — dedup contra novo sync
-  date                  DateTime
-  amount                Decimal  @db.Decimal(10, 2)
-  type                  TransactionType
-  originalDescription   String
-  suggestedDescription  String
-  suggestedCategoryId   String?
+  externalId           String          @unique // id da transação na Pluggy — dedup contra novo sync
+  date                 DateTime
+  amount               Decimal         @db.Decimal(10, 2)
+  type                 TransactionType
+  originalDescription  String
+  suggestedDescription String
+  suggestedCategoryId  String?
 
   // Estado de revisão (espelha ReviewRow do frontend) — persistido pra
   // sobreviver a fechar o app no meio da revisão.
-  description           String
-  categoryId            String?
-  include               Boolean  @default(true)
+  description String
+  categoryId  String?
+  include     Boolean @default(true)
 
   // Detectado no sync: essa transação de débito parece ser o pagamento de
   // uma fatura em aberto (descrição contém "fatura" e o valor bate com o
@@ -409,8 +441,8 @@ model PluggyPendingTransaction {
   // isso vira um "pagar fatura" (marca as compras daquele cartão/mês como
   // pagas) em vez de criar uma transação de despesa nova — sem duplicar o
   // gasto que as próprias compras já registram.
-  matchedInvoiceCardId  String?
-  matchedInvoiceMonth   String?  // "YYYY-MM"
+  matchedInvoiceCardId   String?
+  matchedInvoiceMonth    String? // "YYYY-MM"
   invoicePaymentDecision InvoicePaymentDecision?
 
   // Detectado no sync: o CPF/CNPJ ou número de conta de quem recebeu (despesa)
@@ -428,7 +460,26 @@ model PluggyPendingTransaction {
   matchedManualTransactionId String?
   duplicateDecision          DuplicateMatchDecision?
 
-  createdAt             DateTime @default(now())
+  createdAt DateTime @default(now())
 
   @@index([accountMappingId])
+}
+
+// --- MÉTRICAS DE PRODUTO ---
+
+// Evento de uso do produto (ex: "app_opened", "inbox_categorized") — alimenta
+// o painel de admin. Nunca guarda valor monetário nem descrição de transação:
+// `properties` só carrega contagens/flags (validado no EventController).
+model ProductEvent {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  name       String
+  properties Json?
+
+  createdAt DateTime @default(now())
+
+  @@index([name, createdAt])
+  @@index([userId, createdAt])
 }

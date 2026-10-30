@@ -145,7 +145,9 @@ export class TransactionRepository implements ITransactionRepository {
     async findMostRecentByOriginalDescriptions(userId: string, originalDescriptions: string[]): Promise<Array<{ originalDescription: string; description: string; categoryId: string }>> {
         if (originalDescriptions.length === 0) return []
         const found = await prisma.transaction.findMany({
-            where: { userId, originalDescription: { in: originalDescriptions } },
+            // Só o que já foi classificado serve de histórico — lançamento sem
+            // categoria (caixa de entrada) não tem o que sugerir.
+            where: { userId, originalDescription: { in: originalDescriptions }, categoryId: { not: null } },
             select: { originalDescription: true, description: true, categoryId: true },
             orderBy: { date: 'desc' },
         })
@@ -153,7 +155,7 @@ export class TransactionRepository implements ITransactionRepository {
         // vem ordenada por data desc, então o primeiro encontro é o mais novo).
         const seen = new Map<string, { originalDescription: string; description: string; categoryId: string }>()
         for (const row of found) {
-            if (!row.originalDescription) continue
+            if (!row.originalDescription || !row.categoryId) continue
             if (!seen.has(row.originalDescription)) {
                 seen.set(row.originalDescription, { originalDescription: row.originalDescription, description: row.description, categoryId: row.categoryId })
             }
@@ -166,6 +168,7 @@ export class TransactionRepository implements ITransactionRepository {
         const found = await prisma.transaction.findMany({
             where: {
                 userId,
+                categoryId: { not: null },
                 OR: prefixes.map((prefix) => ({ originalDescription: { startsWith: `${prefix}*`, mode: 'insensitive' } })),
             },
             select: { originalDescription: true, categoryId: true },
@@ -176,7 +179,7 @@ export class TransactionRepository implements ITransactionRepository {
         const seen = new Map<string, { prefix: string; categoryId: string }>()
         for (const prefix of prefixes) {
             const match = found.find((r) => r.originalDescription?.toLowerCase().startsWith(`${prefix.toLowerCase()}*`))
-            if (match) seen.set(prefix, { prefix, categoryId: match.categoryId })
+            if (match?.categoryId) seen.set(prefix, { prefix, categoryId: match.categoryId })
         }
         return Array.from(seen.values())
     }

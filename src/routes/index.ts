@@ -4,6 +4,7 @@ import { container } from '../containers'
 import { TOKENS } from '../containers/constants'
 import { expressRouteAdapter } from '../adapters/express-route.adapter'
 import { expressMiddlewareAdapter } from '../adapters/express-middleware.adapter'
+import { authRateLimit } from '../middlewares/rate-limit.middleware'
 import { Controller } from '../presentation/protocols'
 
 const routes = Router()
@@ -20,8 +21,8 @@ const uploadOfx = multer({ storage: multer.memoryStorage(), limits: { fileSize: 
 const registerController = container.resolve(TOKENS.RegisterController) as Controller
 const loginController = container.resolve(TOKENS.LoginController) as Controller
 
-routes.post('/auth/register', route(registerController))
-routes.post('/auth/login', route(loginController))
+routes.post('/auth/register', authRateLimit, route(registerController))
+routes.post('/auth/login', authRateLimit, route(loginController))
 
 // User
 const getProfileController = container.resolve(TOKENS.GetProfileController) as Controller

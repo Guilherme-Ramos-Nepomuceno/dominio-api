@@ -1,10 +1,14 @@
 import { z } from 'zod'
 
-const envSchema = z.object({
+export const envSchema = z.object({
     DATABASE_URL: z.string().url(),
     JWT_SECRET: z.string().min(10),
     JWT_EXPIRES_IN: z.string().default('7d'),
     PORT: z.coerce.number().default(3333),
+    // Quantos proxies reversos ficam na frente da API (ex: 1 atrás de um load
+    // balancer). Sem isso req.ip vira o IP do proxy e o rate limit por IP perde
+    // o sentido. 0 = acesso direto.
+    TRUST_PROXY: z.coerce.number().int().min(0).default(0),
     // 32 bytes em base64 (ex: `openssl rand -base64 32`) — usada só pra
     // criptografar clientId/clientSecret da Pluggy em repouso (ver
     // src/config/crypto.ts). Cada usuário tem sua própria credencial Pluggy;

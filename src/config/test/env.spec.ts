@@ -8,6 +8,18 @@ const validEnv = {
 }
 
 describe('envSchema', () => {
+    describe('JWT_SECRET', () => {
+        it('accepts a secret with 32 characters', () => {
+            expect(() => envSchema.parse(validEnv)).not.toThrow()
+        })
+
+        it('rejects a secret shorter than 32 characters', () => {
+            expect(() => envSchema.parse({ ...validEnv, JWT_SECRET: 'a'.repeat(31) })).toThrow(
+                'JWT_SECRET precisa ter pelo menos 32 caracteres',
+            )
+        })
+    })
+
     describe('CORS_ORIGINS', () => {
         it('defaults to the published front-end and localhost', () => {
             const env = envSchema.parse(validEnv)

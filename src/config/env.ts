@@ -2,7 +2,8 @@ import { z } from 'zod'
 
 export const envSchema = z.object({
     DATABASE_URL: z.string().url(),
-    JWT_SECRET: z.string().min(10),
+    // Segredo curto permite forjar tokens por força bruta (ex: `openssl rand -base64 48`).
+    JWT_SECRET: z.string().min(32, 'JWT_SECRET precisa ter pelo menos 32 caracteres'),
     JWT_EXPIRES_IN: z.string().default('7d'),
     PORT: z.coerce.number().default(3333),
     // Quantos proxies reversos ficam na frente da API (ex: 1 atrás de um load

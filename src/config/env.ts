@@ -22,6 +22,12 @@ export const envSchema = z.object({
     PLUGGY_CREDENTIALS_ENCRYPTION_KEY: z
         .string()
         .refine((v) => Buffer.from(v, 'base64').length === 32, 'precisa decodificar pra exatamente 32 bytes em base64'),
+    // E-mails com acesso ao painel de admin (métricas de produto), separados
+    // por vírgula. Vazio = ninguém é admin.
+    ADMIN_EMAILS: z
+        .string()
+        .default('')
+        .transform((v) => v.split(',').map((email) => email.trim().toLowerCase()).filter(Boolean)),
 })
 
 export const env = envSchema.parse(process.env)

@@ -12,6 +12,8 @@ const routes = Router()
 // Adapters
 const route = expressRouteAdapter
 const auth = expressMiddlewareAdapter(container.resolve(TOKENS.AuthMiddleware) as any)
+// Sempre depois de `auth` — 403 pra quem não está em ADMIN_EMAILS.
+const admin = expressMiddlewareAdapter(container.resolve(TOKENS.AdminMiddleware) as any)
 
 // Upload de extrato (OFX) — mantém em memória, não grava em disco; arquivo
 // pequeno (texto), então não precisa de limite generoso. O front manda um
@@ -129,6 +131,17 @@ routes.post('/transactions/import/confirm', auth, route(confirmImportController)
 const suggestCategoryController = container.resolve(TOKENS.SuggestCategoryController) as Controller
 
 routes.get('/categorization/suggest', auth, route(suggestCategoryController))
+
+// Eventos de produto + painel de admin
+const trackEventController = container.resolve(TOKENS.TrackEventController) as Controller
+const getAdminMeController = container.resolve(TOKENS.GetAdminMeController) as Controller
+const getAdminMetricsController = container.resolve(TOKENS.GetAdminMetricsController) as Controller
+const listAdminEventsController = container.resolve(TOKENS.ListAdminEventsController) as Controller
+
+routes.post('/events', auth, route(trackEventController))
+routes.get('/admin/me', auth, route(getAdminMeController))
+routes.get('/admin/metrics', auth, admin, route(getAdminMetricsController))
+routes.get('/admin/events', auth, admin, route(listAdminEventsController))
 
 // Goal
 const listGoalsController = container.resolve(TOKENS.ListGoalsController) as Controller

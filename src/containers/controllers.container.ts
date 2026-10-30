@@ -9,6 +9,8 @@ import { ListTransactionsController, GetTransactionController, CreateTransaction
 import { PreviewImportController, ConfirmImportController } from '../controllers/transaction-import.controller'
 import { GetInboxController, GetInboxCountController, CategorizeTransactionsController } from '../controllers/inbox.controller'
 import { SuggestCategoryController } from '../controllers/categorization.controller'
+import { TrackEventController } from '../controllers/event.controller'
+import { GetAdminMeController, GetAdminMetricsController, ListAdminEventsController } from '../controllers/admin.controller'
 import { GetInvoiceController, UpdateInvoiceController, MoveTransactionInvoiceController } from '../controllers/invoice.controller'
 import { ListGoalsController, GetGoalController, CreateGoalController, UpdateGoalController, DeleteGoalController } from '../controllers/goal.controller'
 import { ListSavingsController, GetSavingsController, CreateSavingsController, UpdateSavingsController, DeleteSavingsController } from '../controllers/savings.controller'
@@ -91,6 +93,12 @@ container.register(TOKENS.ConfirmImportController, { useClass: ConfirmImportCont
 
 // Categorization
 container.register(TOKENS.SuggestCategoryController, { useClass: SuggestCategoryController })
+
+// Events / Admin
+container.register(TOKENS.TrackEventController, { useClass: TrackEventController })
+container.register(TOKENS.GetAdminMeController, { useClass: GetAdminMeController })
+container.register(TOKENS.GetAdminMetricsController, { useClass: GetAdminMetricsController })
+container.register(TOKENS.ListAdminEventsController, { useClass: ListAdminEventsController })
 
 // Invoice
 container.register(TOKENS.GetInvoiceController, { useClass: GetInvoiceController })

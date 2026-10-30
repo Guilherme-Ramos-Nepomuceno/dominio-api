@@ -1,7 +1,15 @@
 import { Request, Response, NextFunction } from 'express'
 
+export interface MiddlewareResult {
+    userId?: string
+    baseUserId?: string
+    error?: string
+    // Status da resposta de erro — 401 quando ausente (falha de autenticação).
+    statusCode?: number
+}
+
 export interface Middleware {
-    handle(request: any): Promise<{ userId?: string; baseUserId?: string; error?: string }>
+    handle(request: any): Promise<MiddlewareResult>
 }
 
 export const expressMiddlewareAdapter = (middleware: Middleware) => {
@@ -9,12 +17,16 @@ export const expressMiddlewareAdapter = (middleware: Middleware) => {
         const request = {
             accessToken: req.headers?.authorization,
             ...(req.headers || {}),
+            // Já resolvidos por um middleware anterior (ex: auth antes do admin)
+            // — depois do spread dos headers pra um header não sobrescrever.
+            userId: (req as any).userId,
+            baseUserId: (req as any).baseUserId,
         }
 
         const result = await middleware.handle(request)
 
         if (result.error) {
-            res.status(401).json({ error: result.error })
+            res.status(result.statusCode ?? 401).json({ error: result.error })
             return
         }
 

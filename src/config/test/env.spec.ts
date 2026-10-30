@@ -20,6 +20,18 @@ describe('envSchema', () => {
         })
     })
 
+    describe('ADMIN_EMAILS', () => {
+        it('defaults to an empty list', () => {
+            expect(envSchema.parse(validEnv).ADMIN_EMAILS).toEqual([])
+        })
+
+        it('splits, trims and lowercases the list', () => {
+            const env = envSchema.parse({ ...validEnv, ADMIN_EMAILS: ' Admin@Dominio.com , ,outro@x.com ' })
+
+            expect(env.ADMIN_EMAILS).toEqual(['admin@dominio.com', 'outro@x.com'])
+        })
+    })
+
     describe('CORS_ORIGINS', () => {
         it('defaults to the published front-end and localhost', () => {
             const env = envSchema.parse(validEnv)

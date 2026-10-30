@@ -18,6 +18,8 @@ import { InvoiceService } from '../services/invoice.service'
 import { PluggyService } from '../services/pluggy.service'
 import { CategorizationService } from '../services/categorization.service'
 import { InboxService } from '../services/inbox.service'
+import { EventService } from '../services/event.service'
+import { AdminService } from '../services/admin.service'
 
 container.register(TOKENS.AuthService, { useClass: AuthService })
 container.register(TOKENS.UserService, { useClass: UserService })
@@ -36,3 +38,5 @@ container.register(TOKENS.InvoiceService, { useClass: InvoiceService })
 container.register(TOKENS.PluggyService, { useClass: PluggyService })
 container.register(TOKENS.CategorizationService, { useClass: CategorizationService })
 container.register(TOKENS.InboxService, { useClass: InboxService })
+container.register(TOKENS.EventService, { useClass: EventService })
+container.register(TOKENS.AdminService, { useClass: AdminService })

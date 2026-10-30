@@ -11,6 +11,7 @@ export const TOKENS = {
     FamilyRepository: 'FamilyRepository',
     InvoiceRepository: 'InvoiceRepository',
     PluggyRepository: 'PluggyRepository',
+    ProductEventRepository: 'ProductEventRepository',
 
     // Services
     AuthService: 'AuthService',
@@ -30,6 +31,8 @@ export const TOKENS = {
     PluggyService: 'PluggyService',
     CategorizationService: 'CategorizationService',
     InboxService: 'InboxService',
+    EventService: 'EventService',
+    AdminService: 'AdminService',
 
     // Controllers - Auth
     RegisterController: 'RegisterController',
@@ -80,6 +83,12 @@ export const TOKENS = {
 
     // Controllers - Categorization
     SuggestCategoryController: 'SuggestCategoryController',
+
+    // Controllers - Events / Admin
+    TrackEventController: 'TrackEventController',
+    GetAdminMeController: 'GetAdminMeController',
+    GetAdminMetricsController: 'GetAdminMetricsController',
+    ListAdminEventsController: 'ListAdminEventsController',
 
     // Controllers - Invoice
     GetInvoiceController: 'GetInvoiceController',
@@ -144,4 +153,5 @@ export const TOKENS = {
 
     // Middlewares
     AuthMiddleware: 'AuthMiddleware',
+    AdminMiddleware: 'AdminMiddleware',
 } as const

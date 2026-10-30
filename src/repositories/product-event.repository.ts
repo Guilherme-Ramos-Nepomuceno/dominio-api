@@ -1,0 +1,127 @@
+import { injectable } from 'tsyringe'
+import { Prisma } from '@prisma/client'
+import { prisma } from '../config/prisma'
+import {
+    IProductEventRepository,
+    EventProperties,
+    ListEventsFilters,
+    WeeklyEventStats,
+    WeeklyCount,
+} from '../types/protocols/product-event-repository.protocol'
+
+// Semana começando na segunda, no fuso de Brasília — `createdAt` é gravado
+// em UTC (timestamp sem fuso), então converte antes de truncar.
+const WEEK_OF = (column: string) =>
+    Prisma.raw(`to_char(date_trunc('week', ("${column}" AT TIME ZONE 'UTC') AT TIME ZONE 'America/Sao_Paulo'), 'YYYY-MM-DD')`)
+
+// Categorizado "depois" de criado: folga pra diferença de relógio entre a API
+// (que grava categorizedAt) e o banco (que grava createdAt).
+const CREATED_WITH_CATEGORY_TOLERANCE = Prisma.raw(`interval '1 minute'`)
+
+@injectable()
+export class ProductEventRepository implements IProductEventRepository {
+    async create(userId: string, name: string, properties?: EventProperties) {
+        return prisma.productEvent.create({
+            data: { userId, name, properties: properties ?? undefined },
+        })
+    }
+
+    async list(filters: ListEventsFilters) {
+        const createdAt: Prisma.DateTimeFilter = {}
+        if (filters.from) createdAt.gte = filters.from
+        if (filters.to) createdAt.lte = filters.to
+
+        return prisma.productEvent.findMany({
+            where: {
+                ...(filters.name ? { name: filters.name } : {}),
+                ...(filters.from || filters.to ? { createdAt } : {}),
+            },
+            orderBy: { createdAt: 'desc' },
+            take: filters.limit,
+        })
+    }
+
+    async count(name: string, since: Date, property?: { key: string; equals: Prisma.InputJsonValue }) {
+        return prisma.productEvent.count({
+            where: {
+                name,
+                createdAt: { gte: since },
+                ...(property ? { properties: { path: [property.key], equals: property.equals } } : {}),
+            },
+        })
+    }
+
+    async weeklyEventStats(since: Date): Promise<WeeklyEventStats[]> {
+        const rows = await prisma.$queryRaw<Array<{ week: string; active_users: bigint; quick_adds: bigint; inbox_categorized: Prisma.Decimal | number | null }>>`
+            SELECT ${WEEK_OF('createdAt')} AS week,
+                   COUNT(DISTINCT "userId") FILTER (WHERE name = 'app_opened') AS active_users,
+                   COUNT(*) FILTER (WHERE name = 'transaction_created' AND properties->>'source' = 'quick') AS quick_adds,
+                   COALESCE(SUM(CASE WHEN name = 'inbox_categorized' AND jsonb_typeof(properties->'count') = 'number'
+                                     THEN (properties->>'count')::numeric ELSE 0 END), 0) AS inbox_categorized
+            FROM "ProductEvent"
+            WHERE "createdAt" >= ${since}
+            GROUP BY 1`
+        return rows.map((r) => ({
+            week: r.week,
+            activeUsers: Number(r.active_users),
+            quickAdds: Number(r.quick_adds),
+            inboxCategorized: Number(r.inbox_categorized ?? 0),
+        }))
+    }
+
+    async weeklyNewUsers(since: Date): Promise<WeeklyCount[]> {
+        const rows = await prisma.$queryRaw<Array<{ week: string; count: bigint }>>`
+            SELECT ${WEEK_OF('createdAt')} AS week, COUNT(*) AS count
+            FROM "User"
+            WHERE "createdAt" >= ${since}
+            GROUP BY 1`
+        return rows.map((r) => ({ week: r.week, count: Number(r.count) }))
+    }
+
+    async weeklyTransactionsCreated(since: Date): Promise<WeeklyCount[]> {
+        const rows = await prisma.$queryRaw<Array<{ week: string; count: bigint }>>`
+            SELECT ${WEEK_OF('createdAt')} AS week, COUNT(*) AS count
+            FROM "Transaction"
+            WHERE "createdAt" >= ${since}
+            GROUP BY 1`
+        return rows.map((r) => ({ week: r.week, count: Number(r.count) }))
+    }
+
+    async inboxSnapshot() {
+        const [uncategorized, users] = await Promise.all([
+            prisma.transaction.count({
+                where: { categoryId: null, status: { not: 'CANCELLED' }, type: { in: ['EXPENSE', 'INCOME'] } },
+            }),
+            prisma.$queryRaw<Array<{ count: bigint }>>`SELECT COUNT(DISTINCT "userId") AS count FROM "Transaction"`,
+        ])
+        return { uncategorized, usersWithTransactions: Number(users[0]?.count ?? 0) }
+    }
+
+    async inboxCohort(from: Date, to: Date) {
+        const rows = await prisma.$queryRaw<Array<{ entered: bigint; within: bigint }>>`
+            SELECT
+                COUNT(*) FILTER (
+                    WHERE "categoryId" IS NULL OR "categorizedAt" > "createdAt" + ${CREATED_WITH_CATEGORY_TOLERANCE}
+                ) AS entered,
+                COUNT(*) FILTER (
+                    WHERE "categoryId" IS NOT NULL
+                      AND "categorizedAt" > "createdAt" + ${CREATED_WITH_CATEGORY_TOLERANCE}
+                      AND "categorizedAt" <= "createdAt" + interval '7 days'
+                ) AS within
+            FROM "Transaction"
+            WHERE "createdAt" >= ${from} AND "createdAt" < ${to} AND status <> 'CANCELLED'`
+        return { entered: Number(rows[0]?.entered ?? 0), categorizedWithin7Days: Number(rows[0]?.within ?? 0) }
+    }
+
+    async suggestionAcceptance(since: Date) {
+        const rows = await prisma.$queryRaw<Array<{ total: Prisma.Decimal | number | null; accepted: Prisma.Decimal | number | null }>>`
+            SELECT COALESCE(SUM((properties->>'count')::numeric), 0) AS total,
+                   COALESCE(SUM(CASE WHEN properties->>'acceptedSuggestion' = 'true'
+                                     THEN (properties->>'count')::numeric ELSE 0 END), 0) AS accepted
+            FROM "ProductEvent"
+            WHERE name = 'inbox_categorized'
+              AND "createdAt" >= ${since}
+              AND jsonb_typeof(properties->'count') = 'number'`
+        return { total: Number(rows[0]?.total ?? 0), accepted: Number(rows[0]?.accepted ?? 0) }
+    }
+}

@@ -12,7 +12,8 @@
     "test:coverage": "vitest run --coverage",
     "prisma:generate": "prisma generate",
     "prisma:push": "prisma db push",
-    "prisma:migrate": "prisma migrate dev"
+    "prisma:migrate": "prisma migrate dev",
+    "backfill:merchant-key": "tsx scripts/backfill-merchant-key.ts"
   },
   "dependencies": {
     "@e965/xlsx": "^0.20.3",

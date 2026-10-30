@@ -74,6 +74,7 @@ Crie um arquivo `.env` na raiz baseado no exemplo abaixo:
 | `JWT_SECRET` | Chave secreta para assinatura de tokens | **Y** | - |
 | `PORT` | Porta onde a API será executada | N | `3333` |
 | `JWT_EXPIRES_IN` | Tempo de expiração do token | N | `7d` |
+| `ADMIN_EMAILS` | E-mails com acesso ao painel de admin (`/admin/*`), separados por vírgula | N | vazio (ninguém) |
 
 ---
 
@@ -85,6 +86,29 @@ Acesse a documentação detalhada de cada módulo:
 - [**Transações**](src/controllers/transactions/README.md): Gestão de lançamentos e transferências.
 - [**Sincronização (Sync)**](src/controllers/sync/README.md): Sistema Bulk Sync para suporte offline.
 - **Cartões & Categorias**: Gestão de ativos e organização.
+
+---
+
+## 🗃 Migrations e backfills
+
+As migrations ficam em `prisma/migrations` e são aplicadas com
+`npx prisma migrate deploy`.
+
+### `merchantKey` (Fase 1 — registro sem atrito)
+
+A migration `20261030120000_fase1_registro_sem_atrito` cria a coluna
+`Transaction.merchantKey` vazia — a normalização do comerciante é código TS
+(`src/utils/merchant-key.ts`), então o preenchimento das transações antigas é
+um script à parte, rodado **depois** da migration:
+
+```bash
+DRY_RUN=1 npm run backfill:merchant-key   # só conta o que faria
+npm run backfill:merchant-key             # grava (BATCH_SIZE=1000 por padrão)
+```
+
+O script usa o `DATABASE_URL` do ambiente, é idempotente (só mexe em linhas com
+`merchantKey` nulo) e pode ser interrompido e rodado de novo. Transações novas
+já são criadas com `merchantKey` pela própria API.
 
 ---
 

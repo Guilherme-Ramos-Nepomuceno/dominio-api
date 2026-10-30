@@ -1,7 +1,7 @@
 import 'reflect-metadata'
 
 process.env.DATABASE_URL = 'postgresql://postgres:postgres@localhost:5432/dominio?schema=public'
-process.env.JWT_SECRET = 'super-secret-key-for-testing'
+process.env.JWT_SECRET = 'super-secret-key-for-testing-only-0123456789'
 process.env.JWT_EXPIRES_IN = '7d'
 process.env.PORT = '3333'
 // 32 bytes em base64 — só precisa decodificar certo, não precisa bater com

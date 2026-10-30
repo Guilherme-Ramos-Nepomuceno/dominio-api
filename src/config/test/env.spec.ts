@@ -1,0 +1,54 @@
+import { describe, it, expect } from 'vitest'
+import { envSchema } from '../env'
+
+const validEnv = {
+    DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/dominio?schema=public',
+    JWT_SECRET: 'a'.repeat(32),
+    PLUGGY_CREDENTIALS_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+}
+
+describe('envSchema', () => {
+    describe('JWT_SECRET', () => {
+        it('accepts a secret with 32 characters', () => {
+            expect(() => envSchema.parse(validEnv)).not.toThrow()
+        })
+
+        it('rejects a secret shorter than 32 characters', () => {
+            expect(() => envSchema.parse({ ...validEnv, JWT_SECRET: 'a'.repeat(31) })).toThrow(
+                'JWT_SECRET precisa ter pelo menos 32 caracteres',
+            )
+        })
+    })
+
+    describe('CORS_ORIGINS', () => {
+        it('defaults to the published front-end and localhost', () => {
+            const env = envSchema.parse(validEnv)
+
+            expect(env.CORS_ORIGINS).toEqual([
+                'https://dominio-fawn.vercel.app',
+                'http://localhost:3001',
+                'http://localhost:3000',
+            ])
+        })
+
+        it('splits a comma separated list and ignores blanks', () => {
+            const env = envSchema.parse({ ...validEnv, CORS_ORIGINS: ' https://a.com , ,https://b.com ' })
+
+            expect(env.CORS_ORIGINS).toEqual(['https://a.com', 'https://b.com'])
+        })
+    })
+
+    describe('TRUST_PROXY', () => {
+        it('defaults to 0 (no proxy)', () => {
+            expect(envSchema.parse(validEnv).TRUST_PROXY).toBe(0)
+        })
+
+        it('accepts the number of proxy hops', () => {
+            expect(envSchema.parse({ ...validEnv, TRUST_PROXY: '1' }).TRUST_PROXY).toBe(1)
+        })
+
+        it('rejects negative values', () => {
+            expect(() => envSchema.parse({ ...validEnv, TRUST_PROXY: '-1' })).toThrow()
+        })
+    })
+})

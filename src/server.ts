@@ -8,8 +8,10 @@ import { env } from './config/env'
 
 const app = express()
 
+app.set('trust proxy', env.TRUST_PROXY)
+
 app.use(helmet())
-app.use(cors())
+app.use(cors({ origin: env.CORS_ORIGINS }))
 app.use(express.json())
 
 app.use(routes)

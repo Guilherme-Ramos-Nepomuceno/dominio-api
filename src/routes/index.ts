@@ -14,8 +14,13 @@ const route = expressRouteAdapter
 const auth = expressMiddlewareAdapter(container.resolve(TOKENS.AuthMiddleware) as any)
 
 // Upload de extrato (OFX) — mantém em memória, não grava em disco; arquivo
-// pequeno (texto), então não precisa de limite generoso.
-const uploadOfx = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } })
+// pequeno (texto), então não precisa de limite generoso. O front manda um
+// arquivo por requisição com poucos campos (cardId, paymentMethod), então
+// files/fields baixos evitam que uma requisição segure memória à toa.
+const uploadOfx = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 10 },
+})
 
 // Auth
 const registerController = container.resolve(TOKENS.RegisterController) as Controller

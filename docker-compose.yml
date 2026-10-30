@@ -9,8 +9,8 @@ services:
       - "3333:3333"
     environment:
       - NODE_ENV=development
-      - DATABASE_URL=postgresql://dominio_user:dominio_password@db:5432/dominio_db?schema=public
-      - JWT_SECRET=super_secret_jwt_key_here
+      - DATABASE_URL=postgresql://dominio_user:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}@db:5432/dominio_db?schema=public
+      - JWT_SECRET=${JWT_SECRET:?defina JWT_SECRET no .env}
       - PLUGGY_CREDENTIALS_ENCRYPTION_KEY=${PLUGGY_CREDENTIALS_ENCRYPTION_KEY}
     depends_on:
       db:
@@ -25,7 +25,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: dominio_user
-      POSTGRES_PASSWORD: dominio_password
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
       POSTGRES_DB: dominio_db
     ports:
       - "5433:5432"

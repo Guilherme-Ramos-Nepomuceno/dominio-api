@@ -26,6 +26,12 @@ export type PluggyPendingWithMapping = PluggyPendingTransaction & {
 
 export interface IPluggyRepository {
     findConnectionByUserId(userId: string): Promise<PluggyConnectionWithItems | null>
+    // Trava do sync: marca syncStartedAt = `now` só se não houver trava ou se a
+    // existente for anterior a `staleBefore` (abandonada) — atômico no banco,
+    // então dois syncs simultâneos nunca pegam a trava juntos.
+    tryAcquireSyncLock(connectionId: string, now: Date, staleBefore: Date): Promise<boolean>
+    // Solta só a trava que essa execução pegou (mesmo `startedAt`).
+    releaseSyncLock(connectionId: string, startedAt: Date): Promise<void>
     upsertConnection(userId: string, clientIdCiphertext: string, clientSecretCiphertext: string): Promise<PluggyConnection>
 
     createItem(connectionId: string, pluggyItemId: string, syncFromDate?: Date): Promise<PluggyItem>

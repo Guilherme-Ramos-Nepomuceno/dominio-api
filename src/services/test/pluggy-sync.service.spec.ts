@@ -1,0 +1,238 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { PluggyService } from '../pluggy.service'
+import { AppError } from '../../errors/AppError'
+
+const fetchAllTransactions = vi.fn()
+
+vi.mock('pluggy-sdk', () => ({
+    PluggyClient: vi.fn().mockImplementation(function (this: any) {
+        this.fetchAllTransactions = fetchAllTransactions
+    }),
+}))
+
+vi.mock('../../config/crypto', () => ({
+    encrypt: (v: string) => v,
+    decrypt: (v: string) => v,
+}))
+
+const HOUR = 60 * 60 * 1000
+
+function connection(overrides: Record<string, any> = {}) {
+    return {
+        id: 'conn-1',
+        userId: 'user-1',
+        clientIdCiphertext: 'id',
+        clientSecretCiphertext: 'secret',
+        syncStartedAt: null,
+        items: [
+            {
+                id: 'item-1',
+                pluggyItemId: 'p-item-1',
+                lastSyncedAt: null,
+                syncFromDate: null,
+                accountMappings: [{ id: 'map-1', pluggyAccountId: 'acc-1', cardId: 'card-1', paymentMethod: 'DEBIT' }],
+            },
+        ],
+        ...overrides,
+    }
+}
+
+describe('PluggyService.sync', () => {
+    let pluggyRepository: any
+    let transactionRepository: any
+    let categoryRepository: any
+    let userRepository: any
+    let eventService: any
+    let sut: PluggyService
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        fetchAllTransactions.mockResolvedValue([])
+        pluggyRepository = {
+            findConnectionByUserId: vi.fn().mockResolvedValue(connection()),
+            tryAcquireSyncLock: vi.fn().mockResolvedValue(true),
+            releaseSyncLock: vi.fn().mockResolvedValue(undefined),
+            findPendingByUserId: vi.fn().mockResolvedValue([]),
+            findIdentityRegistry: vi.fn().mockResolvedValue([]),
+            updateItemLastSyncedAt: vi.fn().mockResolvedValue({}),
+            deletePendingByExternalIds: vi.fn(),
+            updatePending: vi.fn(),
+        }
+        transactionRepository = { findAll: vi.fn().mockResolvedValue([]) }
+        categoryRepository = {
+            findAll: vi.fn().mockResolvedValue([]),
+            create: vi.fn().mockImplementation(async (data: any) => ({ id: `cat-${data.type}`, ...data })),
+            update: vi.fn(),
+        }
+        userRepository = { findById: vi.fn().mockResolvedValue({ id: 'user-1', familyId: null }) }
+        eventService = { track: vi.fn(), trackSafe: vi.fn().mockResolvedValue(undefined) }
+
+        sut = new PluggyService(
+            pluggyRepository,
+            {} as any, // cardRepository
+            transactionRepository,
+            {} as any, // transactionImportService
+            {} as any, // transactionService
+            categoryRepository,
+            userRepository,
+            {} as any, // familyRepository
+            { suggestMany: vi.fn().mockResolvedValue([]) } as any,
+            eventService,
+        )
+    })
+
+    describe('automático', () => {
+        it('NO_CONNECTION quando não há conexão (sem erro)', async () => {
+            pluggyRepository.findConnectionByUserId.mockResolvedValueOnce(null)
+
+            expect(await sut.sync('user-1', { auto: true })).toEqual({ skipped: true, reason: 'NO_CONNECTION', created: 0 })
+            expect(pluggyRepository.tryAcquireSyncLock).not.toHaveBeenCalled()
+        })
+
+        it('NO_CONNECTION quando nenhum item tem conta mapeada', async () => {
+            pluggyRepository.findConnectionByUserId.mockResolvedValueOnce(connection({ items: [{ id: 'i', lastSyncedAt: null, accountMappings: [] }] }))
+
+            expect(await sut.sync('user-1', { auto: true })).toMatchObject({ skipped: true, reason: 'NO_CONNECTION' })
+        })
+
+        it('RECENT quando algum item sincronizou há menos de 6h (usa o mais recente)', async () => {
+            const base = connection()
+            pluggyRepository.findConnectionByUserId.mockResolvedValueOnce({
+                ...base,
+                items: [
+                    { ...base.items[0], lastSyncedAt: new Date(Date.now() - 30 * HOUR) },
+                    { ...base.items[0], id: 'item-2', lastSyncedAt: new Date(Date.now() - 2 * HOUR) },
+                ],
+            })
+
+            expect(await sut.sync('user-1', { auto: true })).toEqual({ skipped: true, reason: 'RECENT', created: 0 })
+            expect(pluggyRepository.tryAcquireSyncLock).not.toHaveBeenCalled()
+            expect(eventService.trackSafe).toHaveBeenCalledWith('user-1', 'pluggy_sync_skipped', { auto: true, reason: 'RECENT' })
+        })
+
+        it('IN_PROGRESS quando a trava está com outro sync', async () => {
+            pluggyRepository.tryAcquireSyncLock.mockResolvedValueOnce(false)
+
+            expect(await sut.sync('user-1', { auto: true })).toEqual({ skipped: true, reason: 'IN_PROGRESS', created: 0 })
+            expect(pluggyRepository.releaseSyncLock).not.toHaveBeenCalled()
+        })
+
+        it('considera trava abandonada depois de 30 min', async () => {
+            await sut.sync('user-1', { auto: true })
+
+            const [, now, staleBefore] = pluggyRepository.tryAcquireSyncLock.mock.calls[0]
+            expect(now.getTime() - staleBefore.getTime()).toBe(30 * 60 * 1000)
+        })
+
+        it('roda quando o último sync foi há mais de 6h, solta a trava e registra o evento', async () => {
+            const base = connection()
+            pluggyRepository.findConnectionByUserId.mockResolvedValueOnce({
+                ...base,
+                items: [{ ...base.items[0], lastSyncedAt: new Date(Date.now() - 7 * HOUR) }],
+            })
+
+            const result = await sut.sync('user-1', { auto: true })
+
+            expect(result).toEqual({ created: 0, skipped: false, skippedCount: 0 })
+            expect(fetchAllTransactions).toHaveBeenCalled()
+            const [, startedAt] = pluggyRepository.tryAcquireSyncLock.mock.calls[0]
+            expect(pluggyRepository.releaseSyncLock).toHaveBeenCalledWith('conn-1', startedAt)
+            expect(eventService.trackSafe).toHaveBeenCalledWith('user-1', 'pluggy_sync_completed', { auto: true, created: 0 })
+        })
+
+        it('FAILED (200) quando o sync quebra — registra pluggy_sync_failed e solta a trava', async () => {
+            fetchAllTransactions.mockRejectedValueOnce(new Error('Pluggy fora do ar'))
+            vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+            const result = await sut.sync('user-1', { auto: true })
+
+            expect(result).toEqual({ skipped: true, reason: 'FAILED', created: 0 })
+            expect(eventService.trackSafe).toHaveBeenCalledWith('user-1', 'pluggy_sync_failed', { auto: true })
+            expect(pluggyRepository.releaseSyncLock).toHaveBeenCalled()
+        })
+    })
+
+    describe('manual', () => {
+        it('mantém o erro 404 sem conexão', async () => {
+            pluggyRepository.findConnectionByUserId.mockResolvedValueOnce(null)
+
+            await expect(sut.sync('user-1')).rejects.toThrow(AppError)
+        })
+
+        it('ignora o intervalo de 6h, mas respeita a trava', async () => {
+            const base = connection()
+            pluggyRepository.findConnectionByUserId.mockResolvedValue({
+                ...base,
+                items: [{ ...base.items[0], lastSyncedAt: new Date(Date.now() - HOUR) }],
+            })
+
+            expect(await sut.sync('user-1')).toEqual({ created: 0, skipped: false, skippedCount: 0 })
+
+            pluggyRepository.tryAcquireSyncLock.mockResolvedValueOnce(false)
+            expect(await sut.sync('user-1')).toEqual({ skipped: true, reason: 'IN_PROGRESS', created: 0 })
+        })
+
+        it('propaga o erro (e solta a trava) quando falha', async () => {
+            fetchAllTransactions.mockRejectedValueOnce(new Error('boom'))
+
+            await expect(sut.sync('user-1')).rejects.toThrow('boom')
+            expect(pluggyRepository.releaseSyncLock).toHaveBeenCalled()
+            expect(eventService.trackSafe).toHaveBeenCalledWith('user-1', 'pluggy_sync_failed', { auto: false })
+        })
+    })
+})
+
+describe('PluggyService.confirmPending — sem categoria', () => {
+    it('confirma linha incluída sem categoria (vai pra caixa de entrada) e marca a origem das sugestões aceitas', async () => {
+        const mapping = { cardId: 'card-1', paymentMethod: 'DEBIT', itemId: 'item-1' }
+        const row = (id: string, categoryId: string | null, suggestedCategoryId: string | null) => ({
+            id,
+            externalId: `ext-${id}`,
+            date: new Date('2026-10-10'),
+            amount: 10,
+            type: 'EXPENSE',
+            originalDescription: 'PADARIA',
+            description: 'Padaria',
+            categoryId,
+            suggestedCategoryId,
+            include: true,
+            invoicePaymentDecision: null,
+            duplicateDecision: null,
+            accountMapping: mapping,
+        })
+        const pluggyRepository: any = {
+            findPendingByIds: vi.fn().mockResolvedValue([row('a', null, null), row('b', 'food', 'food'), row('c', 'market', 'food')]),
+            deletePendingByIds: vi.fn(),
+        }
+        const transactionImportService: any = {
+            confirm: vi.fn().mockResolvedValue({ createdCount: 3, settledCount: 0, skippedCount: 0, createdExternalIds: ['ext-a', 'ext-b', 'ext-c'], rowErrors: [] }),
+        }
+        const sut = new PluggyService(pluggyRepository, {} as any, {} as any, transactionImportService, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any)
+
+        const result = await sut.confirmPending('user-1', ['a', 'b', 'c'])
+
+        expect(result.createdCount).toBe(3)
+        const rows = transactionImportService.confirm.mock.calls[0][3]
+        expect(rows.map((r: any) => [r.externalId, r.categoryId, r.categorizedBy])).toEqual([
+            ['ext-a', null, undefined],
+            ['ext-b', 'food', 'PLUGGY'],
+            ['ext-c', 'market', 'MANUAL'],
+        ])
+        expect(pluggyRepository.deletePendingByIds).toHaveBeenCalledWith(['a', 'b', 'c'])
+    })
+})
+
+describe('SyncPluggyController', () => {
+    it('sincroniza a conexão do usuário que fez login, mesmo na conta do casal', async () => {
+        const { SyncPluggyController } = await import('../../controllers/pluggy.controller')
+        const pluggyService: any = { sync: vi.fn().mockResolvedValue({ skipped: true, reason: 'RECENT', created: 0 }) }
+
+        const response = await new SyncPluggyController(pluggyService).handle({ userId: 'couple-1', baseUserId: 'user-1', query: { auto: 'true' } })
+
+        expect(pluggyService.sync).toHaveBeenCalledWith('user-1', { auto: true })
+        expect(response).toEqual({ statusCode: 200, body: { skipped: true, reason: 'RECENT', created: 0 } })
+
+        await new SyncPluggyController(pluggyService).handle({ userId: 'user-1', baseUserId: 'user-1', query: {} })
+        expect(pluggyService.sync).toHaveBeenLastCalledWith('user-1', { auto: false })
+    })
+})

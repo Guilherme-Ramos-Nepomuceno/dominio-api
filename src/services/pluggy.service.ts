@@ -13,6 +13,8 @@ import { IFamilyRepository } from '../types/protocols/family-repository.protocol
 import { ITransactionImportUseCase, ConfirmImportRowDTO } from '../types/usecases/transaction-import.usecase'
 import { ITransactionUseCase } from '../types/usecases/transaction.usecase'
 import { ICategorizationUseCase } from '../types/usecases/categorization.usecase'
+import { IEventUseCase } from '../types/usecases/event.usecase'
+import { PluggyConnectionWithItems } from '../types/protocols/pluggy-repository.protocol'
 import {
     IPluggyUseCase,
     PluggyConnectionStatusDTO,
@@ -20,6 +22,7 @@ import {
     PluggyAccountDTO,
     PluggyPendingRowDTO,
     SyncResultDTO,
+    SyncSkippedDTO,
     ConfirmPendingResultDTO,
 } from '../types/usecases/pluggy.usecase'
 import { INVOICE_PAYMENT_CATEGORY_NAME } from '../utils/system-categories'
@@ -27,6 +30,13 @@ import { INVOICE_PAYMENT_CATEGORY_NAME } from '../utils/system-categories'
 // Reconcilia transações que mudaram de status (ex: pendente -> efetivada)
 // desde a última sincronização — mesma folga recomendada pela doc da Pluggy.
 const RECONCILIATION_WINDOW_DAYS = 4
+
+// Sync automático (ao abrir o app) só roda se o último sync de algum item foi
+// há mais que isso — evita bater na Pluggy a cada abertura.
+const AUTO_SYNC_MIN_INTERVAL_MS = 6 * 60 * 60 * 1000
+// Trava mais velha que isso é de um processo que morreu no meio (deploy,
+// timeout) — ignorada em vez de travar o sync pra sempre.
+const SYNC_LOCK_STALE_MS = 30 * 60 * 1000
 
 function toPendingRowDTO(row: PluggyPendingWithMapping, manualMatch?: { description: string; date: Date } | null): PluggyPendingRowDTO {
     return {
@@ -212,6 +222,8 @@ export class PluggyService implements IPluggyUseCase {
         private familyRepository: IFamilyRepository,
         @inject(TOKENS.CategorizationService)
         private categorizationService: ICategorizationUseCase,
+        @inject(TOKENS.EventService)
+        private eventService: IEventUseCase,
     ) { }
 
     // Todos os ids de conta PERSONAL da família (inclui o próprio usuário) —
@@ -480,9 +492,55 @@ export class PluggyService implements IPluggyUseCase {
         await this.pluggyRepository.createAccountMapping(itemId, pluggyAccountId, cardId, paymentMethod, identity)
     }
 
-    async sync(userId: string): Promise<SyncResultDTO> {
-        const { connection, client } = await this.clientFor(userId)
+    // Sempre roda sobre a conexão de `userId` — o controller passa o usuário
+    // que fez login, nunca a conta do casal do header (a conexão Pluggy é de
+    // uma pessoa).
+    async sync(userId: string, options: { auto?: boolean } = {}): Promise<SyncResultDTO | SyncSkippedDTO> {
+        const auto = options.auto === true
+        const now = new Date()
+        const skip = async (reason: SyncSkippedDTO['reason']): Promise<SyncSkippedDTO> => {
+            if (reason !== 'NO_CONNECTION') await this.eventService.trackSafe(userId, 'pluggy_sync_skipped', { auto, reason })
+            return { skipped: true, reason, created: 0 }
+        }
 
+        const connection = await this.pluggyRepository.findConnectionByUserId(userId)
+        const hasMappedItem = !!connection?.items.some((item) => item.accountMappings.length > 0)
+        if (auto && (!connection || !hasMappedItem)) return skip('NO_CONNECTION')
+        if (!connection) throw new AppError('Conecte sua conta Pluggy antes de continuar', 404)
+
+        if (auto) {
+            const lastSyncedAt = Math.max(0, ...connection.items.map((item) => item.lastSyncedAt?.getTime() ?? 0))
+            if (lastSyncedAt > 0 && now.getTime() - lastSyncedAt < AUTO_SYNC_MIN_INTERVAL_MS) return skip('RECENT')
+        }
+
+        // Manual também respeita a trava — dois syncs ao mesmo tempo gerariam
+        // pendências/sugestões em dobro em cima da mesma "foto".
+        const acquired = await this.pluggyRepository.tryAcquireSyncLock(connection.id, now, new Date(now.getTime() - SYNC_LOCK_STALE_MS))
+        if (!acquired) return skip('IN_PROGRESS')
+
+        try {
+            const client = new PluggyClient({
+                clientId: decrypt(connection.clientIdCiphertext),
+                clientSecret: decrypt(connection.clientSecretCiphertext),
+            })
+            const result = await this.runSync(userId, connection, client)
+            await this.eventService.trackSafe(userId, 'pluggy_sync_completed', { auto, created: result.created })
+            return { created: result.created, skipped: false, skippedCount: result.skipped }
+        } catch (error) {
+            await this.eventService.trackSafe(userId, 'pluggy_sync_failed', { auto })
+            // Automático roda no login — uma falha da Pluggy não pode virar erro
+            // na cara da pessoa; fica registrada no evento acima.
+            if (auto) {
+                console.error('[pluggy.sync] sync automático falhou:', (error as any)?.message ?? error)
+                return { skipped: true, reason: 'FAILED', created: 0 }
+            }
+            throw error
+        } finally {
+            await this.pluggyRepository.releaseSyncLock(connection.id, now)
+        }
+    }
+
+    private async runSync(userId: string, connection: PluggyConnectionWithItems, client: PluggyClient): Promise<{ created: number; skipped: number }> {
         let created = 0
         let skipped = 0
 

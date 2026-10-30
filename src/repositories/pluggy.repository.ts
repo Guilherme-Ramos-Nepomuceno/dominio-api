@@ -12,6 +12,24 @@ export class PluggyRepository implements IPluggyRepository {
         })
     }
 
+    async tryAcquireSyncLock(connectionId: string, now: Date, staleBefore: Date) {
+        const result = await prisma.pluggyConnection.updateMany({
+            where: {
+                id: connectionId,
+                OR: [{ syncStartedAt: null }, { syncStartedAt: { lt: staleBefore } }],
+            },
+            data: { syncStartedAt: now },
+        })
+        return result.count === 1
+    }
+
+    async releaseSyncLock(connectionId: string, startedAt: Date) {
+        await prisma.pluggyConnection.updateMany({
+            where: { id: connectionId, syncStartedAt: startedAt },
+            data: { syncStartedAt: null },
+        })
+    }
+
     async upsertConnection(userId: string, clientIdCiphertext: string, clientSecretCiphertext: string) {
         return prisma.pluggyConnection.upsert({
             where: { userId },

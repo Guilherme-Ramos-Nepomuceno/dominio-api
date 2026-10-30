@@ -30,9 +30,26 @@ export interface PluggyAccountDTO {
     balance: number
 }
 
+// Resultado de um sync que rodou de fato. `skipped: false` distingue do
+// resultado "não rodou" (SyncSkippedDTO); a contagem de transações puladas
+// (já importadas antes / espelhos ignorados), que antes vinha em `skipped`,
+// agora vem em `skippedCount`.
 export interface SyncResultDTO {
     created: number
-    skipped: number
+    skipped: false
+    skippedCount: number
+}
+
+// NO_CONNECTION: sem conexão ou sem conta mapeada (só no modo automático).
+// RECENT: algum item sincronizou há menos de 6h (só no modo automático).
+// IN_PROGRESS: outro sync da mesma conexão começou há menos de 30 min.
+// FAILED: o sync automático falhou (o erro é registrado, não devolvido).
+export type SyncSkipReason = 'NO_CONNECTION' | 'RECENT' | 'IN_PROGRESS' | 'FAILED'
+
+export interface SyncSkippedDTO {
+    skipped: true
+    reason: SyncSkipReason
+    created: 0
 }
 
 // Espelha ReviewRow do frontend (app/cards/components/import-review/types.ts)
@@ -103,7 +120,9 @@ export interface IPluggyUseCase {
     // corte — não altera transações que já viraram de verdade.
     updateItemSyncFromDate(userId: string, itemId: string, syncFromDate: string | null, discardExistingBefore?: boolean): Promise<PluggyItemStatusDTO>
     mapAccount(userId: string, itemId: string, pluggyAccountId: string, cardId: string, paymentMethod?: 'CREDIT' | 'DEBIT'): Promise<void>
-    sync(userId: string): Promise<SyncResultDTO>
+    // `auto`: sync disparado sozinho pelo front (ex: ao abrir o app) — nunca
+    // falha com erro, só devolve `skipped` com o motivo.
+    sync(userId: string, options?: { auto?: boolean }): Promise<SyncResultDTO | SyncSkippedDTO>
     listPending(userId: string): Promise<PluggyPendingRowDTO[]>
     updatePending(userId: string, pendingId: string, updates: { description?: string; categoryId?: string | null; include?: boolean; invoicePaymentDecision?: 'YES' | 'NO' | null; duplicateDecision?: 'YES' | 'NO' | null }): Promise<PluggyPendingRowDTO>
     confirmPending(userId: string, pendingIds: string[]): Promise<ConfirmPendingResultDTO>

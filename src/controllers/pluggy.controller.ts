@@ -127,7 +127,10 @@ export class SyncPluggyController implements Controller {
 
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
-            return ok(await this.pluggyService.sync(request.userId!))
+            // A conexão Pluggy é da pessoa que fez login — mesmo operando na
+            // conta do casal (header x-account-id), sincroniza as conexões dela.
+            const auto = request.query?.auto === 'true'
+            return ok(await this.pluggyService.sync(request.baseUserId ?? request.userId!, { auto }))
         } catch (error: any) {
             return handleError(error)
         }

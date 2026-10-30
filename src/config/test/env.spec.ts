@@ -8,6 +8,24 @@ const validEnv = {
 }
 
 describe('envSchema', () => {
+    describe('CORS_ORIGINS', () => {
+        it('defaults to the published front-end and localhost', () => {
+            const env = envSchema.parse(validEnv)
+
+            expect(env.CORS_ORIGINS).toEqual([
+                'https://dominio-fawn.vercel.app',
+                'http://localhost:3001',
+                'http://localhost:3000',
+            ])
+        })
+
+        it('splits a comma separated list and ignores blanks', () => {
+            const env = envSchema.parse({ ...validEnv, CORS_ORIGINS: ' https://a.com , ,https://b.com ' })
+
+            expect(env.CORS_ORIGINS).toEqual(['https://a.com', 'https://b.com'])
+        })
+    })
+
     describe('TRUST_PROXY', () => {
         it('defaults to 0 (no proxy)', () => {
             expect(envSchema.parse(validEnv).TRUST_PROXY).toBe(0)

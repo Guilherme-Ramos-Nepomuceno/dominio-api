@@ -9,6 +9,11 @@ export const envSchema = z.object({
     // balancer). Sem isso req.ip vira o IP do proxy e o rate limit por IP perde
     // o sentido. 0 = acesso direto.
     TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+    // Origens que podem chamar a API pelo navegador, separadas por vírgula.
+    CORS_ORIGINS: z
+        .string()
+        .default('https://dominio-fawn.vercel.app,http://localhost:3001,http://localhost:3000')
+        .transform((v) => v.split(',').map((origin) => origin.trim()).filter(Boolean)),
     // 32 bytes em base64 (ex: `openssl rand -base64 32`) — usada só pra
     // criptografar clientId/clientSecret da Pluggy em repouso (ver
     // src/config/crypto.ts). Cada usuário tem sua própria credencial Pluggy;

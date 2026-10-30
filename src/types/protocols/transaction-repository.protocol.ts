@@ -34,11 +34,24 @@ export interface ITransactionRepository {
     findExistingExternalIds(userId: string, externalIds: string[]): Promise<string[]>
     // Import de extrato: última descrição/categoria usadas para cada descrição
     // crua do banco já vista antes, pra sugerir nome+categoria automaticamente.
-    findMostRecentByOriginalDescriptions(userId: string, originalDescriptions: string[]): Promise<Array<{ originalDescription: string; description: string; categoryId: string }>>
+    // Uma linha por descrição crua + tipo (receita/despesa).
+    findMostRecentByOriginalDescriptions(userId: string, originalDescriptions: string[]): Promise<Array<{ originalDescription: string; description: string; categoryId: string; type: 'INCOME' | 'EXPENSE' }>>
     // Import de extrato: última categoria usada para cada prefixo de adquirente
     // (ex: "Ifd*") já visto antes — fallback quando não há match exato da
     // descrição crua, já que o sufixo (loja/pedido) muda a cada compra.
     findMostRecentByDescriptionPrefixes(userId: string, prefixes: string[]): Promise<Array<{ prefix: string; categoryId: string }>>
+    // Sugestão por comerciante: quantas transações já classificadas de cada
+    // merchantKey caíram em cada categoria (por tipo) desde `since`.
+    countCategoriesByMerchantKeys(
+        userId: string,
+        merchantKeys: string[],
+        since: Date,
+    ): Promise<Array<{ merchantKey: string; categoryId: string; type: 'INCOME' | 'EXPENSE'; count: number }>>
+    // Categorias mais usadas (atalhos do lançamento rápido): transações já
+    // classificadas criadas desde `since`, mais recentes primeiro.
+    findCategorizedSince(userId: string, type: 'INCOME' | 'EXPENSE', since: Date, limit: number): Promise<Array<{ categoryId: string; createdAt: Date }>>
+    // Fallback das mais usadas: contagem por categoria em todo o histórico, maior primeiro.
+    countByCategoryForType(userId: string, type: 'INCOME' | 'EXPENSE'): Promise<Array<{ categoryId: string; count: number }>>
     // Import de extrato: pendências em aberto do mesmo cartão/conta e mês do
     // lançamento importado — candidatas a "essa é a mesma conta" (ex: recorrência
     // do Wellhub pré-cadastrada como pendente, que o débito automático do extrato

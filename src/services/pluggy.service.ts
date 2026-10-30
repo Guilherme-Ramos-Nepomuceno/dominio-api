@@ -12,6 +12,7 @@ import { IUserRepository } from '../types/protocols/user-repository.protocol'
 import { IFamilyRepository } from '../types/protocols/family-repository.protocol'
 import { ITransactionImportUseCase, ConfirmImportRowDTO } from '../types/usecases/transaction-import.usecase'
 import { ITransactionUseCase } from '../types/usecases/transaction.usecase'
+import { ICategorizationUseCase } from '../types/usecases/categorization.usecase'
 import {
     IPluggyUseCase,
     PluggyConnectionStatusDTO,
@@ -21,7 +22,6 @@ import {
     SyncResultDTO,
     ConfirmPendingResultDTO,
 } from '../types/usecases/pluggy.usecase'
-import { extractMerchantPrefix } from '../utils/merchant-prefix'
 import { INVOICE_PAYMENT_CATEGORY_NAME } from '../utils/system-categories'
 
 // Reconcilia transações que mudaram de status (ex: pendente -> efetivada)
@@ -210,6 +210,8 @@ export class PluggyService implements IPluggyUseCase {
         private userRepository: IUserRepository,
         @inject(TOKENS.FamilyRepository)
         private familyRepository: IFamilyRepository,
+        @inject(TOKENS.CategorizationService)
+        private categorizationService: ICategorizationUseCase,
     ) { }
 
     // Todos os ids de conta PERSONAL da família (inclui o próprio usuário) —
@@ -526,26 +528,20 @@ export class PluggyService implements IPluggyUseCase {
                 skipped += transactions.length - toProcess.length
                 if (toProcess.length === 0) continue
 
-                const rawDescriptions = Array.from(new Set(toProcess.map((t) => t.descriptionRaw ?? t.description)))
-                const prefixByDescription = new Map<string, string>()
-                for (const desc of rawDescriptions) {
-                    const prefix = extractMerchantPrefix(desc)
-                    if (prefix) prefixByDescription.set(desc, prefix)
-                }
+                // Sugestão de categoria/nome em lote pela fonte única
+                // (CategorizationService) — mesma usada no import de extrato.
+                const suggestionResults = await this.categorizationService.suggestMany(
+                    userId,
+                    toProcess.map((t) => ({
+                        description: t.descriptionRaw ?? t.description,
+                        type: t.type === 'DEBIT' ? ('EXPENSE' as const) : ('INCOME' as const),
+                    })),
+                )
 
-                const [exactSuggestions, prefixSuggestions] = await Promise.all([
-                    this.transactionRepository.findMostRecentByOriginalDescriptions(userId, rawDescriptions),
-                    this.transactionRepository.findMostRecentByDescriptionPrefixes(userId, Array.from(new Set(prefixByDescription.values()))),
-                ])
-                const exactMap = new Map(exactSuggestions.map((s) => [s.originalDescription, s]))
-                const prefixMap = new Map(prefixSuggestions.map((s) => [s.prefix, s]))
-
-                for (const t of toProcess) {
+                for (const [index, t] of toProcess.entries()) {
                   try {
                     const rawDescription: string = t.descriptionRaw ?? t.description
-                    const exact = exactMap.get(rawDescription)
-                    const prefix = prefixByDescription.get(rawDescription)
-                    const prefixSuggestion = prefix ? prefixMap.get(prefix) : undefined
+                    const { suggestion, suggestedDescription } = suggestionResults[index]
 
                     // A Pluggy já manda a direção explícita (`t.type`: DEBIT = saiu da
                     // conta/entrou na fatura, CREDIT = entrou) — mais confiável que
@@ -661,7 +657,7 @@ export class PluggyService implements IPluggyUseCase {
                     // Destino é o lado crédito de um cartão: fica pra decisão Sim/Não
                     // do pagamento de fatura (matchedInvoiceCardId acima), não vira
                     // "Transferência" — senão as duas sugestões brigariam na revisão.
-                    let categoryId = exact?.categoryId ?? prefixSuggestion?.categoryId ?? null
+                    let categoryId = suggestion?.categoryId ?? null
                     if (transferMatch && !transferMatch.isInvoiceSide) {
                         categoryId = await this.ensureTransferCategory(userId, type, !!transferMatch.memberUserId)
                     } else if (isCashAdvance) {
@@ -675,9 +671,9 @@ export class PluggyService implements IPluggyUseCase {
                         amount: Math.abs(amount),
                         type,
                         originalDescription: rawDescription,
-                        suggestedDescription: exact?.description ?? rawDescription,
+                        suggestedDescription: suggestedDescription ?? rawDescription,
                         suggestedCategoryId: categoryId,
-                        description: exact?.description ?? rawDescription,
+                        description: suggestedDescription ?? rawDescription,
                         categoryId,
                         include: true,
                         matchedInvoiceCardId,

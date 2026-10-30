@@ -4,10 +4,10 @@ import { AppError } from '../errors/AppError'
 import { ICardRepository } from '../types/protocols/card-repository.protocol'
 import { ITransactionRepository } from '../types/protocols/transaction-repository.protocol'
 import { ITransactionUseCase } from '../types/usecases/transaction.usecase'
+import { ICategorizationUseCase } from '../types/usecases/categorization.usecase'
 import { ITransactionImportUseCase, ImportPreviewRowDTO, ConfirmImportRowDTO, ConfirmImportResult } from '../types/usecases/transaction-import.usecase'
 import { parseStatementFile } from '../utils/statement-parser'
 import { extractInstallmentInfo } from '../utils/installment-parser'
-import { extractMerchantPrefix } from '../utils/merchant-prefix'
 import { findBestPendingMatch, PendingCandidate } from '../utils/description-match'
 
 @injectable()
@@ -19,6 +19,8 @@ export class TransactionImportService implements ITransactionImportUseCase {
         private transactionRepository: ITransactionRepository,
         @inject(TOKENS.TransactionService)
         private transactionService: ITransactionUseCase,
+        @inject(TOKENS.CategorizationService)
+        private categorizationService: ICategorizationUseCase,
     ) { }
 
     // Confere que o cartão é do usuário e que, se for combinado (crédito+débito),
@@ -42,16 +44,6 @@ export class TransactionImportService implements ITransactionImportUseCase {
         if (parsed.length === 0) return []
 
         const externalIds = parsed.map((p) => p.externalId)
-        const originalDescriptions = Array.from(new Set(parsed.map((p) => p.rawDescription)))
-        // Prefixo do adquirente (ex: "Ifd*") pra cada descrição crua — usado como
-        // fallback de categoria quando o sufixo (loja/pedido) muda a cada compra
-        // e por isso nunca bate com uma descrição exata já vista.
-        const prefixByDescription = new Map<string, string>()
-        for (const desc of originalDescriptions) {
-            const prefix = extractMerchantPrefix(desc)
-            if (prefix) prefixByDescription.set(desc, prefix)
-        }
-        const uniquePrefixes = Array.from(new Set(prefixByDescription.values()))
 
         // Pendências candidatas a "essa é a mesma conta" — agrupadas por
         // tipo+mês do lançamento pra buscar uma vez só por combinação usada no
@@ -59,10 +51,11 @@ export class TransactionImportService implements ITransactionImportUseCase {
         const pendingKeyOf = (type: 'INCOME' | 'EXPENSE', date: Date) => `${type}:${date.getFullYear()}-${date.getMonth()}`
         const pendingKeys = Array.from(new Set(parsed.map((p) => pendingKeyOf(p.type, p.date))))
 
-        const [existingExternalIds, exactSuggestions, prefixSuggestions, pendingCandidateEntries] = await Promise.all([
+        // Sugestão de categoria/nome (histórico exato, comerciante, prefixo do
+        // adquirente) — CategorizationService é a fonte única, em lote.
+        const [existingExternalIds, suggestions, pendingCandidateEntries] = await Promise.all([
             this.transactionRepository.findExistingExternalIds(userId, externalIds),
-            this.transactionRepository.findMostRecentByOriginalDescriptions(userId, originalDescriptions),
-            this.transactionRepository.findMostRecentByDescriptionPrefixes(userId, uniquePrefixes),
+            this.categorizationService.suggestMany(userId, parsed.map((p) => ({ description: p.rawDescription, type: p.type }))),
             Promise.all(
                 pendingKeys.map(async (key): Promise<[string, PendingCandidate[]]> => {
                     const [type, ym] = key.split(':')
@@ -82,14 +75,10 @@ export class TransactionImportService implements ITransactionImportUseCase {
         ])
 
         const existingSet = new Set(existingExternalIds)
-        const exactSuggestionMap = new Map(exactSuggestions.map((s) => [s.originalDescription, s]))
-        const prefixSuggestionMap = new Map(prefixSuggestions.map((s) => [s.prefix, s]))
         const pendingCandidatesByKey = new Map(pendingCandidateEntries)
 
-        return parsed.map((row) => {
-            const exactSuggestion = exactSuggestionMap.get(row.rawDescription)
-            const prefix = prefixByDescription.get(row.rawDescription)
-            const prefixSuggestion = prefix ? prefixSuggestionMap.get(prefix) : undefined
+        return parsed.map((row, index) => {
+            const { suggestion, suggestedDescription } = suggestions[index]
             // Parsers de PDF por banco já sabem reconhecer a parcela no formato
             // deles — só cai na heurística genérica (sufixo "N/M") se o parser
             // de origem (OFX/CSV/XLSX) não souber dizer.
@@ -106,11 +95,11 @@ export class TransactionImportService implements ITransactionImportUseCase {
                 amount: row.amount,
                 type: row.type,
                 originalDescription: row.rawDescription,
-                // O nome só é reaproveitado no match exato — no match por prefixo o
-                // estabelecimento muda a cada compra, então sugerir o nome anterior
-                // enganaria o usuário.
-                suggestedDescription: exactSuggestion?.description ?? installmentInfo?.cleanDescription ?? row.rawDescription,
-                suggestedCategoryId: exactSuggestion?.categoryId ?? prefixSuggestion?.categoryId ?? null,
+                // O nome só é reaproveitado no match exato — no match por
+                // comerciante/prefixo o estabelecimento muda a cada compra, então
+                // sugerir o nome anterior enganaria o usuário.
+                suggestedDescription: suggestedDescription ?? installmentInfo?.cleanDescription ?? row.rawDescription,
+                suggestedCategoryId: suggestion?.categoryId ?? null,
                 isDuplicate: existingSet.has(row.externalId),
                 installments: installmentInfo?.installments,
                 currentInstallment: installmentInfo?.currentInstallment,

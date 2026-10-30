@@ -142,25 +142,68 @@ export class TransactionRepository implements ITransactionRepository {
         return found.map((f) => f.externalId).filter((id): id is string => !!id)
     }
 
-    async findMostRecentByOriginalDescriptions(userId: string, originalDescriptions: string[]): Promise<Array<{ originalDescription: string; description: string; categoryId: string }>> {
+    async findMostRecentByOriginalDescriptions(userId: string, originalDescriptions: string[]): Promise<Array<{ originalDescription: string; description: string; categoryId: string; type: 'INCOME' | 'EXPENSE' }>> {
         if (originalDescriptions.length === 0) return []
         const found = await prisma.transaction.findMany({
             // Só o que já foi classificado serve de histórico — lançamento sem
             // categoria (caixa de entrada) não tem o que sugerir.
             where: { userId, originalDescription: { in: originalDescriptions }, categoryId: { not: null } },
-            select: { originalDescription: true, description: true, categoryId: true },
+            select: { originalDescription: true, description: true, categoryId: true, type: true },
             orderBy: { date: 'desc' },
         })
-        // Uma linha por originalDescription — mantém só a mais recente (a lista já
-        // vem ordenada por data desc, então o primeiro encontro é o mais novo).
-        const seen = new Map<string, { originalDescription: string; description: string; categoryId: string }>()
+        // Uma linha por originalDescription+tipo — mantém só a mais recente (a
+        // lista já vem ordenada por data desc, então o primeiro encontro é o
+        // mais novo). Separar por tipo evita sugerir categoria de despesa pra um
+        // estorno (receita) com a mesma descrição.
+        const seen = new Map<string, { originalDescription: string; description: string; categoryId: string; type: 'INCOME' | 'EXPENSE' }>()
         for (const row of found) {
             if (!row.originalDescription || !row.categoryId) continue
-            if (!seen.has(row.originalDescription)) {
-                seen.set(row.originalDescription, { originalDescription: row.originalDescription, description: row.description, categoryId: row.categoryId })
+            const key = `${row.type}:${row.originalDescription}`
+            if (!seen.has(key)) {
+                seen.set(key, { originalDescription: row.originalDescription, description: row.description, categoryId: row.categoryId, type: row.type })
             }
         }
         return Array.from(seen.values())
+    }
+
+    async countCategoriesByMerchantKeys(userId: string, merchantKeys: string[], since: Date) {
+        if (merchantKeys.length === 0) return []
+        const rows = await prisma.transaction.groupBy({
+            by: ['merchantKey', 'categoryId', 'type'],
+            where: {
+                userId,
+                merchantKey: { in: merchantKeys },
+                categoryId: { not: null },
+                status: { not: 'CANCELLED' },
+                date: { gte: since },
+            },
+            _count: { _all: true },
+        })
+        return rows
+            .filter((r) => r.merchantKey && r.categoryId)
+            .map((r) => ({ merchantKey: r.merchantKey!, categoryId: r.categoryId!, type: r.type, count: r._count._all }))
+    }
+
+    async findCategorizedSince(userId: string, type: 'INCOME' | 'EXPENSE', since: Date, limit: number) {
+        const rows = await prisma.transaction.findMany({
+            where: { userId, type, categoryId: { not: null }, createdAt: { gte: since } },
+            select: { categoryId: true, createdAt: true },
+            orderBy: { createdAt: 'desc' },
+            take: limit,
+        })
+        return rows.filter((r) => r.categoryId).map((r) => ({ categoryId: r.categoryId!, createdAt: r.createdAt }))
+    }
+
+    async countByCategoryForType(userId: string, type: 'INCOME' | 'EXPENSE') {
+        const rows = await prisma.transaction.groupBy({
+            by: ['categoryId'],
+            where: { userId, type, categoryId: { not: null } },
+            _count: { _all: true },
+        })
+        return rows
+            .filter((r) => r.categoryId)
+            .map((r) => ({ categoryId: r.categoryId!, count: r._count._all }))
+            .sort((a, b) => b.count - a.count)
     }
 
     async findMostRecentByDescriptionPrefixes(userId: string, prefixes: string[]): Promise<Array<{ prefix: string; categoryId: string }>> {

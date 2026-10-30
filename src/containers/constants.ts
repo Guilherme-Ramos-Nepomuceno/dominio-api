@@ -28,6 +28,7 @@ export const TOKENS = {
     FamilyAccessService: 'FamilyAccessService',
     InvoiceService: 'InvoiceService',
     PluggyService: 'PluggyService',
+    CategorizationService: 'CategorizationService',
 
     // Controllers - Auth
     RegisterController: 'RegisterController',

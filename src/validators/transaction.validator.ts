@@ -10,7 +10,8 @@ export const transactionSchema = z.object({
     parentId: z.string().optional(),
     installments: z.number().int().positive().optional(),
     currentInstallment: z.number().int().positive().optional(),
-    categoryId: z.string().min(1),
+    // Ausente ou null = lançamento sem categoria (vai pra caixa de entrada).
+    categoryId: z.string().min(1).nullable().optional(),
     cardId: z.string().optional(),
     paymentMethod: z.enum(['CREDIT', 'DEBIT']).optional(),
     isCasal: z.boolean().optional(),

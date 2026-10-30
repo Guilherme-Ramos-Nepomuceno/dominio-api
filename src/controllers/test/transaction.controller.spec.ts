@@ -183,6 +183,18 @@ describe('Transaction Controllers', () => {
             sut = new CreateTransactionController(mockTransactionService)
         })
 
+        it('should accept a transaction without category (absent or null)', async () => {
+            const dateStr = new Date().toISOString()
+            mockTransactionService.create.mockResolvedValue(mockTransaction)
+
+            const absent = await sut.handle({ userId: 'user-id', body: { amount: 10, date: dateStr, type: 'EXPENSE', description: 'Padaria' } })
+            const explicitNull = await sut.handle({ userId: 'user-id', body: { categoryId: null, amount: 10, date: dateStr, type: 'EXPENSE', description: 'Padaria' } })
+
+            expect(absent.statusCode).toBe(201)
+            expect(explicitNull.statusCode).toBe(201)
+            expect(mockTransactionService.create).toHaveBeenLastCalledWith('user-id', expect.objectContaining({ categoryId: null }))
+        })
+
         it('should return 201 on success resolving date properly', async () => {
             const dateStr = new Date().toISOString()
             const request: HttpRequest = {

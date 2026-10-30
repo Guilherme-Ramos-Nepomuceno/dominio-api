@@ -77,7 +77,8 @@ export class StatsRepository implements IStatsRepository {
                 userId,
                 cardId,
                 status: 'PAID',
-                category: { type: 'INCOME' },
+                // Sem categoria conta pelo tipo da própria transação.
+                OR: [{ category: { type: 'INCOME' } }, { categoryId: null, type: 'INCOME' }],
             },
             _sum: { amount: true },
         })
@@ -87,7 +88,7 @@ export class StatsRepository implements IStatsRepository {
                 userId,
                 cardId,
                 status: 'PAID',
-                category: { type: 'EXPENSE' },
+                OR: [{ category: { type: 'EXPENSE' } }, { categoryId: null, type: 'EXPENSE' }],
             },
             _sum: { amount: true },
         })

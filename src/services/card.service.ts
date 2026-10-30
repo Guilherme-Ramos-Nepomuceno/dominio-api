@@ -56,7 +56,7 @@ export class CardService implements ICardUseCase {
                     // continua comprometido até ser paga de fato.
                     const cardTransactions = await this.statsRepository.getAllTransactionsByCard(userId, card.id)
                     spentAmount = cardTransactions
-                        .filter((t: any) => t.status === 'PENDING' && t.category?.type === 'EXPENSE')
+                        .filter((t: any) => t.status === 'PENDING' && (t.category?.type ?? t.type) === 'EXPENSE')
                         .reduce((sum: number, t: any) => sum + Number(t.amount), 0)
                 }
                 if (card.hasDebit) {

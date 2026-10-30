@@ -8,6 +8,23 @@ import { ICategoryRepository } from '../types/protocols/category-repository.prot
 import { IInvoiceUseCase } from '../types/usecases/invoice.usecase'
 import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
+import { normalizeMerchantKey } from '../utils/merchant-key'
+import { CategorizedBy } from '@prisma/client'
+
+// Campos derivados que TODA criação de transação precisa ter: merchantKey (a
+// partir da descrição original do banco, ou da descrição quando não houver) e
+// a origem da categoria (null quando está sem categoria).
+function withDerivedFields<T extends { description: string; originalDescription?: string | null; categoryId?: string | null; categorizedBy?: CategorizedBy | null }>(
+    data: T,
+    defaultCategorizedBy: CategorizedBy = 'MANUAL',
+) {
+    return {
+        ...data,
+        categoryId: data.categoryId ?? null,
+        merchantKey: normalizeMerchantKey(data.originalDescription || data.description),
+        categorizedBy: data.categoryId ? (data.categorizedBy ?? defaultCategorizedBy) : null,
+    }
+}
 
 @injectable()
 export class TransactionService implements ITransactionUseCase {
@@ -41,7 +58,7 @@ export class TransactionService implements ITransactionUseCase {
 
     async create(userId: string, data: CreateTransactionDTO): Promise<TransactionWithDetails> {
         const invoiceId = await this.resolveInvoiceId(data)
-        return this.transactionRepository.create({ ...data, userId, invoiceId })
+        return this.transactionRepository.create({ ...withDerivedFields(data), userId, invoiceId })
     }
 
     // Se `userId` for a conta do casal, agrega às próprias transações dela as
@@ -98,7 +115,21 @@ export class TransactionService implements ITransactionUseCase {
             } as CreateTransactionDTO) ?? null
         }
 
-        return this.transactionRepository.update(id, invoiceId !== undefined ? { ...data, invoiceId } : data)
+        // Trocar a categoria (inclusive tirar) redefine a origem dela; mexer na
+        // descrição que serve de base pro merchantKey recalcula a chave.
+        const { categorizedBy, ...rest } = data
+        const derived: { categorizedBy?: CategorizedBy | null; merchantKey?: string | null } = {}
+        if (data.categoryId !== undefined) {
+            derived.categorizedBy = data.categoryId ? (categorizedBy ?? 'MANUAL') : null
+        }
+        if (data.originalDescription !== undefined || (data.description !== undefined && !current.originalDescription)) {
+            derived.merchantKey = normalizeMerchantKey(
+                data.originalDescription || current.originalDescription || data.description || current.description,
+            )
+        }
+
+        const updateData = { ...rest, ...derived }
+        return this.transactionRepository.update(id, invoiceId !== undefined ? { ...updateData, invoiceId } : updateData)
     }
 
     async delete(userId: string, id: string): Promise<void> {
@@ -257,7 +288,7 @@ export class TransactionService implements ITransactionUseCase {
         if (amount <= 0) throw new AppError('Valor deve ser maior que zero', 400)
 
         // Expense transaction (money leaving)
-        await this.transactionRepository.create({
+        await this.transactionRepository.create(withDerivedFields({
             userId,
             description: description || 'Transferência entre contas',
             amount,
@@ -267,10 +298,10 @@ export class TransactionService implements ITransactionUseCase {
             categoryId: 'transfer_expense',
             cardId: fromCardId,
             recurrence: 'NONE',
-        } as any)
+        } as any, 'RULE'))
 
         // Income transaction (money entering)
-        await this.transactionRepository.create({
+        await this.transactionRepository.create(withDerivedFields({
             userId,
             description: description || 'Transferência entre contas',
             amount,
@@ -280,7 +311,7 @@ export class TransactionService implements ITransactionUseCase {
             categoryId: 'transfer_income',
             cardId: toCardId,
             recurrence: 'NONE',
-        } as any)
+        } as any, 'RULE'))
 
         return { success: true }
     }
@@ -330,7 +361,7 @@ export class TransactionService implements ITransactionUseCase {
         const expenseCategoryId = await this.ensureSystemCategory(userId, 'Transferência Familiar', 'EXPENSE', '#3b82f6', 'UsersThree')
         const incomeCategoryId = await this.ensureSystemCategory(dto.toMemberId, 'Transferência Familiar', 'INCOME', '#3b82f6', 'UsersThree')
 
-        await this.transactionRepository.create({
+        await this.transactionRepository.create(withDerivedFields({
             userId,
             description: dto.description || `Transferência para ${targetMember.name || 'parceiro'}`,
             amount: dto.amount,
@@ -340,9 +371,9 @@ export class TransactionService implements ITransactionUseCase {
             categoryId: expenseCategoryId,
             cardId: dto.fromCardId,
             recurrence: 'NONE',
-        } as any)
+        } as any, 'RULE'))
 
-        await this.transactionRepository.create({
+        await this.transactionRepository.create(withDerivedFields({
             userId: dto.toMemberId,
             description: dto.description || `Transferência de ${user.name || 'parceiro'}`,
             amount: dto.amount,
@@ -352,7 +383,7 @@ export class TransactionService implements ITransactionUseCase {
             categoryId: incomeCategoryId,
             cardId: dto.toCardId,
             recurrence: 'NONE',
-        } as any)
+        } as any, 'RULE'))
 
         return { success: true }
     }
@@ -381,7 +412,7 @@ export class TransactionService implements ITransactionUseCase {
 
         const categoryId = await this.ensureSystemCategory(dto.toMemberId, 'Transferência Familiar', dto.type, '#3b82f6', 'UsersThree')
 
-        await this.transactionRepository.create({
+        await this.transactionRepository.create(withDerivedFields({
             userId: dto.toMemberId,
             description: dto.description || 'Transferência',
             amount: dto.amount,
@@ -391,7 +422,7 @@ export class TransactionService implements ITransactionUseCase {
             categoryId,
             cardId: dto.toCardId,
             recurrence: 'NONE',
-        } as any)
+        } as any, 'RULE'))
 
         return { success: true }
     }

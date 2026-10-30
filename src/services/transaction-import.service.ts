@@ -132,7 +132,7 @@ export class TransactionImportService implements ITransactionImportUseCase {
         const skippedCount = rows.length - toProcess.length
 
         // Fase 1 — valida tudo ANTES de gravar qualquer coisa. Se alguma linha
-        // tiver problema (categoria faltando, pendência inválida, duplicata
+        // tiver problema (pendência inválida, duplicata
         // dentro do próprio lote), não confirma nenhuma: melhor a pessoa corrigir
         // e reenviar tudo de novo do que importar pela metade e perder o resto
         // silenciosamente.
@@ -158,9 +158,9 @@ export class TransactionImportService implements ITransactionImportUseCase {
                 } catch {
                     rowErrors.push({ externalId: row.externalId, message: 'Pendência selecionada não encontrada' })
                 }
-            } else if (!row.categoryId) {
-                rowErrors.push({ externalId: row.externalId, message: 'Categoria obrigatória' })
             }
+            // Linha sem categoria não é mais erro: vira lançamento sem categoria
+            // e cai na caixa de entrada pra ser categorizada depois.
         }
 
         if (rowErrors.length > 0) {
@@ -206,7 +206,8 @@ export class TransactionImportService implements ITransactionImportUseCase {
                             type: row.type,
                             status: row.type === 'EXPENSE' && isCreditSide ? 'PENDING' : 'PAID',
                             date: new Date(row.date),
-                            categoryId: row.categoryId!,
+                            categoryId: row.categoryId ?? null,
+                            categorizedBy: row.categorizedBy,
                             cardId,
                             paymentMethod,
                             originalDescription: row.originalDescription,

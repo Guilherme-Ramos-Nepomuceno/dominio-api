@@ -8,6 +8,17 @@ import { IInvoiceUseCase } from '../types/usecases/invoice.usecase'
 import { TOKENS } from '../containers/constants'
 import { getInvoiceMonth } from '../utils/invoice-date'
 
+// Lançamento sem categoria (registro sem atrito, ainda na caixa de entrada)
+// continua contando nos totais — pelo tipo da própria transação, já que não
+// há categoria pra dizer se é receita ou despesa. Com categoria, mantém o
+// critério de sempre (o tipo da categoria).
+function effectiveType(t: any): 'INCOME' | 'EXPENSE' {
+    return t.category?.type ?? t.type
+}
+
+export const UNCATEGORIZED_LABEL = 'Sem categoria'
+const UNCATEGORIZED_COLOR = '#9ca3af'
+
 @injectable()
 export class StatsService implements IStatsUseCase {
     constructor(
@@ -56,7 +67,7 @@ export class StatsService implements IStatsUseCase {
                 const targetInvoice = await this.invoiceService.getOrCreateInvoice(card.userId, card.id, year, month)
 
                 const pendingTransactions = allTransactions.filter((t: any) => {
-                    if (t.category.type !== 'EXPENSE' || t.status !== 'PENDING') return false
+                    if (effectiveType(t) !== 'EXPENSE' || t.status !== 'PENDING') return false
                     if (card.hasDebit && t.paymentMethod !== 'CREDIT') return false
                     if (t.invoiceId) return t.invoiceId === targetInvoice.id
                     const invoice = getInvoiceMonth(new Date(t.date), card.closingDate)
@@ -85,14 +96,14 @@ export class StatsService implements IStatsUseCase {
         // Pagamento de fatura (sincronização Pluggy) já conta como gasto em
         // cada compra individual da fatura — contar de novo aqui duplicaria.
         const isExcludedFromTotals = (t: any) =>
-            transferDescriptions.some((d: string) => t.description?.includes(d)) || t.category.excludedFromTotals
+            transferDescriptions.some((d: string) => t.description?.includes(d)) || !!t.category?.excludedFromTotals
 
         const income = paidTransactions
-            .filter((t: any) => !isExcludedFromTotals(t) && t.category.type === 'INCOME')
+            .filter((t: any) => !isExcludedFromTotals(t) && effectiveType(t) === 'INCOME')
             .reduce((sum: number, t: any) => sum + Number(t.amount), 0)
 
         const expense = paidTransactions
-            .filter((t: any) => !isExcludedFromTotals(t) && t.category.type === 'EXPENSE')
+            .filter((t: any) => !isExcludedFromTotals(t) && effectiveType(t) === 'EXPENSE')
             .reduce((sum: number, t: any) => sum + Number(t.amount), 0)
 
         const balance = income - expense
@@ -114,13 +125,13 @@ export class StatsService implements IStatsUseCase {
             return true
         }
         const cardlessPending = transactions
-            .filter((t: any) => t.status === 'PENDING' && t.category.type === 'EXPENSE' && !isCreditSideExpense(t))
+            .filter((t: any) => t.status === 'PENDING' && effectiveType(t) === 'EXPENSE' && !isCreditSideExpense(t))
             .map((t: any) => ({
                 id: t.id,
                 description: t.description,
                 amount: Number(t.amount),
                 date: t.date.toISOString(),
-                categoryName: t.category.name,
+                categoryName: t.category?.name ?? UNCATEGORIZED_LABEL,
                 installments: t.installments,
                 currentInstallment: t.currentInstallment,
                 recurrence: t.recurrence,
@@ -171,7 +182,7 @@ export class StatsService implements IStatsUseCase {
                 // lançamentos antigos sem paymentMethod, de antes dessa distinção existir).
                 const expenseTransactions = allTransactions.filter(
                     (t: any) =>
-                        t.category.type === 'EXPENSE' &&
+                        effectiveType(t) === 'EXPENSE' &&
                         t.status !== 'CANCELLED' &&
                         (!card.hasDebit || t.paymentMethod === 'CREDIT'),
                 )
@@ -227,33 +238,34 @@ export class StatsService implements IStatsUseCase {
         const spendingGoal = settings ? Number(settings.spendingGoal) : 0
 
         const paidTransactions = transactions.filter(
-            (t: any) => t.status !== 'PENDING' && t.status !== 'CANCELLED' && !t.category.excludedFromTotals,
+            (t: any) => t.status !== 'PENDING' && t.status !== 'CANCELLED' && !t.category?.excludedFromTotals,
         )
 
-        const categoryMap = new Map<string, { name: string; color: string; type: string; total: number; count: number }>()
+        // Sem categoria vira um bucket próprio por tipo (categoryId null) — uma
+        // receita e uma despesa sem categoria não podem somar juntas.
+        const categoryMap = new Map<string, { categoryId: string | null; name: string; color: string; type: string; total: number; count: number }>()
 
         paidTransactions.forEach((t: any) => {
-            const existing = categoryMap.get(t.categoryId)
+            const key = t.categoryId ?? `__uncategorized__:${t.type}`
+            const existing = categoryMap.get(key)
             const amount = Number(t.amount)
 
             if (existing) {
                 existing.total += amount
                 existing.count += 1
             } else {
-                categoryMap.set(t.categoryId, {
-                    name: t.category.name,
-                    color: t.category.color,
-                    type: t.category.type,
+                categoryMap.set(key, {
+                    categoryId: t.categoryId ?? null,
+                    name: t.category?.name ?? UNCATEGORIZED_LABEL,
+                    color: t.category?.color ?? UNCATEGORIZED_COLOR,
+                    type: effectiveType(t),
                     total: amount,
                     count: 1,
                 })
             }
         })
 
-        const categories = Array.from(categoryMap.entries()).map(([id, data]: [string, any]) => ({
-            categoryId: id,
-            ...data,
-        }))
+        const categories = Array.from(categoryMap.values())
 
         return { categories, spendingGoal }
     }

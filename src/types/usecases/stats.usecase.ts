@@ -53,6 +53,9 @@ export interface CardInvoiceResponse {
 }
 
 export interface CategoryBreakdownResponse {
+    // { categoryId: string | null, name, color, type, total, count } — lançamentos
+    // sem categoria vêm agrupados num item com categoryId null ("Sem categoria"),
+    // um por tipo (receita/despesa).
     categories: any[]
     spendingGoal: number
 }

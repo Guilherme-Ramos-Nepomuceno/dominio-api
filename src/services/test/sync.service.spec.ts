@@ -47,7 +47,7 @@ describe('SyncService', () => {
             const response = await sut.bulkSync('user-id', mutations as any)
 
             expect(prisma.$transaction).toHaveBeenCalled()
-            expect(mockTx.transaction.create).toHaveBeenCalledWith({ data: { amount: 100, userId: 'user-id' } })
+            expect(mockTx.transaction.create).toHaveBeenCalledWith({ data: { amount: 100, merchantKey: null, categorizedBy: null, userId: 'user-id' } })
             expect(mockTx.transaction.update).toHaveBeenCalledWith({ where: { id: 'tx-2' }, data: { amount: 200 } })
             expect(mockTx.transaction.delete).toHaveBeenCalledWith({ where: { id: 'tx-3' } })
 

@@ -2,6 +2,19 @@ import { injectable } from 'tsyringe'
 import { prisma } from '../config/prisma'
 import { AppError } from '../errors/AppError'
 import { ISyncUseCase, SyncMutation, SyncResponse } from '../types/usecases/sync.usecase'
+import { normalizeMerchantKey } from '../utils/merchant-key'
+
+// Mesmos campos derivados que o TransactionService preenche na criação —
+// transação criada offline e sincronizada depois também precisa de merchantKey
+// e da origem da categoria (null quando veio sem categoria).
+function withTransactionDerivedFields(data: any) {
+    if (!data || typeof data !== 'object') return data
+    return {
+        ...data,
+        merchantKey: data.merchantKey ?? normalizeMerchantKey(data.originalDescription || data.description),
+        categorizedBy: data.categoryId ? (data.categorizedBy ?? 'MANUAL') : null,
+    }
+}
 
 @injectable()
 export class SyncService implements ISyncUseCase {
@@ -24,7 +37,8 @@ export class SyncService implements ISyncUseCase {
 
                 try {
                     if (action === 'create') {
-                        const result = await (model as any).create({ data: { ...data, userId } })
+                        const createData = entity === 'transaction' ? withTransactionDerivedFields(data) : data
+                        const result = await (model as any).create({ data: { ...createData, userId } })
                         processed.push({ entity, action, id: result.id, success: true })
                     } else if (action === 'update' && id) {
                         const result = await (model as any).update({ where: { id }, data })

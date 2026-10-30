@@ -1,5 +1,6 @@
 import { injectable, inject } from 'tsyringe'
 import { PluggyClient } from 'pluggy-sdk'
+import { CategorizedBy } from '@prisma/client'
 import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
 import { encrypt, decrypt } from '../config/crypto'
@@ -55,6 +56,14 @@ function toPendingRowDTO(row: PluggyPendingWithMapping, manualMatch?: { descript
         matchedManualTransactionDate: manualMatch?.date.toISOString(),
         duplicateDecision: row.duplicateDecision ?? undefined,
     }
+}
+
+// Categoria que chega na confirmação igual à sugerida no sync = sugestão
+// automática aceita como veio (PLUGGY); diferente = a pessoa escolheu (MANUAL).
+// Sem categoria, a origem fica nula de qualquer jeito (ver TransactionService).
+function categorizedByForPending(row: { suggestedCategoryId: string | null }, categoryId: string | null): CategorizedBy | undefined {
+    if (!categoryId) return undefined
+    return categoryId === row.suggestedCategoryId ? 'PLUGGY' : 'MANUAL'
 }
 
 const INVOICE_MATCH_TOLERANCE = 0.02
@@ -850,7 +859,8 @@ export class PluggyService implements IPluggyUseCase {
                 // já ter revisado cada uma primeiro (ver computeOpenInvoiceTotals),
                 // então dar baixa na fatura precisa varrer e importar essas
                 // também, direto como pagas, usando a categoria já sugerida
-                // quando existe (nunca inventa uma).
+                // quando existe (nunca inventa uma) — e sem categoria quando não
+                // existe (cai na caixa de entrada), em vez de ficar de fora.
                 const allPending = await this.pluggyRepository.findPendingByUserId(userId)
                 const siblingPurchases = allPending.filter(
                     (r) =>
@@ -858,17 +868,18 @@ export class PluggyService implements IPluggyUseCase {
                         r.accountMapping.paymentMethod === 'CREDIT' &&
                         r.accountMapping.cardId === group.cardId &&
                         `${r.date.getFullYear()}-${String(r.date.getMonth() + 1).padStart(2, '0')}` === group.month &&
-                        (r.categoryId || r.suggestedCategoryId) &&
                         !group.rows.some((gr) => gr.id === r.id),
                 )
                 for (const purchase of siblingPurchases) {
+                    const purchaseCategoryId = purchase.categoryId ?? purchase.suggestedCategoryId ?? null
                     await this.transactionService.create(userId, {
                         description: purchase.description,
                         amount: Number(purchase.amount),
                         type: 'EXPENSE',
                         status: 'PAID',
                         date: purchase.date,
-                        categoryId: (purchase.categoryId ?? purchase.suggestedCategoryId)!,
+                        categoryId: purchaseCategoryId,
+                        categorizedBy: categorizedByForPending(purchase, purchaseCategoryId),
                         cardId: purchase.accountMapping.cardId,
                         paymentMethod: purchase.accountMapping.paymentMethod ?? undefined,
                         originalDescription: purchase.originalDescription,
@@ -892,6 +903,7 @@ export class PluggyService implements IPluggyUseCase {
                         status: 'PAID',
                         date: row.date,
                         categoryId: invoicePaymentCategoryId!,
+                        categorizedBy: 'RULE',
                         cardId: row.accountMapping.cardId,
                         paymentMethod: row.accountMapping.paymentMethod ?? undefined,
                         originalDescription: row.originalDescription,
@@ -935,13 +947,10 @@ export class PluggyService implements IPluggyUseCase {
 
         for (const group of groups.values()) {
             const pendingByExternalId = new Map(group.rows.map((r) => [r.externalId, r.id]))
-            // Confirma só quem já tem categoria — `transactionImportService.confirm`
-            // é tudo-ou-nada (de propósito, pro import manual de OFX: melhor a
-            // pessoa corrigir tudo do que perder linha silenciosamente já que o
-            // preview não fica salvo em lugar nenhum). Mas aqui a pendência É
-            // persistida, então uma linha sem categoria não precisa travar as
-            // outras já prontas — ela só fica na fila pra revisar depois.
-            const categorizedRows = group.rows.filter((r) => r.include && r.categoryId)
+            // Confirma toda linha incluída, com ou sem categoria — sem categoria
+            // vira lançamento normal que cai na caixa de entrada (registro sem
+            // atrito), em vez de ficar presa na fila da Pluggy.
+            const categorizedRows = group.rows.filter((r) => r.include)
             const confirmRows: ConfirmImportRowDTO[] = categorizedRows.map((r) => ({
                 externalId: r.externalId,
                 date: r.date.toISOString(),
@@ -949,12 +958,12 @@ export class PluggyService implements IPluggyUseCase {
                 type: r.type,
                 originalDescription: r.originalDescription,
                 description: r.description,
-                categoryId: r.categoryId ?? undefined,
+                categoryId: r.categoryId ?? null,
+                categorizedBy: categorizedByForPending(r, r.categoryId),
             }))
 
             // Não incluídas (`include: false`) saem da fila mesmo sem confirmar
-            // nada — a pessoa decidiu explicitamente não importar. As incluídas
-            // mas ainda sem categoria continuam na fila (não entram aqui).
+            // nada — a pessoa decidiu explicitamente não importar.
             const excluded = group.rows.filter((r) => !r.include)
 
             if (confirmRows.length === 0) {

@@ -12,7 +12,8 @@ export const confirmImportRowSchema = z.object({
     type: z.enum(['INCOME', 'EXPENSE']),
     originalDescription: z.string().min(1),
     description: z.string().min(1),
-    categoryId: z.string().min(1).optional(),
+    // Ausente/null = cria sem categoria (caixa de entrada).
+    categoryId: z.string().min(1).nullable().optional(),
     installments: z.number().int().positive().optional(),
     currentInstallment: z.number().int().positive().optional(),
     settlePendingId: z.string().min(1).optional(),

@@ -139,6 +139,65 @@ describe('StatsService', () => {
         })
     })
 
+    describe('lançamentos sem categoria', () => {
+        it('getMonthData conta pelo tipo da própria transação e rotula a pendência como "Sem categoria"', async () => {
+            mockStatsRepository.getMonthlyTransactions.mockResolvedValueOnce([
+                { amount: 100, type: 'INCOME', categoryId: null, category: null, status: 'PAID' },
+                { amount: 40, type: 'EXPENSE', categoryId: null, category: null, status: 'PAID' },
+                {
+                    id: 'p-1',
+                    amount: 25,
+                    type: 'EXPENSE',
+                    categoryId: null,
+                    category: null,
+                    status: 'PENDING',
+                    cardId: null,
+                    description: 'Padaria',
+                    date: new Date('2026-03-10'),
+                },
+            ] as any)
+
+            const result = await sut.getMonthData('user-id', 2026, 3)
+
+            expect(result.income).toBe(100)
+            expect(result.expense).toBe(40)
+            expect(result.cardlessPendingTotal).toBe(25)
+            expect(result.cardlessPending[0]).toMatchObject({ id: 'p-1', categoryName: 'Sem categoria' })
+        })
+
+        it('getCategoryBreakdown agrupa sem categoria num bucket com categoryId null, um por tipo', async () => {
+            mockStatsRepository.getMonthlyTransactions.mockResolvedValueOnce([
+                { amount: 50, type: 'EXPENSE', categoryId: 'cat-1', category: { name: 'Food', color: 'red', type: 'EXPENSE' }, status: 'PAID' },
+                { amount: 10, type: 'EXPENSE', categoryId: null, category: null, status: 'PAID' },
+                { amount: 15, type: 'EXPENSE', categoryId: null, category: null, status: 'PAID' },
+                { amount: 70, type: 'INCOME', categoryId: null, category: null, status: 'PAID' },
+            ] as any)
+            mockSettingRepository.findByUserId.mockResolvedValueOnce(null)
+
+            const result = await sut.getCategoryBreakdown('user-id', 2026, 3)
+
+            expect(result.categories).toHaveLength(3)
+            expect(result.categories.find((c) => c.categoryId === null && c.type === 'EXPENSE')).toMatchObject({
+                name: 'Sem categoria',
+                total: 25,
+                count: 2,
+            })
+            expect(result.categories.find((c) => c.categoryId === null && c.type === 'INCOME')).toMatchObject({ total: 70, count: 1 })
+        })
+
+        it('getCategoryAlerts inclui o bucket sem categoria nas despesas', async () => {
+            mockStatsRepository.getMonthlyTransactions.mockResolvedValueOnce([
+                { amount: 30, type: 'EXPENSE', categoryId: null, category: null, status: 'PAID' },
+            ] as any)
+            mockSettingRepository.findByUserId.mockResolvedValueOnce(null)
+
+            const result = await sut.getCategoryAlerts('user-id', 2026, 3)
+
+            expect(result.totalExpenses).toBe(30)
+            expect(result.alerts[0]).toMatchObject({ categoryId: null, percentageOfTotal: 100 })
+        })
+    })
+
     describe('getTotalBalance', () => {
         it('should sum checking balance with savings totals', async () => {
             // MonthData Mock

@@ -1,4 +1,4 @@
-import { TransactionStatus } from '@prisma/client'
+import { TransactionStatus, CategorizedBy } from '@prisma/client'
 import { TransactionWithDetails } from '../protocols/transaction-repository.protocol'
 
 export interface CreateTransactionDTO {
@@ -11,7 +11,12 @@ export interface CreateTransactionDTO {
     parentId?: string
     installments?: number
     currentInstallment?: number
-    categoryId: string
+    // Ausente/null = sem categoria (caixa de entrada).
+    categoryId?: string | null
+    // Origem da categoria — preenchido pelo próprio service quando ausente
+    // (MANUAL se tem categoria, null se não tem). Import/Pluggy informam
+    // quando a categoria veio de uma sugestão automática.
+    categorizedBy?: CategorizedBy | null
     cardId?: string
     paymentMethod?: 'CREDIT' | 'DEBIT'
     isCasal?: boolean

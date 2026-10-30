@@ -129,8 +129,49 @@ describe('TransactionService', () => {
 
             const result = await sut.create('user-id', input)
 
-            expect(mockTransactionRepository.create).toHaveBeenCalledWith({ ...input, userId: 'user-id' })
+            expect(mockTransactionRepository.create).toHaveBeenCalledWith({
+                ...input,
+                userId: 'user-id',
+                merchantKey: 'groceries',
+                categorizedBy: 'MANUAL',
+            })
             expect(result).toEqual(mockTransaction)
+        })
+
+        it('should create a transaction without category (inbox)', async () => {
+            mockTransactionRepository.create.mockResolvedValueOnce(mockTransaction)
+
+            await sut.create('user-id', {
+                description: 'Padaria',
+                amount: 10,
+                type: 'EXPENSE',
+                date: mockDate,
+            })
+
+            expect(mockTransactionRepository.create).toHaveBeenCalledWith(expect.objectContaining({
+                categoryId: null,
+                categorizedBy: null,
+                merchantKey: 'padaria',
+            }))
+        })
+
+        it('should derive merchantKey from originalDescription and keep an informed categorizedBy', async () => {
+            mockTransactionRepository.create.mockResolvedValueOnce(mockTransaction)
+
+            await sut.create('user-id', {
+                description: 'Lanche',
+                originalDescription: 'IFD*SUBWAY 8f5489c',
+                amount: 10,
+                type: 'EXPENSE',
+                date: mockDate,
+                categoryId: 'cat-1',
+                categorizedBy: 'MERCHANT',
+            })
+
+            expect(mockTransactionRepository.create).toHaveBeenCalledWith(expect.objectContaining({
+                merchantKey: 'ifood',
+                categorizedBy: 'MERCHANT',
+            }))
         })
 
         it('should resolve and assign the invoice for a credit-only card expense', async () => {
@@ -327,7 +368,26 @@ describe('TransactionService', () => {
             await sut.update('user-id', 'tx-1', { description: 'Novo nome' })
 
             expect(mockInvoiceService.resolveInvoiceIdForDate).not.toHaveBeenCalled()
-            expect(mockTransactionRepository.update).toHaveBeenCalledWith('tx-1', { description: 'Novo nome' })
+            expect(mockTransactionRepository.update).toHaveBeenCalledWith('tx-1', { description: 'Novo nome', merchantKey: 'novo nome' })
+        })
+
+        it('should mark categorizedBy MANUAL when a category is set and null when removed', async () => {
+            mockTransactionRepository.findById.mockResolvedValue(mockTransaction)
+            mockTransactionRepository.update.mockResolvedValue(mockTransaction)
+
+            await sut.update('user-id', 'tx-1', { categoryId: 'cat-2' })
+            expect(mockTransactionRepository.update).toHaveBeenLastCalledWith('tx-1', { categoryId: 'cat-2', categorizedBy: 'MANUAL' })
+
+            await sut.update('user-id', 'tx-1', { categoryId: null })
+            expect(mockTransactionRepository.update).toHaveBeenLastCalledWith('tx-1', { categoryId: null, categorizedBy: null })
+        })
+
+        it('should not touch merchantKey when description changes but originalDescription exists', async () => {
+            mockTransactionRepository.findById.mockResolvedValueOnce({ ...mockTransaction, originalDescription: 'IFD*X' } as any)
+            mockTransactionRepository.update.mockResolvedValueOnce(mockTransaction)
+
+            await sut.update('user-id', 'tx-1', { description: 'Lanche' })
+            expect(mockTransactionRepository.update).toHaveBeenCalledWith('tx-1', { description: 'Lanche' })
         })
     })
 

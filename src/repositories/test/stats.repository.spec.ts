@@ -119,7 +119,7 @@ describe('StatsRepository', () => {
                     userId: 'user-id',
                     cardId: 'card-1',
                     status: 'PAID',
-                    category: { type: 'INCOME' },
+                    OR: [{ category: { type: 'INCOME' } }, { categoryId: null, type: 'INCOME' }],
                 },
                 _sum: { amount: true },
             })

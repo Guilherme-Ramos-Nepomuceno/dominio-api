@@ -12,6 +12,9 @@ export const TOKENS = {
     InvoiceRepository: 'InvoiceRepository',
     PluggyRepository: 'PluggyRepository',
     ProductEventRepository: 'ProductEventRepository',
+    CategoryGroupRepository: 'CategoryGroupRepository',
+    PlanRepository: 'PlanRepository',
+    WishRepository: 'WishRepository',
 
     // Services
     AuthService: 'AuthService',
@@ -33,6 +36,9 @@ export const TOKENS = {
     InboxService: 'InboxService',
     EventService: 'EventService',
     AdminService: 'AdminService',
+    CategoryGroupService: 'CategoryGroupService',
+    PlanService: 'PlanService',
+    WishService: 'WishService',
 
     // Controllers - Auth
     RegisterController: 'RegisterController',
@@ -89,6 +95,20 @@ export const TOKENS = {
     GetAdminMeController: 'GetAdminMeController',
     GetAdminMetricsController: 'GetAdminMetricsController',
     ListAdminEventsController: 'ListAdminEventsController',
+
+    // Controllers - Planejamento do mês
+    ListCategoryGroupsController: 'ListCategoryGroupsController',
+    UpdateCategoryGroupController: 'UpdateCategoryGroupController',
+    GetPlanController: 'GetPlanController',
+    UpdatePlanController: 'UpdatePlanController',
+    ConfirmPlanController: 'ConfirmPlanController',
+    ListWishesController: 'ListWishesController',
+    CreateWishController: 'CreateWishController',
+    UpdateWishController: 'UpdateWishController',
+    DeleteWishController: 'DeleteWishController',
+    ReorderWishesController: 'ReorderWishesController',
+    GetWishCandidatesController: 'GetWishCandidatesController',
+    BuyWishController: 'BuyWishController',
 
     // Controllers - Invoice
     GetInvoiceController: 'GetInvoiceController',

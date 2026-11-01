@@ -73,7 +73,39 @@ routes.get('/categories', auth, route(listCategoriesController))
 routes.get('/categories/:id', auth, route(getCategoryController))
 routes.post('/categories', auth, route(createCategoryController))
 routes.put('/categories/:id', auth, route(updateCategoryController))
+// Mesma atualização parcial do PUT (ex: só { groupId }) — alias pro front do plano.
+routes.patch('/categories/:id', auth, route(updateCategoryController))
 routes.delete('/categories/:id', auth, route(deleteCategoryController))
+
+// Planejamento do mês — grupos de categoria, plano e desejos
+const listCategoryGroupsController = container.resolve(TOKENS.ListCategoryGroupsController) as Controller
+const updateCategoryGroupController = container.resolve(TOKENS.UpdateCategoryGroupController) as Controller
+const getPlanController = container.resolve(TOKENS.GetPlanController) as Controller
+const updatePlanController = container.resolve(TOKENS.UpdatePlanController) as Controller
+const confirmPlanController = container.resolve(TOKENS.ConfirmPlanController) as Controller
+const listWishesController = container.resolve(TOKENS.ListWishesController) as Controller
+const createWishController = container.resolve(TOKENS.CreateWishController) as Controller
+const updateWishController = container.resolve(TOKENS.UpdateWishController) as Controller
+const deleteWishController = container.resolve(TOKENS.DeleteWishController) as Controller
+const reorderWishesController = container.resolve(TOKENS.ReorderWishesController) as Controller
+const getWishCandidatesController = container.resolve(TOKENS.GetWishCandidatesController) as Controller
+const buyWishController = container.resolve(TOKENS.BuyWishController) as Controller
+
+routes.get('/category-groups', auth, route(listCategoryGroupsController))
+routes.put('/category-groups/:id', auth, route(updateCategoryGroupController))
+
+routes.get('/plans/:year/:month', auth, route(getPlanController))
+routes.put('/plans/:year/:month', auth, route(updatePlanController))
+routes.post('/plans/:year/:month/confirm', auth, route(confirmPlanController))
+
+// /wishes/reorder antes de /wishes/:id (senão "reorder" seria lido como id).
+routes.get('/wishes', auth, route(listWishesController))
+routes.post('/wishes', auth, route(createWishController))
+routes.patch('/wishes/reorder', auth, route(reorderWishesController))
+routes.put('/wishes/:id', auth, route(updateWishController))
+routes.delete('/wishes/:id', auth, route(deleteWishController))
+routes.get('/wishes/:id/candidates', auth, route(getWishCandidatesController))
+routes.post('/wishes/:id/buy', auth, route(buyWishController))
 
 // Transaction
 const listTransactionsController = container.resolve(TOKENS.ListTransactionsController) as Controller

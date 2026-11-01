@@ -11,6 +11,17 @@ import { GetInboxController, GetInboxCountController, CategorizeTransactionsCont
 import { SuggestCategoryController } from '../controllers/categorization.controller'
 import { TrackEventController } from '../controllers/event.controller'
 import { GetAdminMeController, GetAdminMetricsController, ListAdminEventsController } from '../controllers/admin.controller'
+import { ListCategoryGroupsController, UpdateCategoryGroupController } from '../controllers/category-group.controller'
+import { GetPlanController, UpdatePlanController, ConfirmPlanController } from '../controllers/plan.controller'
+import {
+    ListWishesController,
+    CreateWishController,
+    UpdateWishController,
+    DeleteWishController,
+    ReorderWishesController,
+    GetWishCandidatesController,
+    BuyWishController,
+} from '../controllers/wish.controller'
 import { GetInvoiceController, UpdateInvoiceController, MoveTransactionInvoiceController } from '../controllers/invoice.controller'
 import { ListGoalsController, GetGoalController, CreateGoalController, UpdateGoalController, DeleteGoalController } from '../controllers/goal.controller'
 import { ListSavingsController, GetSavingsController, CreateSavingsController, UpdateSavingsController, DeleteSavingsController } from '../controllers/savings.controller'
@@ -99,6 +110,20 @@ container.register(TOKENS.TrackEventController, { useClass: TrackEventController
 container.register(TOKENS.GetAdminMeController, { useClass: GetAdminMeController })
 container.register(TOKENS.GetAdminMetricsController, { useClass: GetAdminMetricsController })
 container.register(TOKENS.ListAdminEventsController, { useClass: ListAdminEventsController })
+
+// Planejamento do mês
+container.register(TOKENS.ListCategoryGroupsController, { useClass: ListCategoryGroupsController })
+container.register(TOKENS.UpdateCategoryGroupController, { useClass: UpdateCategoryGroupController })
+container.register(TOKENS.GetPlanController, { useClass: GetPlanController })
+container.register(TOKENS.UpdatePlanController, { useClass: UpdatePlanController })
+container.register(TOKENS.ConfirmPlanController, { useClass: ConfirmPlanController })
+container.register(TOKENS.ListWishesController, { useClass: ListWishesController })
+container.register(TOKENS.CreateWishController, { useClass: CreateWishController })
+container.register(TOKENS.UpdateWishController, { useClass: UpdateWishController })
+container.register(TOKENS.DeleteWishController, { useClass: DeleteWishController })
+container.register(TOKENS.ReorderWishesController, { useClass: ReorderWishesController })
+container.register(TOKENS.GetWishCandidatesController, { useClass: GetWishCandidatesController })
+container.register(TOKENS.BuyWishController, { useClass: BuyWishController })
 
 // Invoice
 container.register(TOKENS.GetInvoiceController, { useClass: GetInvoiceController })

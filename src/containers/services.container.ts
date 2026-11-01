@@ -20,6 +20,9 @@ import { CategorizationService } from '../services/categorization.service'
 import { InboxService } from '../services/inbox.service'
 import { EventService } from '../services/event.service'
 import { AdminService } from '../services/admin.service'
+import { CategoryGroupService } from '../services/category-group.service'
+import { PlanService } from '../services/plan.service'
+import { WishService } from '../services/wish.service'
 
 container.register(TOKENS.AuthService, { useClass: AuthService })
 container.register(TOKENS.UserService, { useClass: UserService })
@@ -40,3 +43,6 @@ container.register(TOKENS.CategorizationService, { useClass: CategorizationServi
 container.register(TOKENS.InboxService, { useClass: InboxService })
 container.register(TOKENS.EventService, { useClass: EventService })
 container.register(TOKENS.AdminService, { useClass: AdminService })
+container.register(TOKENS.CategoryGroupService, { useClass: CategoryGroupService })
+container.register(TOKENS.PlanService, { useClass: PlanService })
+container.register(TOKENS.WishService, { useClass: WishService })

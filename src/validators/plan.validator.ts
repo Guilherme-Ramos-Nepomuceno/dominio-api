@@ -58,3 +58,17 @@ export const yearMonthQuerySchema = z.object({
     year: z.coerce.number().int().min(2000).max(2100).optional(),
     month: z.coerce.number().int().min(1).max(12).optional(),
 })
+
+export const weekQuerySchema = z.object({
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD').optional(),
+})
+
+export const closePlanSchema = z.object({
+    wishDecisions: z
+        .array(z.object({ wishId: z.string().min(1), decision: z.enum(['NEXT_MONTH', 'GOAL', 'REMOVE']) }))
+        .max(200)
+        .default([]),
+    leftover: z
+        .object({ destination: z.enum(['GOAL', 'SAVINGS']), id: z.string().min(1), amount: money.positive() })
+        .optional(),
+})

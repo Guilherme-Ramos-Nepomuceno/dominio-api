@@ -4,7 +4,7 @@ import { Controller, HttpRequest, HttpResponse, ok, serverError } from '../prese
 import { ValidationException } from '../types/validation-exception'
 import { IPlanUseCase } from '../types/usecases/plan.usecase'
 import { IFamilyAccessUseCase } from '../types/usecases/family-access.usecase'
-import { updatePlanSchema } from '../validators/plan.validator'
+import { updatePlanSchema, weekQuerySchema, closePlanSchema } from '../validators/plan.validator'
 
 function handleError(error: any): HttpResponse {
     if (error instanceof ValidationException) throw error
@@ -65,6 +65,58 @@ export class ConfirmPlanController implements Controller {
 
             const { year, month } = yearMonth(request)
             return ok(await this.planService.confirmPlan(request.userId!, year, month))
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}
+
+@injectable()
+export class GetWeekController implements Controller {
+    constructor(@inject(TOKENS.PlanService) private planService: IPlanUseCase) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const parsed = weekQuerySchema.safeParse(request.query ?? {})
+            if (!parsed.success) throw new ValidationException(parsed.error.issues)
+            const { year, month } = yearMonth(request)
+            return ok(await this.planService.getWeek(request.userId!, year, month, parsed.data.date))
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}
+
+@injectable()
+export class GetClosingSummaryController implements Controller {
+    constructor(@inject(TOKENS.PlanService) private planService: IPlanUseCase) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const { year, month } = yearMonth(request)
+            return ok(await this.planService.getClosingSummary(request.userId!, year, month))
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}
+
+@injectable()
+export class ClosePlanController implements Controller {
+    constructor(
+        @inject(TOKENS.PlanService) private planService: IPlanUseCase,
+        @inject(TOKENS.FamilyAccessService) private familyAccess: IFamilyAccessUseCase,
+    ) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const parsed = closePlanSchema.safeParse(request.body ?? {})
+            if (!parsed.success) throw new ValidationException(parsed.error.issues)
+
+            await this.familyAccess.assertCanWrite(request.baseUserId ?? request.userId!, request.userId!)
+
+            const { year, month } = yearMonth(request)
+            return ok(await this.planService.closePlan(request.userId!, year, month, parsed.data))
         } catch (error: any) {
             return handleError(error)
         }

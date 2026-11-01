@@ -4,10 +4,8 @@ import { IStatsRepository } from '../types/protocols/stats-repository.protocol'
 
 @injectable()
 export class StatsRepository implements IStatsRepository {
-    async getMonthlyTransactions(userId: string, year: number, month: number) {
-        const startDate = new Date(year, month - 1, 1)
-        const endDate = new Date(year, month, 0, 23, 59, 59, 999)
-
+    // Período do "mês" financeiro já resolvido (ver src/utils/plan-period.ts).
+    async getTransactionsInPeriod(userId: string, startDate: Date, endDate: Date) {
         return prisma.transaction.findMany({
             where: {
                 userId,
@@ -18,10 +16,7 @@ export class StatsRepository implements IStatsRepository {
         })
     }
 
-    async getMonthlyTransactionsForCouple(coupleUserId: string, personalUserIds: string[], year: number, month: number) {
-        const startDate = new Date(year, month - 1, 1)
-        const endDate = new Date(year, month, 0, 23, 59, 59, 999)
-
+    async getTransactionsInPeriodForCouple(coupleUserId: string, personalUserIds: string[], startDate: Date, endDate: Date) {
         return prisma.transaction.findMany({
             where: {
                 date: { gte: startDate, lte: endDate },

@@ -47,7 +47,8 @@ describe('CardService', () => {
         }
 
         mockStatsRepository = {
-            getMonthlyTransactions: vi.fn(),
+            getTransactionsInPeriod: vi.fn(),
+            getTransactionsInPeriodForCouple: vi.fn(),
             getAllTransactionsByCard: vi.fn(),
             getCardsByUserId: vi.fn(),
             getSavingsTotals: vi.fn(),

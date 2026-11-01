@@ -13,7 +13,9 @@ export class TransactionRepository implements ITransactionRepository {
     }
 
     private applyCommonFilters(where: Prisma.TransactionWhereInput, filters: Omit<TransactionFilters, 'userId'>): void {
-        if (filters.month) {
+        if (filters.dateFrom || filters.dateTo) {
+            where.date = { ...(filters.dateFrom && { gte: filters.dateFrom }), ...(filters.dateTo && { lte: filters.dateTo }) }
+        } else if (filters.month) {
             const [year, month] = filters.month.split('-').map(Number)
             const startDate = new Date(year, month - 1, 1)
             const endDate = new Date(year, month, 0, 23, 59, 59, 999)

@@ -6,6 +6,8 @@ import { IFamilyRepository } from '../types/protocols/family-repository.protocol
 import { ICardRepository } from '../types/protocols/card-repository.protocol'
 import { ICategoryRepository } from '../types/protocols/category-repository.protocol'
 import { IInvoiceUseCase } from '../types/usecases/invoice.usecase'
+import { ISettingRepository } from '../types/protocols/setting-repository.protocol'
+import { getPlanPeriod, normalizeMonthStartDay } from '../utils/plan-period'
 import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
 import { normalizeMerchantKey } from '../utils/merchant-key'
@@ -42,6 +44,10 @@ export class TransactionService implements ITransactionUseCase {
         private categoryRepository: ICategoryRepository,
         @inject(TOKENS.InvoiceService)
         private invoiceService: IInvoiceUseCase,
+        // Opcional só pra não obrigar todo teste antigo a montar o mock — no
+        // container é sempre injetado.
+        @inject(TOKENS.SettingRepository)
+        private settingRepository?: ISettingRepository,
     ) { }
 
     // Compras no crédito (cartão só-crédito, ou combinado com o lado crédito
@@ -75,12 +81,27 @@ export class TransactionService implements ITransactionUseCase {
         return family.users.filter((u) => u.accountType === 'PERSONAL').map((u) => u.id)
     }
 
+    // `month` (YYYY-MM) segue o "mês" financeiro da conta: com início em
+    // outro dia que não o 1º, vira o recorte explícito do período (ver
+    // src/utils/plan-period.ts) — senão continua o mês calendário de sempre.
+    private async resolveMonthFilter(userId: string, filters: TransactionFiltersDTO): Promise<TransactionFiltersDTO & { dateFrom?: Date; dateTo?: Date }> {
+        if (!filters.month || !this.settingRepository) return filters
+        const [year, month] = filters.month.split('-').map(Number)
+        if (!year || !month) return filters
+        const settings = await this.settingRepository.findByUserId(userId)
+        const monthStartDay = normalizeMonthStartDay(settings?.monthStartDay)
+        if (monthStartDay === 1) return filters
+        const period = getPlanPeriod(year, month, monthStartDay)
+        return { ...filters, dateFrom: period.start, dateTo: period.end }
+    }
+
     async findAll(userId: string, filters: TransactionFiltersDTO): Promise<TransactionWithDetails[]> {
+        const resolved = await this.resolveMonthFilter(userId, filters)
         const personalIds = await this.getPersonalSiblingIds(userId)
         if (personalIds) {
-            return this.transactionRepository.findAllForCouple(userId, personalIds, filters)
+            return this.transactionRepository.findAllForCouple(userId, personalIds, resolved)
         }
-        return this.transactionRepository.findAll({ userId, ...filters })
+        return this.transactionRepository.findAll({ userId, ...resolved })
     }
 
     async findById(userId: string, id: string): Promise<TransactionWithDetails> {

@@ -11,6 +11,7 @@ export interface UpdateSettingDTO {
     theme?: string
     spendingGoal?: number
     firstDayOfWeek?: number
+    monthStartDay?: number
     categoryGoals?: CategoryGoalDTO[]
 }
 

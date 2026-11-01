@@ -2,8 +2,10 @@ import { Transaction, Card, SavingsGoal } from '@prisma/client'
 import { TransactionWithDetails } from './transaction-repository.protocol'
 
 export interface IStatsRepository {
-    getMonthlyTransactions(userId: string, year: number, month: number): Promise<TransactionWithDetails[]>
-    getMonthlyTransactionsForCouple(coupleUserId: string, personalUserIds: string[], year: number, month: number): Promise<TransactionWithDetails[]>
+    // Lançamentos com data dentro do período (inclusivo), com categoria e cartão.
+    getTransactionsInPeriod(userId: string, start: Date, end: Date): Promise<TransactionWithDetails[]>
+    // Conta do casal: os próprios + os "isCasal" das contas pessoais da família.
+    getTransactionsInPeriodForCouple(coupleUserId: string, personalUserIds: string[], start: Date, end: Date): Promise<TransactionWithDetails[]>
     getAllTransactionsByCard(userId: string, cardId: string): Promise<Transaction[]>
     getCardsByUserId(userId: string): Promise<(Card & { savings: SavingsGoal[] })[]>
     getSavingsTotals(userId: string): Promise<number>

@@ -7,14 +7,8 @@ import { IStatsUseCase, MonthDataResponse, TotalBalanceResponse, CardInvoiceResp
 import { IInvoiceUseCase } from '../types/usecases/invoice.usecase'
 import { TOKENS } from '../containers/constants'
 import { getInvoiceMonth } from '../utils/invoice-date'
-
-// Lançamento sem categoria (registro sem atrito, ainda na caixa de entrada)
-// continua contando nos totais — pelo tipo da própria transação, já que não
-// há categoria pra dizer se é receita ou despesa. Com categoria, mantém o
-// critério de sempre (o tipo da categoria).
-function effectiveType(t: any): 'INCOME' | 'EXPENSE' {
-    return t.category?.type ?? t.type
-}
+import { getPlanPeriod, PlanPeriod } from '../utils/plan-period'
+import { effectiveType, isExcludedFromTotals } from '../utils/expense-classification'
 
 export const UNCATEGORIZED_LABEL = 'Sem categoria'
 const UNCATEGORIZED_COLOR = '#9ca3af'
@@ -46,6 +40,23 @@ export class StatsService implements IStatsUseCase {
         if (!family) return null
 
         return family.users.filter((u) => u.accountType === 'PERSONAL').map((u) => u.id)
+    }
+
+    // "Mês" financeiro da conta (Setting.monthStartDay) — com início no dia 1
+    // é o mês calendário de sempre. Faturas de cartão NÃO usam isso: seguem o
+    // ciclo do cartão (fechamento/vencimento).
+    private async resolvePeriod(userId: string, year: number, month: number, settings?: { monthStartDay?: number | null } | null): Promise<PlanPeriod> {
+        const resolved = settings !== undefined ? settings : await this.settingRepository.findByUserId(userId)
+        return getPlanPeriod(year, month, resolved?.monthStartDay ?? 1)
+    }
+
+    private async getPeriodTransactions(userId: string, year: number, month: number, settings?: { monthStartDay?: number | null } | null) {
+        const period = await this.resolvePeriod(userId, year, month, settings)
+        const personalIds = await this.getPersonalSiblingIds(userId)
+        const transactions = personalIds
+            ? await this.statsRepository.getTransactionsInPeriodForCouple(userId, personalIds, period.start, period.end)
+            : await this.statsRepository.getTransactionsInPeriod(userId, period.start, period.end)
+        return { transactions, personalIds }
     }
 
     // Soma, por cartão de crédito, o que ainda está pendente na fatura desse
@@ -83,21 +94,15 @@ export class StatsService implements IStatsUseCase {
     }
 
     async getMonthData(userId: string, year: number, month: number): Promise<MonthDataResponse> {
-        const personalIds = await this.getPersonalSiblingIds(userId)
-        const transactions = personalIds
-            ? await this.statsRepository.getMonthlyTransactionsForCouple(userId, personalIds, year, month)
-            : await this.statsRepository.getMonthlyTransactions(userId, year, month)
+        const { transactions, personalIds } = await this.getPeriodTransactions(userId, year, month)
 
         const paidTransactions = transactions.filter(
             (t: any) => t.status !== 'PENDING' && t.status !== 'CANCELLED',
         )
 
-        const transferDescriptions = ['Transferência entre contas']
         // Pagamento de fatura (sincronização Pluggy) já conta como gasto em
-        // cada compra individual da fatura — contar de novo aqui duplicaria.
-        const isExcludedFromTotals = (t: any) =>
-            transferDescriptions.some((d: string) => t.description?.includes(d)) || !!t.category?.excludedFromTotals
-
+        // cada compra individual da fatura — contar de novo aqui duplicaria
+        // (isExcludedFromTotals, em utils/expense-classification).
         const income = paidTransactions
             .filter((t: any) => !isExcludedFromTotals(t) && effectiveType(t) === 'INCOME')
             .reduce((sum: number, t: any) => sum + Number(t.amount), 0)
@@ -230,11 +235,8 @@ export class StatsService implements IStatsUseCase {
     }
 
     async getCategoryBreakdown(userId: string, year: number, month: number): Promise<CategoryBreakdownResponse> {
-        const personalIds = await this.getPersonalSiblingIds(userId)
-        const transactions = personalIds
-            ? await this.statsRepository.getMonthlyTransactionsForCouple(userId, personalIds, year, month)
-            : await this.statsRepository.getMonthlyTransactions(userId, year, month)
         const settings = await this.settingRepository.findByUserId(userId)
+        const { transactions } = await this.getPeriodTransactions(userId, year, month, settings)
         const spendingGoal = settings ? Number(settings.spendingGoal) : 0
 
         const paidTransactions = transactions.filter(

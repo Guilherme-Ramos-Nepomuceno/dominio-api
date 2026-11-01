@@ -30,8 +30,8 @@ describe('StatsService', () => {
 
     beforeEach(() => {
         mockStatsRepository = {
-            getMonthlyTransactions: vi.fn(),
-            getMonthlyTransactionsForCouple: vi.fn(),
+            getTransactionsInPeriod: vi.fn(),
+            getTransactionsInPeriodForCouple: vi.fn(),
             getAllTransactionsByCard: vi.fn(),
             // Padrão "sem cartão nenhum" — os testes de getCardInvoices/pending
             // invoice sobrescrevem com mockResolvedValueOnce quando precisam de
@@ -79,7 +79,7 @@ describe('StatsService', () => {
 
     describe('getMonthData', () => {
         it('should calculate income, expense, and balance correctly ignoring pending/cancelled and transfers', async () => {
-            mockStatsRepository.getMonthlyTransactions.mockResolvedValueOnce([
+            mockStatsRepository.getTransactionsInPeriod.mockResolvedValueOnce([
                 { amount: 100, category: { type: 'INCOME' }, status: 'PAID' },
                 { amount: 50, category: { type: 'EXPENSE' }, status: 'PAID' },
                 { amount: 200, category: { type: 'INCOME' }, status: 'PENDING' }, // Ignorad
@@ -98,7 +98,7 @@ describe('StatsService', () => {
 
             const result = await sut.getMonthData('user-id', 2026, 3)
 
-            expect(mockStatsRepository.getMonthlyTransactions).toHaveBeenCalledWith('user-id', 2026, 3)
+            expect(mockStatsRepository.getTransactionsInPeriod).toHaveBeenCalledWith('user-id', new Date(2026, 2, 1), new Date(2026, 2, 31, 23, 59, 59, 999))
             expect(result).toEqual({
                 month: '2026-03',
                 income: 100,
@@ -125,15 +125,15 @@ describe('StatsService', () => {
                 ],
             } as any)
 
-            mockStatsRepository.getMonthlyTransactionsForCouple.mockResolvedValueOnce([
+            mockStatsRepository.getTransactionsInPeriodForCouple.mockResolvedValueOnce([
                 { amount: 100, category: { type: 'INCOME' }, status: 'PAID' },
                 { amount: 50, category: { type: 'EXPENSE' }, status: 'PAID' },
             ] as any)
 
             const result = await sut.getMonthData('couple-id', 2026, 3)
 
-            expect(mockStatsRepository.getMonthlyTransactionsForCouple).toHaveBeenCalledWith('couple-id', ['partner-a', 'partner-b'], 2026, 3)
-            expect(mockStatsRepository.getMonthlyTransactions).not.toHaveBeenCalled()
+            expect(mockStatsRepository.getTransactionsInPeriodForCouple).toHaveBeenCalledWith('couple-id', ['partner-a', 'partner-b'], new Date(2026, 2, 1), new Date(2026, 2, 31, 23, 59, 59, 999))
+            expect(mockStatsRepository.getTransactionsInPeriod).not.toHaveBeenCalled()
             expect(result.income).toBe(100)
             expect(result.expense).toBe(50)
         })
@@ -141,7 +141,7 @@ describe('StatsService', () => {
 
     describe('lançamentos sem categoria', () => {
         it('getMonthData conta pelo tipo da própria transação e rotula a pendência como "Sem categoria"', async () => {
-            mockStatsRepository.getMonthlyTransactions.mockResolvedValueOnce([
+            mockStatsRepository.getTransactionsInPeriod.mockResolvedValueOnce([
                 { amount: 100, type: 'INCOME', categoryId: null, category: null, status: 'PAID' },
                 { amount: 40, type: 'EXPENSE', categoryId: null, category: null, status: 'PAID' },
                 {
@@ -166,7 +166,7 @@ describe('StatsService', () => {
         })
 
         it('getCategoryBreakdown agrupa sem categoria num bucket com categoryId null, um por tipo', async () => {
-            mockStatsRepository.getMonthlyTransactions.mockResolvedValueOnce([
+            mockStatsRepository.getTransactionsInPeriod.mockResolvedValueOnce([
                 { amount: 50, type: 'EXPENSE', categoryId: 'cat-1', category: { name: 'Food', color: 'red', type: 'EXPENSE' }, status: 'PAID' },
                 { amount: 10, type: 'EXPENSE', categoryId: null, category: null, status: 'PAID' },
                 { amount: 15, type: 'EXPENSE', categoryId: null, category: null, status: 'PAID' },
@@ -186,7 +186,7 @@ describe('StatsService', () => {
         })
 
         it('getCategoryAlerts inclui o bucket sem categoria nas despesas', async () => {
-            mockStatsRepository.getMonthlyTransactions.mockResolvedValueOnce([
+            mockStatsRepository.getTransactionsInPeriod.mockResolvedValueOnce([
                 { amount: 30, type: 'EXPENSE', categoryId: null, category: null, status: 'PAID' },
             ] as any)
             mockSettingRepository.findByUserId.mockResolvedValueOnce(null)
@@ -201,7 +201,7 @@ describe('StatsService', () => {
     describe('getTotalBalance', () => {
         it('should sum checking balance with savings totals', async () => {
             // MonthData Mock
-            mockStatsRepository.getMonthlyTransactions.mockResolvedValueOnce([
+            mockStatsRepository.getTransactionsInPeriod.mockResolvedValueOnce([
                 { amount: 200, category: { type: 'INCOME' }, status: 'PAID' }
             ] as any)
 
@@ -224,7 +224,7 @@ describe('StatsService', () => {
                 ],
             } as any)
 
-            mockStatsRepository.getMonthlyTransactionsForCouple.mockResolvedValueOnce([
+            mockStatsRepository.getTransactionsInPeriodForCouple.mockResolvedValueOnce([
                 { amount: 200, category: { type: 'INCOME' }, status: 'PAID' },
             ] as any)
             mockStatsRepository.getSavingsTotalsForCouple.mockResolvedValueOnce(900)
@@ -240,7 +240,7 @@ describe('StatsService', () => {
 
     describe('getCategoryBreakdown', () => {
         it('should group transactions by category and sum amounts', async () => {
-            mockStatsRepository.getMonthlyTransactions.mockResolvedValueOnce([
+            mockStatsRepository.getTransactionsInPeriod.mockResolvedValueOnce([
                 { amount: 50, categoryId: 'cat-1', category: { name: 'Food', color: 'red', type: 'EXPENSE' }, status: 'PAID' },
                 { amount: 30, categoryId: 'cat-1', category: { name: 'Food', color: 'red', type: 'EXPENSE' }, status: 'PAID' },
                 { amount: 150, categoryId: 'cat-2', category: { name: 'Salary', color: 'green', type: 'INCOME' }, status: 'PAID' },
@@ -258,7 +258,7 @@ describe('StatsService', () => {
         })
 
         it('should handle missing settings when getting breakdown', async () => {
-            mockStatsRepository.getMonthlyTransactions.mockResolvedValueOnce([])
+            mockStatsRepository.getTransactionsInPeriod.mockResolvedValueOnce([])
             mockSettingRepository.findByUserId.mockResolvedValueOnce(null)
 
             const result = await sut.getCategoryBreakdown('user-id', 2026, 3)
@@ -270,7 +270,7 @@ describe('StatsService', () => {
 
     describe('getCategoryAlerts', () => {
         it('should list alerts for overspending ignoring income', async () => {
-            mockStatsRepository.getMonthlyTransactions.mockResolvedValueOnce([
+            mockStatsRepository.getTransactionsInPeriod.mockResolvedValueOnce([
                 { amount: 500, categoryId: 'cat-1', category: { name: 'Retail', color: 'red', type: 'EXPENSE' }, status: 'PAID' },
                 { amount: 100, categoryId: 'cat-2', category: { name: 'Food', color: 'orange', type: 'EXPENSE' }, status: 'PAID' },
                 { amount: 2000, categoryId: 'cat-3', category: { name: 'Salary', color: 'green', type: 'INCOME' }, status: 'PAID' },
@@ -290,7 +290,7 @@ describe('StatsService', () => {
         })
 
         it('should list alerts without errors when there are no expenses', async () => {
-            mockStatsRepository.getMonthlyTransactions.mockResolvedValueOnce([
+            mockStatsRepository.getTransactionsInPeriod.mockResolvedValueOnce([
                 { amount: 0, categoryId: 'cat-0', category: { name: 'Free', color: 'gray', type: 'EXPENSE' }, status: 'PAID' }
             ] as any)
             mockSettingRepository.findByUserId.mockResolvedValueOnce({ spendingGoal: 300 } as any)

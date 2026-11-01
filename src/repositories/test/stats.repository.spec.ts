@@ -25,7 +25,7 @@ describe('StatsRepository', () => {
         vi.clearAllMocks()
     })
 
-    describe('getMonthlyTransactions', () => {
+    describe('getTransactionsInPeriod', () => {
         it('should call prisma.transaction.findMany with date range', async () => {
             const mockTransactions = [{ id: 'tx-1' }]
             vi.mocked(prisma.transaction.findMany).mockResolvedValueOnce(mockTransactions as any)
@@ -35,7 +35,7 @@ describe('StatsRepository', () => {
             const startDate = new Date(year, month - 1, 1)
             const endDate = new Date(year, month, 0, 23, 59, 59, 999)
 
-            const result = await sut.getMonthlyTransactions('user-id', year, month)
+            const result = await sut.getTransactionsInPeriod('user-id', startDate, endDate)
 
             expect(prisma.transaction.findMany).toHaveBeenCalledWith({
                 where: {

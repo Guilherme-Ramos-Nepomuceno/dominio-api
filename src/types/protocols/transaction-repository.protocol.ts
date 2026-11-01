@@ -3,6 +3,10 @@ import { Prisma, Transaction, TransactionStatus, Category, Card, CategorizedBy, 
 export interface TransactionFilters {
     userId: string
     month?: string // YYYY-MM
+    // Recorte explícito (inclusivo) — tem precedência sobre `month`. Usado
+    // quando o "mês" financeiro da conta não começa no dia 1.
+    dateFrom?: Date
+    dateTo?: Date
     type?: 'INCOME' | 'EXPENSE'
     status?: TransactionStatus
     cardId?: string

@@ -112,6 +112,8 @@ model User {
   wishes            Wish[]
   pushSubscriptions PushSubscription[]
   notificationLogs  NotificationLog[]
+  categoryRules     CategoryRule[]
+  pluggyCategoryMap PluggyCategoryMap[]
 
   @@index([email])
   @@index([familyId])
@@ -245,6 +247,8 @@ model Category {
 
   transactions     Transaction[]
   monthPlanEntries MonthPlanCategory[]
+  rules            CategoryRule[]
+  pluggyMappings   PluggyCategoryMap[]
   wishes           Wish[]
 
   @@index([userId])
@@ -452,6 +456,13 @@ model PluggyPendingTransaction {
   originalDescription  String
   suggestedDescription String
   suggestedCategoryId  String?
+  // De onde veio a sugestão (RULE/HISTORY/MERCHANT/PLUGGY/DICTIONARY) — na
+  // confirmação, categoria igual à sugerida grava essa origem em
+  // Transaction.categorizedBy (nulo em linha antiga = PLUGGY, como antes).
+  suggestionSource     CategorizedBy?
+  // Categoria crua da Pluggy (`t.category`, ex: "Groceries") — base do
+  // mapa Pluggy → categoria da conta (PluggyCategoryMap).
+  pluggyCategory       String?
 
   // Estado de revisão (espelha ReviewRow do frontend) — persistido pra
   // sobreviver a fechar o app no meio da revisão.
@@ -679,4 +690,52 @@ model NotificationLog {
 
   @@unique([userId, kind, periodKey])
   @@index([userId, sentAt])
+}
+
+// --- CATEGORIZAÇÃO AUTOMÁTICA (Fase 4) ---
+
+enum RuleSource {
+  LEARNED
+  MANUAL
+}
+
+// "Sempre colocar <comerciante> em <categoria>" — fonte RULE (confiança alta,
+// aplicada automaticamente em lançamento novo sem categoria). Faixa de valor
+// opcional: a regra com faixa que contém o valor vence a sem faixa.
+model CategoryRule {
+  id          String     @id @default(cuid())
+  userId      String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  merchantKey String
+  categoryId  String
+  category    Category   @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  minAmount   Decimal?   @db.Decimal(10, 2)
+  maxAmount   Decimal?   @db.Decimal(10, 2)
+  source      RuleSource @default(MANUAL)
+  // Quantas vezes a regra categorizou sozinha.
+  hits        Int        @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, merchantKey])
+  @@index([categoryId])
+}
+
+// Categoria da Pluggy → categoria da conta, aprendido ao confirmar a fila
+// (fonte PLUGGY, confiança média). Sem entrada aqui, vale o mapa padrão por
+// nome (src/utils/pluggy-category-defaults.ts).
+model PluggyCategoryMap {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pluggyCategory String
+  categoryId     String
+  category       Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, pluggyCategory])
+  @@index([categoryId])
 }

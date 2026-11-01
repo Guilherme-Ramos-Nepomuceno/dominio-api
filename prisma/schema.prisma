@@ -100,16 +100,18 @@ model User {
   acceptedInvites FamilyInvite[] @relation("InviteAcceptedBy")
 
   // Relations
-  cards            Card[]
-  categories       Category[]
-  transactions     Transaction[]
-  goals            Goal[]
-  savingsGoals     SavingsGoal[]
-  pluggyConnection PluggyConnection?
-  productEvents    ProductEvent[]
-  categoryGroups   CategoryGroup[]
-  monthPlans       MonthPlan[]
-  wishes           Wish[]
+  cards             Card[]
+  categories        Category[]
+  transactions      Transaction[]
+  goals             Goal[]
+  savingsGoals      SavingsGoal[]
+  pluggyConnection  PluggyConnection?
+  productEvents     ProductEvent[]
+  categoryGroups    CategoryGroup[]
+  monthPlans        MonthPlan[]
+  wishes            Wish[]
+  pushSubscriptions PushSubscription[]
+  notificationLogs  NotificationLog[]
 
   @@index([email])
   @@index([familyId])
@@ -148,14 +150,17 @@ model Setting {
   userId String @unique
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  spendingGoal   Decimal @default(5000) @db.Decimal(10, 2)
-  currency       String  @default("BRL")
-  firstDayOfWeek Int     @default(0)
-  categoryGoals  Json?
+  spendingGoal      Decimal @default(5000) @db.Decimal(10, 2)
+  currency          String  @default("BRL")
+  firstDayOfWeek    Int     @default(0)
+  categoryGoals     Json?
   // Dia em que o "mês" financeiro começa (1-31) — ex: 5 = do dia 5 ao dia 4
   // do mês seguinte (quem recebe salário no dia 5). Em mês mais curto que o
   // dia escolhido, vale o último dia do mês. Ver src/utils/plan-period.ts.
-  monthStartDay  Int     @default(1)
+  monthStartDay     Int     @default(1)
+  // Preferências de notificação push { weekStart, weekly80, monthPlan } —
+  // nulo = tudo ligado (ver src/utils/notification-prefs.ts).
+  notificationPrefs Json?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -639,4 +644,39 @@ model Wish {
 
   @@index([userId, year, month])
   @@index([transactionId])
+}
+
+// --- NOTIFICAÇÕES (Fase 3) ---
+
+// Inscrição Web Push de um navegador/dispositivo. Sempre da pessoa que fez
+// login (baseUserId), nunca da conta do casal. Removida quando o serviço de
+// push responde 404/410 (inscrição expirada/cancelada no navegador).
+model PushSubscription {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  @@index([userId])
+}
+
+// Registro do que já foi enviado — garante idempotência (o job roda de hora
+// em hora) e o teto de notificações por semana. periodKey = a semana
+// ("2026-11-01") ou o mês do plano ("2026-11") a que o aviso se refere.
+model NotificationLog {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String
+  sentAt    DateTime @default(now())
+  periodKey String
+
+  @@unique([userId, kind, periodKey])
+  @@index([userId, sentAt])
 }

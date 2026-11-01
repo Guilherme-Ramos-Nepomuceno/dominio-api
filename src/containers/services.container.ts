@@ -23,6 +23,8 @@ import { AdminService } from '../services/admin.service'
 import { CategoryGroupService } from '../services/category-group.service'
 import { PlanService } from '../services/plan.service'
 import { WishService } from '../services/wish.service'
+import { PushService, WebPushSender } from '../services/push.service'
+import { NotificationService } from '../services/notification.service'
 
 container.register(TOKENS.AuthService, { useClass: AuthService })
 container.register(TOKENS.UserService, { useClass: UserService })
@@ -46,3 +48,7 @@ container.register(TOKENS.AdminService, { useClass: AdminService })
 container.register(TOKENS.CategoryGroupService, { useClass: CategoryGroupService })
 container.register(TOKENS.PlanService, { useClass: PlanService })
 container.register(TOKENS.WishService, { useClass: WishService })
+// Singleton: configura as chaves VAPID uma vez só.
+container.registerSingleton(TOKENS.PushSender, WebPushSender)
+container.register(TOKENS.PushService, { useClass: PushService })
+container.register(TOKENS.NotificationService, { useClass: NotificationService })

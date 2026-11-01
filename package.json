@@ -13,7 +13,8 @@
     "prisma:generate": "prisma generate",
     "prisma:push": "prisma db push",
     "prisma:migrate": "prisma migrate dev",
-    "backfill:merchant-key": "tsx scripts/backfill-merchant-key.ts"
+    "backfill:merchant-key": "tsx scripts/backfill-merchant-key.ts",
+    "vapid:generate": "tsx scripts/generate-vapid-keys.ts"
   },
   "dependencies": {
     "@e965/xlsx": "^0.20.3",

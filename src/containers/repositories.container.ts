@@ -16,6 +16,7 @@ import { ProductEventRepository } from '../repositories/product-event.repository
 import { CategoryGroupRepository } from '../repositories/category-group.repository'
 import { PlanRepository } from '../repositories/plan.repository'
 import { WishRepository } from '../repositories/wish.repository'
+import { PushRepository } from '../repositories/push.repository'
 
 container.registerSingleton(TOKENS.UserRepository, UserRepository)
 container.registerSingleton(TOKENS.CardRepository, CardRepository)
@@ -32,3 +33,4 @@ container.registerSingleton(TOKENS.ProductEventRepository, ProductEventRepositor
 container.registerSingleton(TOKENS.CategoryGroupRepository, CategoryGroupRepository)
 container.registerSingleton(TOKENS.PlanRepository, PlanRepository)
 container.registerSingleton(TOKENS.WishRepository, WishRepository)
+container.registerSingleton(TOKENS.PushRepository, PushRepository)

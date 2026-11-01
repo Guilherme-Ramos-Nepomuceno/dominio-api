@@ -98,6 +98,27 @@ routes.get('/plans/:year/:month', auth, route(getPlanController))
 routes.put('/plans/:year/:month', auth, route(updatePlanController))
 routes.post('/plans/:year/:month/confirm', auth, route(confirmPlanController))
 
+// Semana e fechamento do mês (Fase 3)
+const getWeekController = container.resolve(TOKENS.GetWeekController) as Controller
+const getClosingSummaryController = container.resolve(TOKENS.GetClosingSummaryController) as Controller
+const closePlanController = container.resolve(TOKENS.ClosePlanController) as Controller
+
+routes.get('/plans/:year/:month/week', auth, route(getWeekController))
+routes.get('/plans/:year/:month/closing-summary', auth, route(getClosingSummaryController))
+routes.post('/plans/:year/:month/close', auth, route(closePlanController))
+
+// Web push — inscrição da pessoa logada (baseUserId) + job interno do cron
+// (sem login, protegido pelo header x-cron-secret; ver README).
+const getPushPublicKeyController = container.resolve(TOKENS.GetPushPublicKeyController) as Controller
+const subscribePushController = container.resolve(TOKENS.SubscribePushController) as Controller
+const unsubscribePushController = container.resolve(TOKENS.UnsubscribePushController) as Controller
+const runNotificationsController = container.resolve(TOKENS.RunNotificationsController) as Controller
+
+routes.get('/push/public-key', auth, route(getPushPublicKeyController))
+routes.post('/push/subscribe', auth, route(subscribePushController))
+routes.delete('/push/subscribe', auth, route(unsubscribePushController))
+routes.post('/internal/notifications/run', route(runNotificationsController))
+
 // /wishes/reorder antes de /wishes/:id (senão "reorder" seria lido como id).
 routes.get('/wishes', auth, route(listWishesController))
 routes.post('/wishes', auth, route(createWishController))

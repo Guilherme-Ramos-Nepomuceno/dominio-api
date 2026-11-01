@@ -12,6 +12,8 @@ const mockSetting: Setting = {
     spendingGoal: 0 as any,
     firstDayOfWeek: 0,
     categoryGoals: null,
+    monthStartDay: 1,
+    notificationPrefs: null,
     createdAt: mockDate,
     updatedAt: mockDate
 }
@@ -36,7 +38,7 @@ describe('SettingService', () => {
             const result = await sut.get('user-id')
 
             expect(mockSettingRepository.findByUserId).toHaveBeenCalledWith('user-id')
-            expect(result).toEqual(mockSetting)
+            expect(result).toEqual({ ...mockSetting, notificationPrefs: { weekStart: true, weekly80: true, monthPlan: true } })
         })
 
         it('should create and return default settings if they do not exist', async () => {
@@ -47,7 +49,7 @@ describe('SettingService', () => {
 
             expect(mockSettingRepository.findByUserId).toHaveBeenCalledWith('user-id')
             expect(mockSettingRepository.upsert).toHaveBeenCalledWith('user-id', {})
-            expect(result).toEqual(mockSetting)
+            expect(result).toEqual({ ...mockSetting, notificationPrefs: { weekStart: true, weekly80: true, monthPlan: true } })
         })
     })
 
@@ -60,6 +62,25 @@ describe('SettingService', () => {
 
             expect(mockSettingRepository.upsert).toHaveBeenCalledWith('user-id', input)
             expect(result.currency).toBe('USD')
+        })
+
+        it('grava monthStartDay', async () => {
+            mockSettingRepository.upsert.mockResolvedValueOnce({ ...mockSetting, monthStartDay: 5 })
+            const result = await sut.upsert('user-id', { monthStartDay: 5 })
+            expect(mockSettingRepository.upsert).toHaveBeenCalledWith('user-id', { monthStartDay: 5 })
+            expect(result.monthStartDay).toBe(5)
+        })
+
+        it('mescla notificationPrefs parcial com o que já está salvo', async () => {
+            mockSettingRepository.findByUserId.mockResolvedValueOnce({ ...mockSetting, notificationPrefs: { weekStart: false } })
+            mockSettingRepository.upsert.mockResolvedValueOnce({ ...mockSetting, notificationPrefs: { weekStart: false, weekly80: false, monthPlan: true } })
+
+            const result = await sut.upsert('user-id', { notificationPrefs: { weekly80: false } })
+
+            expect(mockSettingRepository.upsert).toHaveBeenCalledWith('user-id', {
+                notificationPrefs: { weekStart: false, weekly80: false, monthPlan: true },
+            })
+            expect(result.notificationPrefs).toEqual({ weekStart: false, weekly80: false, monthPlan: true })
         })
     })
 })

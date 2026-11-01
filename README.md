@@ -75,6 +75,9 @@ Crie um arquivo `.env` na raiz baseado no exemplo abaixo:
 | `PORT` | Porta onde a API será executada | N | `3333` |
 | `JWT_EXPIRES_IN` | Tempo de expiração do token | N | `7d` |
 | `ADMIN_EMAILS` | E-mails com acesso ao painel de admin (`/admin/*`), separados por vírgula | N | vazio (ninguém) |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Par de chaves do Web Push (`npm run vapid:generate` imprime um par novo) | N | vazio (push desligado) |
+| `VAPID_SUBJECT` | Contato exigido pelos serviços de push, ex: `mailto:voce@exemplo.com` | N | vazio (push desligado) |
+| `CRON_SECRET` | Segredo do job de notificações (header `x-cron-secret`) | N | vazio (rota responde 503) |
 
 ---
 
@@ -109,6 +112,42 @@ npm run backfill:merchant-key             # grava (BATCH_SIZE=1000 por padrão)
 O script usa o `DATABASE_URL` do ambiente, é idempotente (só mexe em linhas com
 `merchantKey` nulo) e pode ser interrompido e rodado de novo. Transações novas
 já são criadas com `merchantKey` pela própria API.
+
+### Plano do mês e semana (Fases 2 e 3)
+
+As migrations `20261101120000_fase2_planejamento` e
+`20261101130000_fase3_semana_push` são só aditivas (tabelas novas, colunas
+nullable ou com default constante). Não há backfill: os 4 grupos de categoria
+padrão de cada conta são criados sob demanda pela API, na primeira vez que a
+pessoa abre o plano/lista os grupos/cria uma categoria.
+
+---
+
+## 🔔 Notificações push (job de hora em hora)
+
+Sem `VAPID_*` configuradas o push fica desligado (`GET /push/public-key`
+devolve `{ publicKey: null }`) e nada mais muda. Para ligar:
+
+1. `npm run vapid:generate` — só imprime um par novo; copie para
+   `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` no serviço da API (a pública também
+   vai pro front, mas ele pode buscá-la em `GET /push/public-key`).
+2. Defina `VAPID_SUBJECT=mailto:...` e um `CRON_SECRET` longo e aleatório
+   (ex: `openssl rand -base64 32`).
+3. No Render, crie um **Cron Job** (não um Background Worker) com schedule
+   `0 * * * *` (de hora em hora, UTC) e o comando:
+
+   ```bash
+   curl -fsS -X POST "https://<sua-api>.onrender.com/internal/notifications/run" \
+        -H "x-cron-secret: $CRON_SECRET"
+   ```
+
+   com a mesma `CRON_SECRET` nas variáveis de ambiente do Cron Job.
+
+O job é idempotente (cada aviso é registrado em `NotificationLog` por
+pessoa + tipo + semana/mês antes de enviar), só envia entre 8h e 21h de
+Brasília, respeita as preferências (`notificationPrefs` em `PUT /settings`) e
+manda no máximo 3 avisos por pessoa por semana. Inscrições que respondem
+404/410 são apagadas. Resposta: `{ configured, quietHours, usersEvaluated, sent }`.
 
 ---
 

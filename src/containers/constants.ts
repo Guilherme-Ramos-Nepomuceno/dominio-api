@@ -15,6 +15,7 @@ export const TOKENS = {
     CategoryGroupRepository: 'CategoryGroupRepository',
     PlanRepository: 'PlanRepository',
     WishRepository: 'WishRepository',
+    PushRepository: 'PushRepository',
 
     // Services
     AuthService: 'AuthService',
@@ -39,6 +40,9 @@ export const TOKENS = {
     CategoryGroupService: 'CategoryGroupService',
     PlanService: 'PlanService',
     WishService: 'WishService',
+    PushSender: 'PushSender',
+    PushService: 'PushService',
+    NotificationService: 'NotificationService',
 
     // Controllers - Auth
     RegisterController: 'RegisterController',
@@ -109,6 +113,13 @@ export const TOKENS = {
     ReorderWishesController: 'ReorderWishesController',
     GetWishCandidatesController: 'GetWishCandidatesController',
     BuyWishController: 'BuyWishController',
+    GetWeekController: 'GetWeekController',
+    GetClosingSummaryController: 'GetClosingSummaryController',
+    ClosePlanController: 'ClosePlanController',
+    GetPushPublicKeyController: 'GetPushPublicKeyController',
+    SubscribePushController: 'SubscribePushController',
+    UnsubscribePushController: 'UnsubscribePushController',
+    RunNotificationsController: 'RunNotificationsController',
 
     // Controllers - Invoice
     GetInvoiceController: 'GetInvoiceController',

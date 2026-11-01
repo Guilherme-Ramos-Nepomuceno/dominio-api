@@ -1,5 +1,11 @@
 import { z } from 'zod'
 
+// Variável opcional: vazia conta como ausente (o .env.example deixa em branco).
+const optionalString = z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim() ? v.trim() : undefined))
+
 export const envSchema = z.object({
     DATABASE_URL: z.string().url(),
     // Segredo curto permite forjar tokens por força bruta (ex: `openssl rand -base64 48`).
@@ -28,6 +34,15 @@ export const envSchema = z.object({
         .string()
         .default('')
         .transform((v) => v.split(',').map((email) => email.trim().toLowerCase()).filter(Boolean)),
+    // Web Push (notificações da semana/plano) — opcionais: sem as três chaves,
+    // o push fica desligado (GET /push/public-key devolve null) sem quebrar
+    // nada. Gerar um par com `npm run vapid:generate`. SUBJECT = mailto:...
+    VAPID_PUBLIC_KEY: optionalString,
+    VAPID_PRIVATE_KEY: optionalString,
+    VAPID_SUBJECT: optionalString,
+    // Segredo do job de notificações (header x-cron-secret em
+    // POST /internal/notifications/run). Sem ele, a rota responde 503.
+    CRON_SECRET: optionalString,
 })
 
 export const env = envSchema.parse(process.env)

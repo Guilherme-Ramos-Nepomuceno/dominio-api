@@ -12,7 +12,8 @@ import { SuggestCategoryController } from '../controllers/categorization.control
 import { TrackEventController } from '../controllers/event.controller'
 import { GetAdminMeController, GetAdminMetricsController, ListAdminEventsController } from '../controllers/admin.controller'
 import { ListCategoryGroupsController, UpdateCategoryGroupController } from '../controllers/category-group.controller'
-import { GetPlanController, UpdatePlanController, ConfirmPlanController } from '../controllers/plan.controller'
+import { GetPlanController, UpdatePlanController, ConfirmPlanController, GetWeekController, GetClosingSummaryController, ClosePlanController } from '../controllers/plan.controller'
+import { GetPushPublicKeyController, SubscribePushController, UnsubscribePushController, RunNotificationsController } from '../controllers/push.controller'
 import {
     ListWishesController,
     CreateWishController,
@@ -124,6 +125,15 @@ container.register(TOKENS.DeleteWishController, { useClass: DeleteWishController
 container.register(TOKENS.ReorderWishesController, { useClass: ReorderWishesController })
 container.register(TOKENS.GetWishCandidatesController, { useClass: GetWishCandidatesController })
 container.register(TOKENS.BuyWishController, { useClass: BuyWishController })
+container.register(TOKENS.GetWeekController, { useClass: GetWeekController })
+container.register(TOKENS.GetClosingSummaryController, { useClass: GetClosingSummaryController })
+container.register(TOKENS.ClosePlanController, { useClass: ClosePlanController })
+
+// Push / notificações
+container.register(TOKENS.GetPushPublicKeyController, { useClass: GetPushPublicKeyController })
+container.register(TOKENS.SubscribePushController, { useClass: SubscribePushController })
+container.register(TOKENS.UnsubscribePushController, { useClass: UnsubscribePushController })
+container.register(TOKENS.RunNotificationsController, { useClass: RunNotificationsController })
 
 // Invoice
 container.register(TOKENS.GetInvoiceController, { useClass: GetInvoiceController })

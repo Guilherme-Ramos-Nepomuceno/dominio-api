@@ -14,6 +14,9 @@ export const expressRouteAdapter = (controller: Controller) => {
             id: req.params?.id,
             // Presente só em rotas com upload (multer) — ex: import de extrato.
             file: (req as any).file,
+            // Usado por poucas rotas (ex: x-cron-secret do job de notificações,
+            // user-agent da inscrição push).
+            headers: req.headers || {},
         }
 
         try {

@@ -12,6 +12,7 @@ export interface UpdateSettingDTO {
     spendingGoal?: number
     firstDayOfWeek?: number
     monthStartDay?: number
+    notificationPrefs?: { weekStart?: boolean; weekly80?: boolean; monthPlan?: boolean }
     categoryGoals?: CategoryGoalDTO[]
 }
 

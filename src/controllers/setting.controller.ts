@@ -14,7 +14,7 @@ export class GetSettingController implements Controller {
 
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
-            const result = await this.settingService.get(request.userId!)
+            const result = await this.settingService.get(request.userId!, request.baseUserId ?? request.userId!)
             return ok(result)
         } catch (error: any) {
             if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }
@@ -35,7 +35,7 @@ export class UpsertSettingController implements Controller {
             const parsed = updateSettingSchema.safeParse(request.body)
             if (!parsed.success) throw new ValidationException(parsed.error.issues)
 
-            const result = await this.settingService.upsert(request.userId!, parsed.data)
+            const result = await this.settingService.upsert(request.userId!, parsed.data, request.baseUserId ?? request.userId!)
             return ok(result)
         } catch (error: any) {
             if (error instanceof ValidationException) throw error

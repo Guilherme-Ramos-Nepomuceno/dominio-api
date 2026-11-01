@@ -43,7 +43,7 @@ describe('Setting Controllers', () => {
 
             expect(response.statusCode).toBe(200)
             expect(response.body).toEqual(mockSetting)
-            expect(mockSettingService.get).toHaveBeenCalledWith('user-id')
+            expect(mockSettingService.get).toHaveBeenCalledWith('user-id', 'user-id')
         })
 
         it('should return service error status code if provided', async () => {
@@ -83,7 +83,7 @@ describe('Setting Controllers', () => {
             const response = await sut.handle(request)
 
             expect(response.statusCode).toBe(200)
-            expect(mockSettingService.upsert).toHaveBeenCalledWith('user-id', request.body)
+            expect(mockSettingService.upsert).toHaveBeenCalledWith('user-id', request.body, 'user-id')
         })
 
         it('should throw ValidationException on invalid body', async () => {

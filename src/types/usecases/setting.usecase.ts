@@ -17,6 +17,7 @@ export interface UpdateSettingDTO {
 }
 
 export interface ISettingUseCase {
-    get(userId: string): Promise<Setting>
-    upsert(userId: string, data: UpdateSettingDTO): Promise<Setting>
+    // baseUserId = quem fez login; notificationPrefs são lidas/gravadas nele.
+    get(userId: string, baseUserId?: string): Promise<Setting>
+    upsert(userId: string, data: UpdateSettingDTO, baseUserId?: string): Promise<Setting>
 }

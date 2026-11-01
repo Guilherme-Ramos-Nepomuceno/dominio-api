@@ -10,6 +10,8 @@ export interface CreateCategoryDTO {
     // sistema (ensureSystemCategory no frontend) passam isso — categorias
     // comuns criadas pelo usuário nunca setam essa flag.
     excludedFromTotals?: boolean
+    // Grupo do plano do mês — só categoria de despesa.
+    groupId?: string | null
 }
 
 export interface ICategoryUseCase {

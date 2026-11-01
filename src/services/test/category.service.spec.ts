@@ -81,7 +81,7 @@ describe('CategoryService', () => {
 
             const result = await sut.create('user-id', input)
 
-            expect(mockCategoryRepository.create).toHaveBeenCalledWith({ ...input, userId: 'user-id' })
+            expect(mockCategoryRepository.create).toHaveBeenCalledWith({ ...input, groupId: null, userId: 'user-id' })
             expect(result).toEqual(mockCategory)
         })
     })

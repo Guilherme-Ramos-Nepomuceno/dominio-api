@@ -6,4 +6,7 @@ export const categorySchema = z.object({
     type: z.enum(['INCOME', 'EXPENSE']),
     icon: z.string().optional(),
     excludedFromTotals: z.boolean().optional(),
+    // Grupo do plano do mês (só despesa). Ausente na criação de despesa = vai
+    // pra Estilo de vida; null tira do grupo.
+    groupId: z.string().min(1).nullable().optional(),
 })

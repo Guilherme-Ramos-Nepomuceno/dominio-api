@@ -214,9 +214,9 @@ describe('PlanService', () => {
             // Grupo Desejos sem categorias planejáveis.
             expect(plan.groups.find((g) => g.kind === 'WISHES')!.categories).toEqual([])
 
-            // 5000 − (600 + 1700 + 0)
-            expect(plan.freeMargin).toBe(2700)
-            expect(plan.leftover).toBe(2700)
+            // 5000 − (600 + 1700 + 0) − 45 sem categoria (consome a margem até ser classificado)
+            expect(plan.freeMargin).toBe(2655)
+            expect(plan.leftover).toBe(2655)
         })
 
         it('sem receita no período usa o teto de gastos (spendingGoal) como orçamento', async () => {
@@ -326,9 +326,33 @@ describe('PlanService', () => {
 
             const [data, categories] = planRepo.createPlan.mock.calls[0]
             expect(data).toMatchObject({ userId: 'user-id', year: 2026, month: 11, status: 'DRAFT', weeklyLimitEnabled: true })
+            // Proposta sem receita = teto de gastos, origem MANUAL (valor fixo).
+            expect(data).toMatchObject({ budgetAmount: 4000, budgetSource: 'MANUAL' })
             expect(categories.map((c) => c.categoryId).sort()).toEqual(['c-invest', 'c-lazer', 'c-mercado', 'c-velha'])
             expect(planRepo.updatePlan).toHaveBeenCalledWith('plan-1', { budgetAmount: 4200, budgetSource: 'MANUAL' })
             expect(planRepo.upsertPlanCategories).toHaveBeenCalledWith('plan-1', [{ categoryId: 'c-lazer', plannedVariable: 300.46 }])
+        })
+
+        it('budgetSource INCOME sem budgetAmount volta pra renda prevista (budgetAmount null)', async () => {
+            planRepo.findPlan.mockResolvedValue(savedPlan() as any)
+            await sut.updatePlan('user-id', 2026, 11, { budgetSource: 'INCOME' }, NOW)
+            expect(planRepo.updatePlan).toHaveBeenCalledWith('plan-1', { budgetAmount: null, budgetSource: 'INCOME' })
+
+            planRepo.updatePlan.mockClear()
+            await sut.updatePlan('user-id', 2026, 11, { budgetSource: 'INCOME', budgetAmount: 1234 }, NOW)
+            expect(planRepo.updatePlan).toHaveBeenCalledWith('plan-1', { budgetAmount: null, budgetSource: 'INCOME' })
+        })
+
+        it('plano com origem renda (budgetAmount null) usa a receita prevista como orçamento', async () => {
+            planRepo.findPlan.mockResolvedValue(savedPlan({ budgetAmount: null, budgetSource: 'INCOME' }) as any)
+            statsRepo.getTransactionsInPeriod.mockResolvedValueOnce([
+                tx({ type: 'INCOME', categoryId: 'c-salario', category: { type: 'INCOME' }, amount: 3000, date: new Date(2026, 10, 5, 12) }),
+            ])
+            const plan = await sut.getPlan('user-id', 2026, 11, NOW)
+            expect(plan.budgetAmount).toBeNull()
+            expect(plan.budgetSource).toBe('INCOME')
+            // 3000 − 500 planejado de Mercado
+            expect(plan.freeMargin).toBe(2500)
         })
 
         it('budgetAmount null volta a usar a receita', async () => {

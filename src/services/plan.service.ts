@@ -278,8 +278,13 @@ export class PlanService implements IPlanUseCase {
             g.planned = round2(g.committed + g.plannedVariable)
         }
 
+        // Lançamento sem categoria consome a margem livre até ser classificado
+        // (aí passa a contar no gasto da categoria/grupo).
         const effectiveBudget = budgetAmount ?? suggestedBudget
-        const freeMargin = round2(effectiveBudget - groups.filter((g) => g.kind !== 'WISHES').reduce((sum, g) => sum + g.planned, 0))
+        const uncategorizedSpent = (spending.get(UNCATEGORIZED_KEY) ?? empty).spent
+        const freeMargin = round2(
+            effectiveBudget - groups.filter((g) => g.kind !== 'WISHES').reduce((sum, g) => sum + g.planned, 0) - uncategorizedSpent,
+        )
 
         const wishInputs = ctx.wishes.map((w) => ({
             id: w.id,
@@ -310,7 +315,7 @@ export class PlanService implements IPlanUseCase {
             suggestedBudget,
             weeklyLimitEnabled,
             groups,
-            uncategorized: { spent: (spending.get(UNCATEGORIZED_KEY) ?? empty).spent },
+            uncategorized: { spent: uncategorizedSpent },
             freeMargin,
             wishes,
             wishesPlanned,
@@ -337,7 +342,9 @@ export class PlanService implements IPlanUseCase {
                     month: ctx.month,
                     periodStart: ctx.period.start,
                     periodEnd: ctx.period.end,
-                    budgetAmount: proposal.budgetAmount,
+                    // Origem "renda": guarda null pra acompanhar a receita prevista
+                    // do período (que muda conforme entram receitas), não uma foto.
+                    budgetAmount: proposal.budgetSource === 'INCOME' ? null : proposal.budgetAmount,
                     budgetSource: proposal.budgetSource,
                     status: 'DRAFT',
                     weeklyLimitEnabled: proposal.weeklyLimitEnabled,
@@ -371,7 +378,12 @@ export class PlanService implements IPlanUseCase {
         const plan = await this.ensurePlan(ctx)
 
         const update: Prisma.MonthPlanUncheckedUpdateInput = {}
-        if (data.budgetAmount !== undefined) {
+        if (data.budgetSource === 'INCOME') {
+            // Voltar pra renda prevista = orçamento acompanha suggestedBudget,
+            // mesmo que venha um valor junto (ou nenhum).
+            update.budgetAmount = null
+            update.budgetSource = 'INCOME'
+        } else if (data.budgetAmount !== undefined) {
             update.budgetAmount = data.budgetAmount === null ? null : round2(data.budgetAmount)
             // Sem origem explícita: valor digitado = MANUAL; null = volta pra receita.
             update.budgetSource = data.budgetSource ?? (data.budgetAmount === null ? 'INCOME' : 'MANUAL')

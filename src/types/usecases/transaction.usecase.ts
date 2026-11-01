@@ -1,5 +1,6 @@
 import { TransactionStatus, CategorizedBy } from '@prisma/client'
 import { TransactionWithDetails } from '../protocols/transaction-repository.protocol'
+import { RuleSuggestion, RuleConflict } from './categorization.usecase'
 
 export interface CreateTransactionDTO {
     description: string
@@ -59,7 +60,9 @@ export interface ITransactionUseCase {
     create(userId: string, data: CreateTransactionDTO): Promise<TransactionWithDetails>
     findAll(userId: string, filters: TransactionFiltersDTO): Promise<TransactionWithDetails[]>
     findById(userId: string, id: string): Promise<TransactionWithDetails>
-    update(userId: string, id: string, data: Partial<CreateTransactionDTO>): Promise<TransactionWithDetails>
+    // Trocou a categoria na mão: pode vir `ruleSuggestion` (vira regra?) ou
+    // `ruleConflict` (o lançamento estava numa regra — atualiza a regra?).
+    update(userId: string, id: string, data: Partial<CreateTransactionDTO>): Promise<TransactionWithDetails & { ruleSuggestion?: RuleSuggestion; ruleConflict?: RuleConflict }>
     delete(userId: string, id: string): Promise<any>
     deleteAll(userId: string): Promise<{ deletedCount: number }>
     markAsPaid(userId: string, transactionId: string, cardId?: string, confirmDate?: string): Promise<TransactionWithDetails>

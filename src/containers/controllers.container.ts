@@ -13,6 +13,14 @@ import { TrackEventController } from '../controllers/event.controller'
 import { GetAdminMeController, GetAdminMetricsController, ListAdminEventsController } from '../controllers/admin.controller'
 import { ListCategoryGroupsController, UpdateCategoryGroupController } from '../controllers/category-group.controller'
 import { GetPlanController, UpdatePlanController, ConfirmPlanController, GetWeekController, GetClosingSummaryController, ClosePlanController } from '../controllers/plan.controller'
+import {
+    ListCategoryRulesController,
+    CreateCategoryRuleController,
+    UpdateCategoryRuleController,
+    DeleteCategoryRuleController,
+    GetPluggyCategoryMapController,
+    SetPluggyCategoryMapController,
+} from '../controllers/category-rule.controller'
 import { GetPushPublicKeyController, SubscribePushController, UnsubscribePushController, RunNotificationsController } from '../controllers/push.controller'
 import {
     ListWishesController,
@@ -134,6 +142,14 @@ container.register(TOKENS.GetPushPublicKeyController, { useClass: GetPushPublicK
 container.register(TOKENS.SubscribePushController, { useClass: SubscribePushController })
 container.register(TOKENS.UnsubscribePushController, { useClass: UnsubscribePushController })
 container.register(TOKENS.RunNotificationsController, { useClass: RunNotificationsController })
+
+// Categorização automática
+container.register(TOKENS.ListCategoryRulesController, { useClass: ListCategoryRulesController })
+container.register(TOKENS.CreateCategoryRuleController, { useClass: CreateCategoryRuleController })
+container.register(TOKENS.UpdateCategoryRuleController, { useClass: UpdateCategoryRuleController })
+container.register(TOKENS.DeleteCategoryRuleController, { useClass: DeleteCategoryRuleController })
+container.register(TOKENS.GetPluggyCategoryMapController, { useClass: GetPluggyCategoryMapController })
+container.register(TOKENS.SetPluggyCategoryMapController, { useClass: SetPluggyCategoryMapController })
 
 // Invoice
 container.register(TOKENS.GetInvoiceController, { useClass: GetInvoiceController })

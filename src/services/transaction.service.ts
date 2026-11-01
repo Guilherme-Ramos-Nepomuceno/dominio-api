@@ -8,6 +8,7 @@ import { ICategoryRepository } from '../types/protocols/category-repository.prot
 import { IInvoiceUseCase } from '../types/usecases/invoice.usecase'
 import { ISettingRepository } from '../types/protocols/setting-repository.protocol'
 import { getPlanPeriod, normalizeMonthStartDay } from '../utils/plan-period'
+import { ICategorizationUseCase, RuleSuggestion, RuleConflict } from '../types/usecases/categorization.usecase'
 import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
 import { normalizeMerchantKey } from '../utils/merchant-key'
@@ -48,6 +49,8 @@ export class TransactionService implements ITransactionUseCase {
         // container é sempre injetado.
         @inject(TOKENS.SettingRepository)
         private settingRepository?: ISettingRepository,
+        @inject(TOKENS.CategorizationService)
+        private categorizationService?: ICategorizationUseCase,
     ) { }
 
     // Compras no crédito (cartão só-crédito, ou combinado com o lado crédito
@@ -65,7 +68,23 @@ export class TransactionService implements ITransactionUseCase {
 
     async create(userId: string, data: CreateTransactionDTO): Promise<TransactionWithDetails> {
         const invoiceId = await this.resolveInvoiceId(data)
-        return this.transactionRepository.create({ ...withDerivedFields(data), userId, invoiceId })
+
+        // Sem categoria (registro rápido, importação, fila da Pluggy): aplica
+        // sozinha só a sugestão de confiança alta — regra do comerciante ou a
+        // mesma descrição já classificada antes. O resto continua na caixa de
+        // entrada. categorizedBy = a fonte, pro front mostrar "automático" e
+        // permitir desfazer (PUT { categoryId: null }).
+        let auto: { categoryId: string; categorizedBy: CategorizedBy } | null = null
+        if (!data.categoryId && this.categorizationService) {
+            auto = await this.categorizationService.autoCategorize(userId, {
+                description: data.originalDescription || data.description,
+                type: data.type,
+                amount: data.amount,
+            })
+        }
+
+        const prepared = auto ? { ...data, categoryId: auto.categoryId, categorizedBy: auto.categorizedBy } : data
+        return this.transactionRepository.create({ ...withDerivedFields(prepared), userId, invoiceId })
     }
 
     // Se `userId` for a conta do casal, agrega às próprias transações dela as
@@ -121,7 +140,11 @@ export class TransactionService implements ITransactionUseCase {
         throw new AppError('Transação não encontrada', 404)
     }
 
-    async update(userId: string, id: string, data: Partial<CreateTransactionDTO>): Promise<TransactionWithDetails> {
+    async update(
+        userId: string,
+        id: string,
+        data: Partial<CreateTransactionDTO>,
+    ): Promise<TransactionWithDetails & { ruleSuggestion?: RuleSuggestion; ruleConflict?: RuleConflict }> {
         const current = await this.findById(userId, id)
 
         // Só recalcula a fatura se a data, o cartão ou o lado crédito/débito
@@ -152,7 +175,30 @@ export class TransactionService implements ITransactionUseCase {
         }
 
         const updateData = { ...rest, ...derived }
-        return this.transactionRepository.update(id, invoiceId !== undefined ? { ...updateData, invoiceId } : updateData)
+        const updated = await this.transactionRepository.update(id, invoiceId !== undefined ? { ...updateData, invoiceId } : updateData)
+
+        // Aprendizado: trocou a categoria na mão.
+        const categoryChanged = data.categoryId !== undefined && data.categoryId !== current.categoryId
+        if (!categoryChanged || !data.categoryId || derived.categorizedBy !== 'MANUAL' || !this.categorizationService) return updated
+
+        // Estava numa regra → pergunta se atualiza a regra (em vez de sugerir outra).
+        if (current.categorizedBy === 'RULE') {
+            const ruleConflict = await this.categorizationService.ruleConflictFor(userId, {
+                merchantKey: current.merchantKey,
+                amount: Number(current.amount),
+                categoryId: current.categoryId,
+                type: current.type,
+            })
+            if (ruleConflict) return { ...updated, ruleConflict }
+        }
+
+        const ruleSuggestion = await this.categorizationService.ruleSuggestionFor(
+            userId,
+            updated.merchantKey ?? current.merchantKey,
+            data.categoryId,
+            updated.description,
+        )
+        return ruleSuggestion ? { ...updated, ruleSuggestion } : updated
     }
 
     async delete(userId: string, id: string): Promise<void> {

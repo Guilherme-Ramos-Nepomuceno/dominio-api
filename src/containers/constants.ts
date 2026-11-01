@@ -16,6 +16,8 @@ export const TOKENS = {
     PlanRepository: 'PlanRepository',
     WishRepository: 'WishRepository',
     PushRepository: 'PushRepository',
+    CategoryRuleRepository: 'CategoryRuleRepository',
+    PluggyCategoryMapRepository: 'PluggyCategoryMapRepository',
 
     // Services
     AuthService: 'AuthService',
@@ -43,6 +45,7 @@ export const TOKENS = {
     PushSender: 'PushSender',
     PushService: 'PushService',
     NotificationService: 'NotificationService',
+    CategoryRuleService: 'CategoryRuleService',
 
     // Controllers - Auth
     RegisterController: 'RegisterController',
@@ -120,6 +123,14 @@ export const TOKENS = {
     SubscribePushController: 'SubscribePushController',
     UnsubscribePushController: 'UnsubscribePushController',
     RunNotificationsController: 'RunNotificationsController',
+
+    // Controllers - Categorização automática
+    ListCategoryRulesController: 'ListCategoryRulesController',
+    CreateCategoryRuleController: 'CreateCategoryRuleController',
+    UpdateCategoryRuleController: 'UpdateCategoryRuleController',
+    DeleteCategoryRuleController: 'DeleteCategoryRuleController',
+    GetPluggyCategoryMapController: 'GetPluggyCategoryMapController',
+    SetPluggyCategoryMapController: 'SetPluggyCategoryMapController',
 
     // Controllers - Invoice
     GetInvoiceController: 'GetInvoiceController',

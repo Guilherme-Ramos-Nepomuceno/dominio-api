@@ -1,15 +1,25 @@
 import { injectable, inject } from 'tsyringe'
+import { Category, CategoryRule } from '@prisma/client'
 import { TOKENS } from '../containers/constants'
+import { AppError } from '../errors/AppError'
 import { ITransactionRepository } from '../types/protocols/transaction-repository.protocol'
 import { ICategoryRepository } from '../types/protocols/category-repository.protocol'
+import { ICategoryRuleRepository, IPluggyCategoryMapRepository } from '../types/protocols/category-rule-repository.protocol'
 import {
     ICategorizationUseCase,
     CategorySuggestion,
     SuggestionInput,
     SuggestionResult,
+    AutoCategory,
+    RuleSuggestion,
+    RuleConflict,
+    PluggyCategoryMapEntryDTO,
 } from '../types/usecases/categorization.usecase'
 import { normalizeMerchantKey } from '../utils/merchant-key'
 import { extractMerchantPrefix } from '../utils/merchant-prefix'
+import { selectRule, RuleCandidate } from '../utils/category-rules'
+import { lookupMerchantCategory, CANONICAL_SYNONYMS, findCategoryByNames } from '../utils/merchant-dictionary'
+import { defaultNamesForPluggyCategory, normalizePluggyCategory, DEFAULT_PLUGGY_CATEGORIES } from '../utils/pluggy-category-defaults'
 
 // Janela do histórico por comerciante — hábito de 2 anos atrás (ex: academia
 // que a pessoa trocou) não deve pesar igual ao de agora.
@@ -23,6 +33,9 @@ const FREQUENT_LIMIT = 3
 // Teto de linhas lidas pra calcular as "mais usadas" — 90 dias de uma conta
 // normal ficam bem abaixo disso; só protege contra conta com volume absurdo.
 const FREQUENT_SCAN_LIMIT = 2000
+
+// Quantas classificações manuais iguais seguidas viram sugestão de regra.
+const RULE_SUGGESTION_STREAK = 2
 
 // Dia da semana/hora no fuso do Brasil — o servidor roda em UTC, e "almoço de
 // terça" tem que ser terça ao meio-dia pra pessoa, não pro servidor.
@@ -46,13 +59,28 @@ function topByCount(ids: string[]): string[] {
         .map(([id]) => id)
 }
 
+function toCandidate(rule: CategoryRule): RuleCandidate & { rule: CategoryRule } {
+    return {
+        id: rule.id,
+        merchantKey: rule.merchantKey,
+        categoryId: rule.categoryId,
+        minAmount: rule.minAmount === null ? null : Number(rule.minAmount),
+        maxAmount: rule.maxAmount === null ? null : Number(rule.maxAmount),
+        createdAt: rule.createdAt,
+        rule,
+    }
+}
+
 // Única fonte de sugestão de categoria (import de extrato, fila da Pluggy,
-// lançamento rápido). Ordem:
-//   (a) HISTORY  — a mesma descrição crua já foi classificada antes;
-//   (b) MERCHANT — o mesmo comerciante (merchantKey) já foi classificado
+// lançamento rápido, caixa de entrada). Ordem:
+//   (1) RULE       — regra do comerciante (com faixa de valor, se houver) — HIGH;
+//   (2) HISTORY    — a mesma descrição crua já foi classificada antes — HIGH;
+//   (3) MERCHANT   — o mesmo comerciante (merchantKey) já foi classificado
 //       (categoria mais frequente nos últimos 6 meses);
-//   (c) MERCHANT/LOW — o mesmo prefixo de adquirente antes do "*" (fallback
-//       antigo, mantido pra quem ainda não tem merchantKey preenchido).
+//   (4) MERCHANT/LOW — o mesmo prefixo de adquirente antes do "*";
+//   (5) PLUGGY     — categoria da Pluggy mapeada (aprendida ou padrão) — MEDIUM;
+//   (6) DICTIONARY — comerciante conhecido do dicionário — LOW.
+// Só RULE e HISTORY (HIGH) são aplicadas sozinhas em lançamento novo.
 @injectable()
 export class CategorizationService implements ICategorizationUseCase {
     constructor(
@@ -60,6 +88,12 @@ export class CategorizationService implements ICategorizationUseCase {
         private transactionRepository: ITransactionRepository,
         @inject(TOKENS.CategoryRepository)
         private categoryRepository: ICategoryRepository,
+        // Opcionais só pra não obrigar todo teste antigo a montar os mocks —
+        // no container são sempre injetados.
+        @inject(TOKENS.CategoryRuleRepository)
+        private categoryRuleRepository?: ICategoryRuleRepository,
+        @inject(TOKENS.PluggyCategoryMapRepository)
+        private pluggyCategoryMapRepository?: IPluggyCategoryMapRepository,
     ) { }
 
     async suggestMany(userId: string, items: SuggestionInput[], now: Date = new Date()): Promise<SuggestionResult[]> {
@@ -74,13 +108,17 @@ export class CategorizationService implements ICategorizationUseCase {
             const prefix = extractMerchantPrefix(description)
             if (prefix) prefixByDescription.set(description, prefix)
         }
+        const merchantKeys = Array.from(new Set(merchantKeyByDescription.values()))
+        const hasPluggyCategories = items.some((i) => i.pluggyCategory)
 
         const since = new Date(now.getTime() - MERCHANT_WINDOW_DAYS * 24 * 60 * 60 * 1000)
-        const [history, merchantCounts, prefixMatches, categories] = await Promise.all([
+        const [history, merchantCounts, prefixMatches, categories, rules, pluggyMaps] = await Promise.all([
             this.transactionRepository.findMostRecentByOriginalDescriptions(userId, descriptions),
-            this.transactionRepository.countCategoriesByMerchantKeys(userId, Array.from(new Set(merchantKeyByDescription.values())), since),
+            this.transactionRepository.countCategoriesByMerchantKeys(userId, merchantKeys, since),
             this.transactionRepository.findMostRecentByDescriptionPrefixes(userId, Array.from(new Set(prefixByDescription.values()))),
             this.categoryRepository.findAll(userId),
+            this.categoryRuleRepository?.findByMerchantKeys(userId, merchantKeys) ?? Promise.resolve([]),
+            hasPluggyCategories && this.pluggyCategoryMapRepository ? this.pluggyCategoryMapRepository.findByUserId(userId) : Promise.resolve([]),
         ])
 
         // Só sugere categoria que ainda existe na conta e que é do mesmo tipo
@@ -93,20 +131,28 @@ export class CategorizationService implements ICategorizationUseCase {
         }
 
         const prefixMap = new Map(prefixMatches.map((p) => [p.prefix, p.categoryId]))
+        const ruleCandidates = rules.map(toCandidate)
+        const learnedPluggy = new Map(pluggyMaps.map((m) => [normalizePluggyCategory(m.pluggyCategory), m.categoryId]))
 
         return items.map((item): SuggestionResult => {
             const sameDescription = history.filter((h) => h.originalDescription === item.description)
             // O nome é reaproveitado no match exato, independente do tipo.
             const suggestedDescription = sameDescription[0]?.description ?? null
+            const merchantKey = merchantKeyByDescription.get(item.description)
 
-            // (a) HISTORY
+            // (1) RULE
+            const rule = selectRule(ruleCandidates, merchantKey, item.amount, (r) => isUsable(r.categoryId, item.type))
+            if (rule) {
+                return { suggestion: { categoryId: rule.categoryId, source: 'RULE', confidence: 'HIGH', ruleId: rule.id }, suggestedDescription }
+            }
+
+            // (2) HISTORY
             const exact = sameDescription.find((h) => (!item.type || h.type === item.type) && isUsable(h.categoryId, item.type))
             if (exact) {
                 return { suggestion: { categoryId: exact.categoryId, source: 'HISTORY', confidence: 'HIGH' }, suggestedDescription }
             }
 
-            // (b) MERCHANT
-            const merchantKey = merchantKeyByDescription.get(item.description)
+            // (3) MERCHANT
             if (merchantKey) {
                 const totals = new Map<string, number>()
                 let total = 0
@@ -125,11 +171,27 @@ export class CategorizationService implements ICategorizationUseCase {
                 }
             }
 
-            // (c) prefixo do adquirente — sinal mais fraco
+            // (4) prefixo do adquirente — sinal mais fraco
             const prefix = prefixByDescription.get(item.description)
             const prefixCategoryId = prefix ? prefixMap.get(prefix) : undefined
             if (prefixCategoryId && isUsable(prefixCategoryId, item.type)) {
                 return { suggestion: { categoryId: prefixCategoryId, source: 'MERCHANT', confidence: 'LOW' }, suggestedDescription }
+            }
+
+            // (5) PLUGGY — mapa aprendido na fila, senão o padrão por nome
+            if (item.pluggyCategory) {
+                const learned = learnedPluggy.get(normalizePluggyCategory(item.pluggyCategory))
+                const categoryId = learned && isUsable(learned, item.type)
+                    ? learned
+                    : findCategoryByNames(categories, defaultNamesForPluggyCategory(item.pluggyCategory), item.type ?? 'EXPENSE')?.id
+                if (categoryId) return { suggestion: { categoryId, source: 'PLUGGY', confidence: 'MEDIUM' }, suggestedDescription }
+            }
+
+            // (6) DICTIONARY — só despesa (o dicionário é de onde se gasta)
+            if (!item.type || item.type === 'EXPENSE') {
+                const canonical = lookupMerchantCategory(merchantKey)
+                const category = canonical ? findCategoryByNames(categories, CANONICAL_SYNONYMS[canonical], 'EXPENSE') : null
+                if (category) return { suggestion: { categoryId: category.id, source: 'DICTIONARY', confidence: 'LOW' }, suggestedDescription }
             }
 
             return { suggestion: null, suggestedDescription }
@@ -171,5 +233,94 @@ export class CategorizationService implements ICategorizationUseCase {
         }
 
         return result
+    }
+
+    // --- Aplicação automática e aprendizado (Fase 4) ---
+
+    async autoCategorize(userId: string, input: SuggestionInput): Promise<AutoCategory | null> {
+        if (!input.description?.trim()) return null
+        const [result] = await this.suggestMany(userId, [input])
+        const suggestion = result?.suggestion
+        if (!suggestion || suggestion.confidence !== 'HIGH') return null
+        if (suggestion.source !== 'RULE' && suggestion.source !== 'HISTORY') return null
+
+        if (suggestion.ruleId) await this.recordRuleHits([suggestion.ruleId])
+        return { categoryId: suggestion.categoryId, categorizedBy: suggestion.source, ...(suggestion.ruleId && { ruleId: suggestion.ruleId }) }
+    }
+
+    async recordRuleHits(ruleIds: string[]): Promise<void> {
+        if (ruleIds.length === 0 || !this.categoryRuleRepository) return
+        await this.categoryRuleRepository.incrementHits(ruleIds)
+    }
+
+    async ruleSuggestionFor(userId: string, merchantKey: string | null, categoryId: string, label: string): Promise<RuleSuggestion | null> {
+        if (!merchantKey || !this.categoryRuleRepository) return null
+        const existing = await this.categoryRuleRepository.findByMerchantKeys(userId, [merchantKey])
+        if (existing.length > 0) return null
+
+        // Inclui a classificação que acabou de ser gravada (já é MANUAL no banco).
+        const last = await this.transactionRepository.findLastManualByMerchantKey(userId, merchantKey, RULE_SUGGESTION_STREAK)
+        if (last.length < RULE_SUGGESTION_STREAK || last.some((t) => t.categoryId !== categoryId)) return null
+
+        return { merchantKey, categoryId, label }
+    }
+
+    async ruleConflictFor(
+        userId: string,
+        transaction: { merchantKey: string | null; amount: number; categoryId: string | null; type: 'INCOME' | 'EXPENSE' },
+    ): Promise<RuleConflict | null> {
+        if (!transaction.merchantKey || !transaction.categoryId || !this.categoryRuleRepository) return null
+        const rules = await this.categoryRuleRepository.findByMerchantKeys(userId, [transaction.merchantKey])
+        // A regra que categorizou: a que valeria pra esse valor e aponta pra
+        // categoria que o lançamento tinha.
+        const rule = selectRule(rules.map(toCandidate), transaction.merchantKey, transaction.amount, (r) => r.categoryId === transaction.categoryId)
+        if (!rule) return null
+        return { ruleId: rule.id, merchantKey: rule.merchantKey, categoryId: rule.categoryId }
+    }
+
+    // --- Mapa de categorias da Pluggy ---
+
+    async learnPluggyCategory(userId: string, pluggyCategory: string, categoryId: string): Promise<void> {
+        if (!this.pluggyCategoryMapRepository || !pluggyCategory.trim()) return
+        await this.pluggyCategoryMapRepository.upsert(userId, pluggyCategory.trim(), categoryId)
+    }
+
+    async listPluggyCategoryMap(userId: string): Promise<PluggyCategoryMapEntryDTO[]> {
+        const [learned, categories] = await Promise.all([
+            this.pluggyCategoryMapRepository?.findByUserId(userId) ?? Promise.resolve([]),
+            this.categoryRepository.findAll(userId),
+        ])
+        const entries: PluggyCategoryMapEntryDTO[] = learned.map((m) => ({ pluggyCategory: m.pluggyCategory, categoryId: m.categoryId, source: 'LEARNED' }))
+        const learnedKeys = new Set(learned.map((m) => normalizePluggyCategory(m.pluggyCategory)))
+
+        for (const name of DEFAULT_PLUGGY_CATEGORIES) {
+            if (learnedKeys.has(normalizePluggyCategory(name))) continue
+            const category = findCategoryByNames(categories as Category[], defaultNamesForPluggyCategory(name), 'EXPENSE')
+            entries.push({ pluggyCategory: name, categoryId: category?.id ?? null, source: 'DEFAULT' })
+        }
+        return entries.sort((a, b) => a.pluggyCategory.localeCompare(b.pluggyCategory))
+    }
+
+    // categoryId null = esquece o aprendido (volta pro padrão por nome).
+    async setPluggyCategoryMap(userId: string, pluggyCategory: string, categoryId: string | null): Promise<PluggyCategoryMapEntryDTO[]> {
+        if (!this.pluggyCategoryMapRepository) throw new AppError('Mapa de categorias indisponível', 500)
+        const name = pluggyCategory.trim()
+        if (!name) throw new AppError('Categoria da Pluggy inválida', 400)
+
+        if (categoryId) {
+            const category = await this.categoryRepository.findById(categoryId)
+            if (!category || category.userId !== userId) throw new AppError('Categoria não encontrada', 404)
+            // Mesmo registro se a Pluggy mandou com outra caixa/acentuação.
+            const existing = (await this.pluggyCategoryMapRepository.findByUserId(userId)).find(
+                (m) => normalizePluggyCategory(m.pluggyCategory) === normalizePluggyCategory(name),
+            )
+            await this.pluggyCategoryMapRepository.upsert(userId, existing?.pluggyCategory ?? name, categoryId)
+        } else {
+            const existing = (await this.pluggyCategoryMapRepository.findByUserId(userId)).filter(
+                (m) => normalizePluggyCategory(m.pluggyCategory) === normalizePluggyCategory(name),
+            )
+            for (const m of existing) await this.pluggyCategoryMapRepository.delete(userId, m.pluggyCategory)
+        }
+        return this.listPluggyCategoryMap(userId)
     }
 }

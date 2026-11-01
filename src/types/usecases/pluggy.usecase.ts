@@ -63,6 +63,10 @@ export interface PluggyPendingRowDTO {
     originalDescription: string
     suggestedDescription: string
     suggestedCategoryId: string | null
+    // De onde veio a sugestão (RULE/HISTORY/MERCHANT/PLUGGY/DICTIONARY) e a
+    // categoria crua da Pluggy — nulos em linha antiga.
+    suggestionSource: 'MANUAL' | 'RULE' | 'HISTORY' | 'MERCHANT' | 'PLUGGY' | 'DICTIONARY' | null
+    pluggyCategory: string | null
     description: string
     categoryId: string | null
     include: boolean

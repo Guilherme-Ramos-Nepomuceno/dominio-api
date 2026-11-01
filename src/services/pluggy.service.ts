@@ -48,6 +48,8 @@ function toPendingRowDTO(row: PluggyPendingWithMapping, manualMatch?: { descript
         originalDescription: row.originalDescription,
         suggestedDescription: row.suggestedDescription,
         suggestedCategoryId: row.suggestedCategoryId,
+        suggestionSource: row.suggestionSource ?? null,
+        pluggyCategory: row.pluggyCategory ?? null,
         description: row.description,
         categoryId: row.categoryId,
         include: row.include,
@@ -69,11 +71,16 @@ function toPendingRowDTO(row: PluggyPendingWithMapping, manualMatch?: { descript
 }
 
 // Categoria que chega na confirmação igual à sugerida no sync = sugestão
-// automática aceita como veio (PLUGGY); diferente = a pessoa escolheu (MANUAL).
-// Sem categoria, a origem fica nula de qualquer jeito (ver TransactionService).
-function categorizedByForPending(row: { suggestedCategoryId: string | null }, categoryId: string | null): CategorizedBy | undefined {
+// automática aceita como veio (a fonte da sugestão — RULE, HISTORY, PLUGGY...;
+// PLUGGY em linha antiga, sem a fonte gravada); diferente = a pessoa escolheu
+// (MANUAL). Sem categoria, a origem fica nula de qualquer jeito (ver
+// TransactionService).
+function categorizedByForPending(
+    row: { suggestedCategoryId: string | null; suggestionSource?: CategorizedBy | null },
+    categoryId: string | null,
+): CategorizedBy | undefined {
     if (!categoryId) return undefined
-    return categoryId === row.suggestedCategoryId ? 'PLUGGY' : 'MANUAL'
+    return categoryId === row.suggestedCategoryId ? (row.suggestionSource ?? 'PLUGGY') : 'MANUAL'
 }
 
 const INVOICE_MATCH_TOLERANCE = 0.02
@@ -593,6 +600,9 @@ export class PluggyService implements IPluggyUseCase {
                     toProcess.map((t) => ({
                         description: t.descriptionRaw ?? t.description,
                         type: t.type === 'DEBIT' ? ('EXPENSE' as const) : ('INCOME' as const),
+                        amount: Math.abs(Number(t.amount)),
+                        // Categoria crua da Pluggy — fonte PLUGGY (mapa aprendido/padrão).
+                        pluggyCategory: typeof t.category === 'string' ? t.category : null,
                     })),
                 )
 
@@ -722,8 +732,18 @@ export class PluggyService implements IPluggyUseCase {
                         categoryId = await this.ensureCreditCashAdvanceCategory(userId, type)
                     }
 
+                    // Origem da sugestão só quando a categoria pré-preenchida é a
+                    // própria sugestão (transferência/saque reconhecidos acima são
+                    // decisão do sistema — continuam como PLUGGY na confirmação).
+                    const fromSuggestion = !!suggestion && categoryId === suggestion.categoryId
+                    if (fromSuggestion && suggestion!.source === 'RULE' && suggestion!.ruleId) {
+                        await this.categorizationService.recordRuleHits([suggestion!.ruleId])
+                    }
+
                     await this.pluggyRepository.upsertPendingTransaction({
                         accountMappingId: mapping.id,
+                        pluggyCategory: typeof t.category === 'string' ? t.category : null,
+                        suggestionSource: fromSuggestion ? suggestion!.source : null,
                         externalId: t.id,
                         date: new Date(t.date),
                         amount: Math.abs(amount),
@@ -1034,6 +1054,18 @@ export class PluggyService implements IPluggyUseCase {
                 }
                 toDelete.push(...excluded.map((r) => r.id))
                 continue
+            }
+
+            // Aprende o mapa "categoria da Pluggy → categoria da conta" com o que
+            // a pessoa confirmou (escolhida ou aceita) — vira fonte PLUGGY nas
+            // próximas sincronizações.
+            for (const r of categorizedRows) {
+                if (!r.pluggyCategory || !r.categoryId) continue
+                try {
+                    await this.categorizationService.learnPluggyCategory(userId, r.pluggyCategory, r.categoryId)
+                } catch (error: any) {
+                    console.error('[pluggy.confirm] falha ao aprender mapa de categoria:', error?.message ?? error)
+                }
             }
 
             createdCount += result.createdCount

@@ -73,7 +73,10 @@ export interface ITransactionRepository {
     findUncategorized(userId: string, limit: number): Promise<UncategorizedTransaction[]>
     countUncategorized(userId: string): Promise<number>
     // Categorizar em lote: dono e tipo de cada id, pra validar antes de gravar.
-    findOwnershipByIds(ids: string[]): Promise<Array<{ id: string; userId: string; type: 'INCOME' | 'EXPENSE' }>>
+    findOwnershipByIds(ids: string[]): Promise<Array<{ id: string; userId: string; type: 'INCOME' | 'EXPENSE'; merchantKey: string | null; description: string }>>
+    // Aprendizado de regra: as últimas classificações MANUAIS de um
+    // comerciante (mais recentes primeiro).
+    findLastManualByMerchantKey(userId: string, merchantKey: string, limit: number): Promise<Array<{ id: string; categoryId: string | null; description: string }>>
     // Só atualiza ids da própria conta (userId no where é a última barreira).
     setCategoryForUser(userId: string, ids: string[], categoryId: string, categorizedBy: CategorizedBy): Promise<Prisma.BatchPayload>
     // Import de extrato: pendências em aberto do mesmo cartão/conta e mês do

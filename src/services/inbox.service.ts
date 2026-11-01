@@ -3,7 +3,7 @@ import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
 import { ITransactionRepository, UncategorizedTransaction } from '../types/protocols/transaction-repository.protocol'
 import { ICategoryRepository } from '../types/protocols/category-repository.protocol'
-import { ICategorizationUseCase } from '../types/usecases/categorization.usecase'
+import { ICategorizationUseCase, RuleSuggestion } from '../types/usecases/categorization.usecase'
 import { IInboxUseCase, InboxGroupDTO, InboxResponseDTO } from '../types/usecases/inbox.usecase'
 
 // Quantos lançamentos sem categoria entram nos grupos de uma vez — o total
@@ -79,7 +79,7 @@ export class InboxService implements IInboxUseCase {
         return this.transactionRepository.countUncategorized(userId)
     }
 
-    async categorize(userId: string, transactionIds: string[], categoryId: string): Promise<{ updated: number }> {
+    async categorize(userId: string, transactionIds: string[], categoryId: string): Promise<{ updated: number; ruleSuggestion: RuleSuggestion | null }> {
         const ids = Array.from(new Set(transactionIds))
 
         const category = await this.categoryRepository.findById(categoryId)
@@ -99,6 +99,19 @@ export class InboxService implements IInboxUseCase {
         }
 
         const result = await this.transactionRepository.setCategoryForUser(userId, ids, categoryId, 'MANUAL')
-        return { updated: result.count }
+
+        // Aprendizado: o primeiro comerciante do lote que já tem 2
+        // classificações manuais seguidas nessa categoria (e nenhuma regra)
+        // vira pergunta "sempre colocar X em Y?".
+        let ruleSuggestion: RuleSuggestion | null = null
+        const seen = new Set<string>()
+        for (const t of found) {
+            if (!t.merchantKey || seen.has(t.merchantKey)) continue
+            seen.add(t.merchantKey)
+            ruleSuggestion = await this.categorizationService.ruleSuggestionFor(userId, t.merchantKey, categoryId, t.description)
+            if (ruleSuggestion) break
+        }
+
+        return { updated: result.count, ruleSuggestion }
     }
 }

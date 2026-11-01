@@ -115,8 +115,22 @@ describe('InboxService', () => {
 
             const result = await sut.categorize('user-id', ['t1', 't2', 't1'], 'cat-1')
 
-            expect(result).toEqual({ updated: 2 })
+            expect(result).toEqual({ updated: 2, ruleSuggestion: null })
             expect(mockTransactionRepository.setCategoryForUser).toHaveBeenCalledWith('user-id', ['t1', 't2'], 'cat-1', 'MANUAL')
+        })
+
+        it('sugere regra quando o comerciante já tem 2 classificações manuais iguais', async () => {
+            mockTransactionRepository.findOwnershipByIds.mockResolvedValueOnce([
+                { id: 't1', userId: 'user-id', type: 'EXPENSE', merchantKey: null, description: 'Sem chave' },
+                { id: 't2', userId: 'user-id', type: 'EXPENSE', merchantKey: 'padaria x', description: 'Padaria X' },
+            ])
+            mockTransactionRepository.setCategoryForUser.mockResolvedValueOnce({ count: 2 })
+            mockCategorizationService.ruleSuggestionFor = vi.fn().mockResolvedValue({ merchantKey: 'padaria x', categoryId: 'cat-1', label: 'Padaria X' })
+
+            const result = await sut.categorize('user-id', ['t1', 't2'], 'cat-1')
+
+            expect(mockCategorizationService.ruleSuggestionFor).toHaveBeenCalledWith('user-id', 'padaria x', 'cat-1', 'Padaria X')
+            expect(result.ruleSuggestion).toEqual({ merchantKey: 'padaria x', categoryId: 'cat-1', label: 'Padaria X' })
         })
 
         it('recusa categoria de outra conta', async () => {

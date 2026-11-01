@@ -185,6 +185,17 @@ const suggestCategoryController = container.resolve(TOKENS.SuggestCategoryContro
 
 routes.get('/categorization/suggest', auth, route(suggestCategoryController))
 
+// Regras de categoria ("sempre colocar X em Y") — Fase 4
+const listCategoryRulesController = container.resolve(TOKENS.ListCategoryRulesController) as Controller
+const createCategoryRuleController = container.resolve(TOKENS.CreateCategoryRuleController) as Controller
+const updateCategoryRuleController = container.resolve(TOKENS.UpdateCategoryRuleController) as Controller
+const deleteCategoryRuleController = container.resolve(TOKENS.DeleteCategoryRuleController) as Controller
+
+routes.get('/category-rules', auth, route(listCategoryRulesController))
+routes.post('/category-rules', auth, route(createCategoryRuleController))
+routes.put('/category-rules/:id', auth, route(updateCategoryRuleController))
+routes.delete('/category-rules/:id', auth, route(deleteCategoryRuleController))
+
 // Eventos de produto + painel de admin
 const trackEventController = container.resolve(TOKENS.TrackEventController) as Controller
 const getAdminMeController = container.resolve(TOKENS.GetAdminMeController) as Controller
@@ -306,5 +317,12 @@ routes.get('/pluggy/pending', auth, route(listPluggyPendingController))
 routes.get('/pluggy/pending/count', auth, route(getPluggyPendingCountController))
 routes.patch('/pluggy/pending/:id', auth, route(updatePluggyPendingController))
 routes.post('/pluggy/pending/confirm', auth, route(confirmPluggyPendingController))
+
+// Mapa "categoria da Pluggy → categoria da conta" (aprendido + padrão por nome)
+const getPluggyCategoryMapController = container.resolve(TOKENS.GetPluggyCategoryMapController) as Controller
+const setPluggyCategoryMapController = container.resolve(TOKENS.SetPluggyCategoryMapController) as Controller
+
+routes.get('/pluggy/category-map', auth, route(getPluggyCategoryMapController))
+routes.put('/pluggy/category-map/:pluggyCategory', auth, route(setPluggyCategoryMapController))
 
 export { routes }

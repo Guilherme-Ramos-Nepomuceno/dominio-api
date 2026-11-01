@@ -17,6 +17,7 @@ import { CategoryGroupRepository } from '../repositories/category-group.reposito
 import { PlanRepository } from '../repositories/plan.repository'
 import { WishRepository } from '../repositories/wish.repository'
 import { PushRepository } from '../repositories/push.repository'
+import { CategoryRuleRepository, PluggyCategoryMapRepository } from '../repositories/category-rule.repository'
 
 container.registerSingleton(TOKENS.UserRepository, UserRepository)
 container.registerSingleton(TOKENS.CardRepository, CardRepository)
@@ -34,3 +35,5 @@ container.registerSingleton(TOKENS.CategoryGroupRepository, CategoryGroupReposit
 container.registerSingleton(TOKENS.PlanRepository, PlanRepository)
 container.registerSingleton(TOKENS.WishRepository, WishRepository)
 container.registerSingleton(TOKENS.PushRepository, PushRepository)
+container.registerSingleton(TOKENS.CategoryRuleRepository, CategoryRuleRepository)
+container.registerSingleton(TOKENS.PluggyCategoryMapRepository, PluggyCategoryMapRepository)

@@ -25,6 +25,7 @@ import { PlanService } from '../services/plan.service'
 import { WishService } from '../services/wish.service'
 import { PushService, WebPushSender } from '../services/push.service'
 import { NotificationService } from '../services/notification.service'
+import { CategoryRuleService } from '../services/category-rule.service'
 
 container.register(TOKENS.AuthService, { useClass: AuthService })
 container.register(TOKENS.UserService, { useClass: UserService })
@@ -52,3 +53,4 @@ container.register(TOKENS.WishService, { useClass: WishService })
 container.registerSingleton(TOKENS.PushSender, WebPushSender)
 container.register(TOKENS.PushService, { useClass: PushService })
 container.register(TOKENS.NotificationService, { useClass: NotificationService })
+container.register(TOKENS.CategoryRuleService, { useClass: CategoryRuleService })

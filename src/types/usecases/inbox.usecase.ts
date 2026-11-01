@@ -1,4 +1,4 @@
-import { CategorySuggestion } from './categorization.usecase'
+import { CategorySuggestion, RuleSuggestion } from './categorization.usecase'
 
 export interface InboxTransactionDTO {
     id: string
@@ -29,5 +29,5 @@ export interface InboxResponseDTO {
 export interface IInboxUseCase {
     getInbox(userId: string): Promise<InboxResponseDTO>
     countInbox(userId: string): Promise<number>
-    categorize(userId: string, transactionIds: string[], categoryId: string): Promise<{ updated: number }>
+    categorize(userId: string, transactionIds: string[], categoryId: string): Promise<{ updated: number; ruleSuggestion: RuleSuggestion | null }>
 }

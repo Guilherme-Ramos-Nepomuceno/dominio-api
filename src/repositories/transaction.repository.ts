@@ -263,7 +263,16 @@ export class TransactionRepository implements ITransactionRepository {
         if (ids.length === 0) return []
         return prisma.transaction.findMany({
             where: { id: { in: ids } },
-            select: { id: true, userId: true, type: true },
+            select: { id: true, userId: true, type: true, merchantKey: true, description: true },
+        })
+    }
+
+    async findLastManualByMerchantKey(userId: string, merchantKey: string, limit: number) {
+        return prisma.transaction.findMany({
+            where: { userId, merchantKey, categorizedBy: 'MANUAL', categoryId: { not: null } },
+            select: { id: true, categoryId: true, description: true },
+            orderBy: [{ categorizedAt: 'desc' }, { updatedAt: 'desc' }],
+            take: limit,
         })
     }
 

@@ -111,7 +111,13 @@ export class SetPluggyCategoryMapController implements Controller {
             const parsed = pluggyCategoryMapSchema.safeParse(request.body)
             if (!parsed.success) throw new ValidationException(parsed.error.issues)
             await assertWrite(this.familyAccess, request)
-            const pluggyCategory = decodeURIComponent(String(request.params?.pluggyCategory ?? ''))
+            const raw = String(request.params?.pluggyCategory ?? '')
+            let pluggyCategory = raw
+            try {
+                pluggyCategory = decodeURIComponent(raw)
+            } catch {
+                // Já veio decodificado (com "%" literal no nome) — usa como está.
+            }
             return ok(await this.categorizationService.setPluggyCategoryMap(request.userId!, pluggyCategory, parsed.data.categoryId))
         } catch (error: any) {
             return handleError(error)

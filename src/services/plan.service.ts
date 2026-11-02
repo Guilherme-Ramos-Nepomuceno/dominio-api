@@ -24,6 +24,7 @@ import {
     WeekDisabledDTO,
     ClosingSummaryDTO,
     ClosePlanDTO,
+    WinsDTO,
 } from '../types/usecases/plan.usecase'
 import { WishDTO } from '../types/usecases/wish.usecase'
 import {
@@ -51,6 +52,28 @@ import {
     UNCATEGORIZED_KEY,
     CategorySpending,
 } from '../utils/plan-calculator'
+import {
+    Win,
+    pickWins,
+    dayStatuses,
+    daysUnderWin,
+    weekRecovery,
+    weekClosed,
+    weekUnderWin,
+    weeksStreakWin,
+    loggingStreak,
+    loggingStreakWin,
+    inboxZeroWin,
+    categorySavings,
+    categoryBelowAverageWin,
+    groupStatuses,
+    groupUnderWin,
+    planConfirmedWin,
+    boughtWithinPlan,
+    wishBoughtInPlanWin,
+    wishNowFitsWin,
+    wishProgress,
+} from '../utils/wins'
 import { toWishDTO } from './wish.service'
 
 const HISTORY_PERIODS = 3
@@ -489,7 +512,11 @@ export class PlanService implements IPlanUseCase {
 
     async getWeek(userId: string, year: number, month: number, date?: string, now: Date = new Date()): Promise<WeekDTO | WeekDisabledDTO> {
         const ctx = await this.loadContext(userId, year, month, now)
+        return this.buildWeek(ctx, this.resolveReference(ctx, date))
+    }
 
+    // Dia de referência da semana: `date` (ou hoje), preso dentro do período.
+    private resolveReference(ctx: PlanContext, date?: string): Date {
         let reference = ctx.today
         if (date) {
             const parsed = parseISODate(date)
@@ -501,7 +528,10 @@ export class PlanService implements IPlanUseCase {
         const lastDay = startOfDay(ctx.period.end)
         if (reference.getTime() < firstDay.getTime()) reference = firstDay
         if (reference.getTime() > lastDay.getTime()) reference = lastDay
+        return reference
+    }
 
+    private async buildWeek(ctx: PlanContext, reference: Date): Promise<WeekDTO | WeekDisabledDTO> {
         const weeks = listPeriodWeeks(ctx.period, ctx.firstDayOfWeek)
         const week = findWeek(weeks, reference)
         const weekStart = toISODate(week.start)
@@ -577,12 +607,133 @@ export class PlanService implements IPlanUseCase {
         }
     }
 
+    // --- Vitórias (reforço positivo) ---
+
+    async getWins(userId: string, year: number, month: number, date?: string, now: Date = new Date()): Promise<WinsDTO> {
+        const ctx = await this.loadContext(userId, year, month, now)
+        const reference = this.resolveReference(ctx, date)
+        const referenceISO = toISODate(reference)
+        const todayISO = toISODate(ctx.today)
+
+        const LOOKBACK_DAYS = 60
+        const personalIds = ctx.isCouple ? await this.getPersonalSiblingIds(userId) : null
+        const [week, createdAt, uncategorized, categorizedLast7Days, wishesBoughtThisYear] = await Promise.all([
+            this.buildWeek(ctx, reference),
+            this.statsRepository.getTransactionCreatedAtSince(userId, personalIds, addDays(ctx.today, -LOOKBACK_DAYS)),
+            this.statsRepository.countUncategorized(userId),
+            this.statsRepository.countCategorizedSince(userId, addDays(ctx.today, -6)),
+            this.wishRepository.countBoughtInYear(userId, year),
+        ])
+        const plan = this.buildPlan(ctx)
+
+        // --- Semana ---
+        let dayStatus: WinsDTO['week']['dayStatus'] = []
+        let recovery: WinsDTO['week']['recovery'] = null
+        let closed: WinsDTO['week']['weekClosed'] = null
+        const weekWins: Array<Win | null> = []
+        if (week.enabled) {
+            const weekEnd = parseISODate(week.weekEnd)!
+            dayStatus = dayStatuses(week.days, week.idealPerDay)
+            recovery = weekRecovery({ paceStatus: week.paceStatus, available: week.available, reference, weekEnd })
+            closed = weekClosed({ reference, weekEnd, limit: week.limit, spent: week.spentThisWeek })
+            weekWins.push(daysUnderWin(dayStatus, referenceISO))
+            const lastWeekLeftover = week.lastWeek && week.lastWeek.hasPlan ? round2(week.lastWeek.limit - week.lastWeek.spent) : null
+            // Com sequência ≥ 2, a sequência já carrega a sobra da semana passada.
+            const streakWin = weeksStreakWin(week.streak, lastWeekLeftover, week.weekStart)
+            weekWins.push(streakWin ?? weekUnderWin(week.lastWeek ? { ...week.lastWeek, weekStart: week.weekStart } : null))
+        }
+        const createdDays = new Set(createdAt.map((d) => toISODate(todayInSaoPaulo(d))))
+        weekWins.push(loggingStreakWin(loggingStreak(createdDays, todayISO), todayISO))
+        weekWins.push(inboxZeroWin({ uncategorized, categorizedLast7Days, todayISO }))
+
+        // --- Mês ---
+        const totalDays = daysInclusive(ctx.period.start, ctx.period.end)
+        const elapsedDays = Math.min(totalDays, Math.max(1, daysInclusive(ctx.period.start, reference)))
+        const fraction = totalDays > 0 ? elapsedDays / totalDays : 0
+
+        const wishesGroupId = ctx.groups.find((g) => g.kind === 'WISHES')?.id
+        const spending = summarizeExpensesByCategory(ctx.periodTransactions, endOfDay(reference))
+        const savings = categorySavings({
+            averages: averageVariableSpend(ctx.previousPeriodsTransactions),
+            spentVariable: new Map([...spending].map(([id, s]) => [id, s.spentVariable])),
+            names: new Map(ctx.categories.filter((c) => ctx.groupIdByCategoryId.get(c.id) !== wishesGroupId).map((c) => [c.id, c.name])),
+            elapsedDays,
+            totalDays,
+        })
+        const categoryWin = categoryBelowAverageWin(savings)
+        weekWins.push(categoryWin)
+
+        const groupStatus = ctx.plan
+            ? groupStatuses(
+                  plan.groups.map((g) => ({
+                      id: g.id,
+                      kind: g.kind,
+                      planned: g.planned,
+                      plannedVariable: g.plannedVariable,
+                      spent: g.spent,
+                      spentVariable: round2(g.categories.reduce((sum, c) => sum + c.spentVariable, 0)),
+                  })),
+                  fraction,
+              )
+            : []
+
+        const wishInputs = plan.wishes.map((w) => ({
+            id: w.id,
+            name: w.name,
+            status: w.status,
+            fits: w.fits,
+            priority: w.priority,
+            estimatedAmount: Number(w.estimatedAmount),
+            actualAmount: w.actualAmount === null ? null : Number(w.actualAmount),
+            createdAt: ctx.wishes.find((x) => x.id === w.id)?.createdAt ?? ctx.today,
+        }))
+        const boughtIds = boughtWithinPlan(wishInputs, plan.freeMargin)
+        const periodKey = `${year}-${month}`
+
+        const monthWins: Array<Win | null> = [
+            planConfirmedWin(plan.status, periodKey),
+            ctx.plan ? groupUnderWin(groupStatus, new Map(plan.groups.map((g) => [g.id, g.name])), fraction) : null,
+            wishBoughtInPlanWin(boughtIds, new Map(plan.wishes.map((w) => [w.id, w.name])), periodKey),
+            ctx.plan ? wishNowFitsWin(wishInputs, ctx.today) : null,
+            categoryWin,
+        ]
+
+        // vs mês anterior: variável planejado do grupo (o comprometido do mês
+        // passado não fica salvo no plano).
+        const vsLastMonth: WinsDTO['month']['vsLastMonth'] = []
+        if (ctx.plan && ctx.previousPlan) {
+            const previousByGroup = new Map<string, number>()
+            for (const entry of ctx.previousPlan.categories) {
+                const groupId = ctx.groupIdByCategoryId.get(entry.categoryId)
+                if (groupId) previousByGroup.set(groupId, (previousByGroup.get(groupId) ?? 0) + Number(entry.plannedVariable))
+            }
+            for (const g of plan.groups) {
+                if (g.kind === 'WISHES') continue
+                vsLastMonth.push({ groupId: g.id, plannedDiff: round2(g.plannedVariable - (previousByGroup.get(g.id) ?? 0)) })
+            }
+        }
+
+        return {
+            week: { dayStatus, wins: pickWins(weekWins), recovery, weekClosed: closed },
+            month: {
+                wins: pickWins(monthWins),
+                groupStatus,
+                savingsVsAverage: savings.map(({ categoryId, name, saved }) => ({ categoryId, name, saved })),
+                wishProgress: wishProgress(savings, wishInputs),
+                wishesBoughtWithinPlan: boughtIds.length,
+                wishesBoughtWithinPlanIds: boughtIds,
+                wishesBoughtThisYear,
+                vsLastMonth,
+            },
+        }
+    }
+
     // Semana anterior à atual: no próprio período ou a última do anterior
     // (com o plano daquele período). null se o período anterior não teve
     // movimento nenhum (a pessoa ainda não usava o app).
-    private computeLastWeek(ctx: PlanContext, weeks: WeekBounds[], currentWeek: WeekBounds, variablePlanned: number, weekly: any[]): { spent: number; limit: number } | null {
+    private computeLastWeek(ctx: PlanContext, weeks: WeekBounds[], currentWeek: WeekBounds, variablePlanned: number, weekly: any[]): { spent: number; limit: number; hasPlan: boolean } | null {
         const completed = evaluateCompletedWeeks({ weeks, period: ctx.period, variablePlanned, transactions: weekly, untilWeekStart: currentWeek.start })
-        if (completed.length > 0) return { spent: completed[0].spent, limit: completed[0].limit }
+        if (completed.length > 0) return { spent: completed[0].spent, limit: completed[0].limit, hasPlan: !!ctx.plan }
 
         const previous = ctx.previousPeriods[0]
         const transactions = ctx.previousPeriodsTransactions[0] ?? []
@@ -593,7 +744,7 @@ export class PlanService implements IPlanUseCase {
             variablePlanned: this.variablePlannedFor(ctx, ctx.previousPlan),
             transactions: this.weeklyVariableTransactions(ctx, transactions),
         })
-        return evaluated.length > 0 ? { spent: evaluated[0].spent, limit: evaluated[0].limit } : null
+        return evaluated.length > 0 ? { spent: evaluated[0].spent, limit: evaluated[0].limit, hasPlan: !!ctx.previousPlan } : null
     }
 
     // Semanas completas consecutivas, da mais recente pra trás, com gasto ≤

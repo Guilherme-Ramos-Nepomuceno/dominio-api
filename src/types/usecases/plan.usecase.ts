@@ -105,8 +105,53 @@ export interface WeekDTO {
         plannedVariable: number | null
         spentInPeriod: number
     }>
-    // Semana anterior (pode ser a última do período anterior).
-    lastWeek: { spent: number; limit: number } | null
+    // Semana anterior (pode ser a última do período anterior). hasPlan =
+    // aquela semana tinha plano salvo (sem plano o limite vem da meta mensal).
+    lastWeek: { spent: number; limit: number; hasPlan: boolean } | null
+}
+
+export type WinKindDTO =
+    | 'DAYS_UNDER'
+    | 'CATEGORY_BELOW_AVG'
+    | 'LOGGING_STREAK'
+    | 'INBOX_ZERO'
+    | 'WISH_NOW_FITS'
+    | 'WEEK_UNDER'
+    | 'WEEKS_STREAK'
+    | 'PLAN_CONFIRMED'
+    | 'GROUP_UNDER'
+    | 'WISH_BOUGHT_IN_PLAN'
+
+export interface WinDTO {
+    id: string
+    kind: WinKindDTO
+    title: string
+    detail: string | null
+    value: number | null
+    priority: number // menor = mais importante
+}
+
+// GET /plans/:year/:month/wins — reforço positivo das telas semana e plano.
+export interface WinsDTO {
+    week: {
+        // Vazio com o limite semanal desligado.
+        dayStatus: Array<{ date: string; status: 'UNDER' | 'OVER' | 'NO_SPEND' | 'FUTURE' }>
+        wins: WinDTO[]
+        recovery: { perDayToRecover: number; untilDate: string } | null
+        weekClosed: { closedUnder: boolean; leftover: number } | null
+    }
+    month: {
+        wins: WinDTO[]
+        groupStatus: Array<{ groupId: string; status: 'UNDER' | 'ON_TRACK' | 'OVER'; remaining: number }>
+        savingsVsAverage: Array<{ categoryId: string; name: string; saved: number }>
+        wishProgress: Array<{ wishId: string; name: string; pct: number; sourceCategoryName: string | null }>
+        wishesBoughtWithinPlan: number
+        // Ids dos desejos do período comprados sem sair do plano (rótulo na lista).
+        wishesBoughtWithinPlanIds: string[]
+        wishesBoughtThisYear: number
+        // Variável planejado do grupo − o do mês anterior (só com os dois planos salvos).
+        vsLastMonth: Array<{ groupId: string; plannedDiff: number }>
+    }
 }
 
 export interface ClosingSummaryDTO {
@@ -136,6 +181,7 @@ export interface IPlanUseCase {
     updatePlan(userId: string, year: number, month: number, data: UpdatePlanDTO, now?: Date): Promise<PlanDTO>
     confirmPlan(userId: string, year: number, month: number, now?: Date): Promise<PlanDTO>
     getWeek(userId: string, year: number, month: number, date?: string, now?: Date): Promise<WeekDTO | WeekDisabledDTO>
+    getWins(userId: string, year: number, month: number, date?: string, now?: Date): Promise<WinsDTO>
     getClosingSummary(userId: string, year: number, month: number, now?: Date): Promise<{ summary: ClosingSummaryDTO; pendingWishes: WishDTO[] }>
     closePlan(userId: string, year: number, month: number, data: ClosePlanDTO, now?: Date): Promise<PlanDTO & { summary: ClosingSummaryDTO }>
 }

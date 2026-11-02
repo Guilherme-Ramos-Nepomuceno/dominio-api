@@ -12,7 +12,7 @@ import { SuggestCategoryController } from '../controllers/categorization.control
 import { TrackEventController } from '../controllers/event.controller'
 import { GetAdminMeController, GetAdminMetricsController, ListAdminEventsController } from '../controllers/admin.controller'
 import { ListCategoryGroupsController, UpdateCategoryGroupController } from '../controllers/category-group.controller'
-import { GetPlanController, UpdatePlanController, ConfirmPlanController, GetWeekController, GetClosingSummaryController, ClosePlanController } from '../controllers/plan.controller'
+import { GetPlanController, UpdatePlanController, ConfirmPlanController, GetWeekController, GetWinsController, GetClosingSummaryController, ClosePlanController } from '../controllers/plan.controller'
 import {
     ListCategoryRulesController,
     CreateCategoryRuleController,
@@ -134,6 +134,7 @@ container.register(TOKENS.ReorderWishesController, { useClass: ReorderWishesCont
 container.register(TOKENS.GetWishCandidatesController, { useClass: GetWishCandidatesController })
 container.register(TOKENS.BuyWishController, { useClass: BuyWishController })
 container.register(TOKENS.GetWeekController, { useClass: GetWeekController })
+container.register(TOKENS.GetWinsController, { useClass: GetWinsController })
 container.register(TOKENS.GetClosingSummaryController, { useClass: GetClosingSummaryController })
 container.register(TOKENS.ClosePlanController, { useClass: ClosePlanController })
 

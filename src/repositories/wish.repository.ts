@@ -43,4 +43,8 @@ export class WishRepository implements IWishRepository {
         })
         return rows.map((r) => r.transactionId).filter((id): id is string => !!id)
     }
+
+    async countBoughtInYear(userId: string, year: number): Promise<number> {
+        return prisma.wish.count({ where: { userId, year, status: 'BOUGHT' } })
+    }
 }

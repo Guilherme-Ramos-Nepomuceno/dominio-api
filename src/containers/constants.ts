@@ -117,6 +117,7 @@ export const TOKENS = {
     GetWishCandidatesController: 'GetWishCandidatesController',
     BuyWishController: 'BuyWishController',
     GetWeekController: 'GetWeekController',
+    GetWinsController: 'GetWinsController',
     GetClosingSummaryController: 'GetClosingSummaryController',
     ClosePlanController: 'ClosePlanController',
     GetPushPublicKeyController: 'GetPushPublicKeyController',

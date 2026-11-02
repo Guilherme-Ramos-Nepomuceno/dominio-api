@@ -11,4 +11,10 @@ export interface IStatsRepository {
     getSavingsTotals(userId: string): Promise<number>
     getSavingsTotalsForCouple(coupleUserId: string, personalUserIds: string[]): Promise<number>
     getAccountBalance(userId: string, cardId: string): Promise<number>
+    // Quando cada lançamento (não cancelado) foi CRIADO desde `since` — mesmo
+    // escopo de getTransactionsInPeriod(ForCouple) (personalUserIds = casal).
+    getTransactionCreatedAtSince(userId: string, personalUserIds: string[] | null, since: Date): Promise<Date[]>
+    // Caixa de entrada: sem categoria (mesmo filtro do inbox) e categorizados desde `since`.
+    countUncategorized(userId: string): Promise<number>
+    countCategorizedSince(userId: string, since: Date): Promise<number>
 }

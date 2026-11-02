@@ -12,4 +12,6 @@ export interface IWishRepository {
     reorder(userId: string, ids: string[]): Promise<void>
     // Quais dessas transações já estão ligadas a algum desejo.
     findLinkedTransactionIds(transactionIds: string[]): Promise<string[]>
+    // Desejos comprados (status BOUGHT) com mês do plano no ano dado.
+    countBoughtInYear(userId: string, year: number): Promise<number>
 }

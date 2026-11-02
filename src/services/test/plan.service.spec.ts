@@ -82,6 +82,7 @@ describe('PlanService', () => {
             maxPriority: vi.fn(),
             reorder: vi.fn(),
             findLinkedTransactionIds: vi.fn(),
+            countBoughtInYear: vi.fn().mockResolvedValue(0),
         }
         statsRepo = {
             getTransactionsInPeriod: vi.fn().mockResolvedValue([]),
@@ -91,6 +92,9 @@ describe('PlanService', () => {
             getSavingsTotals: vi.fn(),
             getSavingsTotalsForCouple: vi.fn(),
             getAccountBalance: vi.fn(),
+            getTransactionCreatedAtSince: vi.fn().mockResolvedValue([]),
+            countUncategorized: vi.fn().mockResolvedValue(0),
+            countCategorizedSince: vi.fn().mockResolvedValue(0),
         }
         settingRepo = {
             findByUserId: vi.fn().mockResolvedValue({ monthStartDay: 1, firstDayOfWeek: 0, spendingGoal: 4000, categoryGoals: null }),
@@ -480,7 +484,7 @@ describe('PlanService', () => {
             expect(week.categories).toEqual([
                 { categoryId: 'c-mercado', name: 'Mercado', color: '#111', icon: null, spentThisWeek: 100, transactionCount: 1, plannedVariable: 1500, spentInPeriod: 700 },
             ])
-            expect(week.lastWeek).toEqual({ spent: 400, limit: 446.25 })
+            expect(week.lastWeek).toEqual({ spent: 400, limit: 446.25, hasPlan: true })
         })
 
         it('categorias da semana: sem categoria em linha própria; semana passada vem do período anterior na 1ª semana', async () => {
@@ -500,7 +504,7 @@ describe('PlanService', () => {
             ])
             // Outubro sem plano: spendingGoal 4000, nada gasto antes da última
             // semana (25 a 31) → o limite dela era o variável inteiro.
-            expect(week.lastWeek).toEqual({ spent: 70, limit: 4000 })
+            expect(week.lastWeek).toEqual({ spent: 70, limit: 4000, hasPlan: false })
             // Dia 3: confiança LOW, projeção puxada pelo plano (não "sobra tudo").
             expect(week.monthPace.confidence).toBe('LOW')
         })
@@ -564,6 +568,68 @@ describe('PlanService', () => {
             const week: any = await sut.getWeek('user-id', 2026, 11, '2026-11-10', NOW)
             // 1 semana completa em novembro + as 5 de outubro (a 1ª, de qui a sáb, curta); setembro sem movimento para.
             expect(week.streak).toBe(6)
+        })
+    })
+
+    describe('getWins', () => {
+        const winsPlan = (overrides: any = {}) => ({
+            id: 'plan-1',
+            status: 'CONFIRMED',
+            weeklyLimitEnabled: true,
+            budgetAmount: new Prisma.Decimal(6000),
+            budgetSource: 'MANUAL',
+            categories: [
+                { categoryId: 'c-mercado', plannedVariable: new Prisma.Decimal(1500), originalPlannedVariable: null },
+                { categoryId: 'c-lazer', plannedVariable: new Prisma.Decimal(500), originalPlannedVariable: null },
+            ],
+            ...overrides,
+        })
+
+        it('semana e mês a partir de dados reais (hoje = 15/11, domingo)', async () => {
+            planRepo.findPlan.mockImplementation(async (_u, _y, month) =>
+                month === 11 ? (winsPlan() as any) : month === 10 ? (winsPlan({ categories: [{ categoryId: 'c-mercado', plannedVariable: new Prisma.Decimal(1650) }] }) as any) : null,
+            )
+            statsRepo.getTransactionsInPeriod.mockResolvedValueOnce([
+                // Outubro: Lazer 600 (média 600 — setembro e agosto sem movimento).
+                tx({ amount: 600, categoryId: 'c-lazer', date: new Date(2026, 9, 10, 12) }),
+                // Novembro: Mercado 300 até a semana 2; Lazer só 20.
+                tx({ amount: 300, date: new Date(2026, 10, 3, 12) }),
+                tx({ amount: 20, categoryId: 'c-lazer', date: new Date(2026, 10, 9, 12) }),
+            ])
+            // Registros nos últimos 4 dias (até ontem) + caixa zerada com categorização recente.
+            statsRepo.getTransactionCreatedAtSince.mockResolvedValueOnce([
+                new Date(Date.UTC(2026, 10, 11, 15)),
+                new Date(Date.UTC(2026, 10, 12, 15)),
+                new Date(Date.UTC(2026, 10, 13, 15)),
+                new Date(Date.UTC(2026, 10, 14, 15)),
+            ])
+            statsRepo.countCategorizedSince.mockResolvedValueOnce(2)
+            wishRepo.countBoughtInYear.mockResolvedValueOnce(4)
+
+            const wins = await sut.getWins('user-id', 2026, 11, undefined, NOW)
+
+            // Domingo = 1º dia da semana: nada encerrado, nada futuro passado.
+            expect(wins.week.dayStatus.map((d) => d.status)).toEqual(['NO_SPEND', 'FUTURE', 'FUTURE', 'FUTURE', 'FUTURE', 'FUTURE', 'FUTURE'])
+            expect(wins.week.recovery).toBeNull()
+            expect(wins.week.weekClosed).toBeNull()
+            const kinds = wins.week.wins.map((w) => w.kind)
+            expect(kinds).toContain('WEEKS_STREAK')
+            expect(kinds.length).toBeLessThanOrEqual(3)
+            // Lazer: média 600 × 15/30 = 300 esperado, 20 gasto → 280 abaixo.
+            expect(wins.month.savingsVsAverage).toEqual([{ categoryId: 'c-lazer', name: 'Lazer', saved: 280 }])
+            expect(wins.month.wins.map((w) => w.kind)).toEqual(['GROUP_UNDER', 'CATEGORY_BELOW_AVG', 'PLAN_CONFIRMED'])
+            expect(wins.month.wins[1].title).toBe('Lazer R$ 280 abaixo da sua média')
+            expect(wins.month.groupStatus.find((g) => g.groupId === 'g-life')).toEqual({ groupId: 'g-life', status: 'UNDER', remaining: 480 })
+            expect(wins.month.vsLastMonth.find((g) => g.groupId === 'g-ess')).toEqual({ groupId: 'g-ess', plannedDiff: -150 })
+            expect(wins.month.wishesBoughtThisYear).toBe(4)
+        })
+
+        it('limite desligado: sem faixa de dias, mas vitórias que não dependem do limite continuam', async () => {
+            planRepo.findPlan.mockResolvedValue(winsPlan({ weeklyLimitEnabled: false }) as any)
+            statsRepo.countCategorizedSince.mockResolvedValueOnce(1)
+            const wins = await sut.getWins('user-id', 2026, 11, '2026-11-10', NOW)
+            expect(wins.week.dayStatus).toEqual([])
+            expect(wins.week.wins.map((w) => w.kind)).toEqual(['INBOX_ZERO'])
         })
     })
 

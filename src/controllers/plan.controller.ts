@@ -87,6 +87,23 @@ export class GetWeekController implements Controller {
     }
 }
 
+// Mesmo acesso das outras leituras do plano (conta ativa do usuário logado).
+@injectable()
+export class GetWinsController implements Controller {
+    constructor(@inject(TOKENS.PlanService) private planService: IPlanUseCase) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const parsed = weekQuerySchema.safeParse(request.query ?? {})
+            if (!parsed.success) throw new ValidationException(parsed.error.issues)
+            const { year, month } = yearMonth(request)
+            return ok(await this.planService.getWins(request.userId!, year, month, parsed.data.date))
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}
+
 @injectable()
 export class GetClosingSummaryController implements Controller {
     constructor(@inject(TOKENS.PlanService) private planService: IPlanUseCase) { }

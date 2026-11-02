@@ -100,10 +100,12 @@ routes.post('/plans/:year/:month/confirm', auth, route(confirmPlanController))
 
 // Semana e fechamento do mês (Fase 3)
 const getWeekController = container.resolve(TOKENS.GetWeekController) as Controller
+const getWinsController = container.resolve(TOKENS.GetWinsController) as Controller
 const getClosingSummaryController = container.resolve(TOKENS.GetClosingSummaryController) as Controller
 const closePlanController = container.resolve(TOKENS.ClosePlanController) as Controller
 
 routes.get('/plans/:year/:month/week', auth, route(getWeekController))
+routes.get('/plans/:year/:month/wins', auth, route(getWinsController))
 routes.get('/plans/:year/:month/closing-summary', auth, route(getClosingSummaryController))
 routes.post('/plans/:year/:month/close', auth, route(closePlanController))
 

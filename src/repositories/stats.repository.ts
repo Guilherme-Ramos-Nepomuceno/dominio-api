@@ -93,4 +93,27 @@ export class StatsRepository implements IStatsRepository {
 
         return income - expense
     }
+
+    async getTransactionCreatedAtSince(userId: string, personalUserIds: string[] | null, since: Date): Promise<Date[]> {
+        const rows = await prisma.transaction.findMany({
+            where: {
+                createdAt: { gte: since },
+                status: { not: 'CANCELLED' },
+                OR: personalUserIds
+                    ? [{ userId }, { userId: { in: personalUserIds }, isCasal: true }]
+                    : [{ userId }],
+            },
+            select: { createdAt: true },
+        })
+        return rows.map((r) => r.createdAt)
+    }
+
+    // Mesmo filtro de TransactionRepository.countUncategorized (caixa de entrada).
+    async countUncategorized(userId: string): Promise<number> {
+        return prisma.transaction.count({ where: { userId, categoryId: null, status: { not: 'CANCELLED' }, type: { in: ['EXPENSE', 'INCOME'] } } })
+    }
+
+    async countCategorizedSince(userId: string, since: Date): Promise<number> {
+        return prisma.transaction.count({ where: { userId, categoryId: { not: null }, categorizedAt: { gte: since } } })
+    }
 }

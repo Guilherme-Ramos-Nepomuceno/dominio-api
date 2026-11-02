@@ -75,11 +75,38 @@ export interface WeekDTO {
     daysLeftInWeek: number
     variablePlanned: number
     variableSpentBeforeWeek: number
-    // projectedDiff > 0 = sobra prevista no fim do período.
-    monthPace: { projectedVariableSpend: number; projectedDiff: number }
+    // projectedDiff > 0 = sobra prevista no fim do período. A projeção mistura
+    // o ritmo real com o do plano (cedo no mês pesa o plano); confidence LOW =
+    // ainda cedo (< 5 dias) ou nenhum gasto variável — não vale exibir número.
+    monthPace: { projectedVariableSpend: number; projectedDiff: number; confidence: 'LOW' | 'MEDIUM' | 'HIGH' }
     streak: number
     hasPlan: boolean
     transactions: Array<{ id: string; description: string; amount: number; date: string; categoryId: string | null }>
+    // Cada dia da semana atual (gasto variável que conta no limite).
+    days: Array<{ date: string; spent: number; isFuture: boolean }>
+    // limit / dias da semana.
+    idealPerDay: number
+    // idealPerDay × dias decorridos da semana (incluindo hoje).
+    expectedSpentToDate: number
+    // Gasto da semana × esperado: OVER > 110%, UNDER < 70% (depois do 1º dia).
+    paceStatus: 'UNDER' | 'ON_TRACK' | 'OVER'
+    // Um ponto por dia do período: real até hoje, projeção de hoje até o fim.
+    monthSeries: Array<{ date: string; cumulativeSpent: number | null; projected: number | null; projectedLow: number | null; projectedHigh: number | null }>
+    // Todas as semanas do período; futuras com o limite previsto se o resto seguir o plano.
+    weeks: Array<{ index: number; weekStart: string; weekEnd: string; limit: number; spent: number | null; status: 'DONE_UNDER' | 'DONE_OVER' | 'CURRENT' | 'FUTURE' }>
+    // Gasto da semana por categoria (maior primeiro); sem categoria = categoryId null.
+    categories: Array<{
+        categoryId: string | null
+        name: string
+        color: string | null
+        icon: string | null
+        spentThisWeek: number
+        transactionCount: number
+        plannedVariable: number | null
+        spentInPeriod: number
+    }>
+    // Semana anterior (pode ser a última do período anterior).
+    lastWeek: { spent: number; limit: number } | null
 }
 
 export interface ClosingSummaryDTO {

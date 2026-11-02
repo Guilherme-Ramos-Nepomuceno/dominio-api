@@ -42,6 +42,7 @@ import {
 } from '../utils/plan-period'
 import { isPlannableExpense, commitmentKind } from '../utils/expense-classification'
 import { listPeriodWeeks, findWeek, computeWeekLimit, sumBetween, evaluateCompletedWeeks, WeekBounds } from '../utils/week-calculator'
+import { dailySpend, weekPace, projectMonth, periodWeeksOverview, categoryBreakdown } from '../utils/week-insights'
 import {
     summarizeExpensesByCategory,
     sumIncome,
@@ -519,18 +520,28 @@ export class PlanService implements IPlanUseCase {
         const daysLeftInWeek = daysInclusive(reference, week.end)
         const perDayRemaining = round2(Math.max(available, 0) / daysLeftInWeek)
 
-        // Ritmo do período: o variável gasto até hoje, projetado pro período inteiro.
-        const spentToDate = sumBetween(weekly, ctx.period.start, reference)
-        const daysElapsed = daysInclusive(ctx.period.start, reference)
-        const projectedVariableSpend = round2((spentToDate / daysElapsed) * daysInclusive(ctx.period.start, ctx.period.end))
+        // Ritmo do período: o variável gasto até hoje, projetado pro período
+        // inteiro (misturado ao ritmo do plano enquanto o mês é recente).
+        const projection = projectMonth({ transactions: weekly, period: ctx.period, reference, variablePlanned })
+        const pace = weekPace({ limit, spentThisWeek, week, reference })
+
+        const weekTransactionsRaw = weekly.filter((t) => {
+            const time = new Date(t.date).getTime()
+            return time >= week.start.getTime() && time <= endOfDay(reference).getTime()
+        })
+        const periodToDate = weekly.filter((t) => new Date(t.date).getTime() <= endOfDay(reference).getTime())
+        const plannedByCategory = ctx.plan ? new Map(ctx.plan.categories.map((c) => [c.categoryId, Number(c.plannedVariable)])) : null
+        const categories = categoryBreakdown({
+            weekTransactions: weekTransactionsRaw,
+            periodTransactions: periodToDate,
+            categories: new Map(ctx.categories.map((c) => [c.id, { name: c.name, color: c.color ?? null, icon: c.icon ?? null }])),
+            plannedByCategory,
+        })
 
         const streak = await this.computeStreak(ctx, weeks, week, variablePlanned, weekly)
 
-        const transactions = weekly
-            .filter((t) => {
-                const time = new Date(t.date).getTime()
-                return time >= week.start.getTime() && time <= endOfDay(reference).getTime()
-            })
+        const transactions = weekTransactionsRaw
+            .slice()
             .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
             .map((t) => ({
                 id: t.id,
@@ -551,11 +562,38 @@ export class PlanService implements IPlanUseCase {
             daysLeftInWeek,
             variablePlanned,
             variableSpentBeforeWeek,
-            monthPace: { projectedVariableSpend, projectedDiff: round2(variablePlanned - projectedVariableSpend) },
+            monthPace: { projectedVariableSpend: projection.projectedVariableSpend, projectedDiff: projection.projectedDiff, confidence: projection.confidence },
             streak,
             hasPlan: !!ctx.plan,
             transactions,
+            days: dailySpend(weekly, week, reference),
+            idealPerDay: pace.idealPerDay,
+            expectedSpentToDate: pace.expectedSpentToDate,
+            paceStatus: pace.paceStatus,
+            monthSeries: projection.series,
+            weeks: periodWeeksOverview({ weeks, period: ctx.period, variablePlanned, transactions: weekly, reference }),
+            categories,
+            lastWeek: this.computeLastWeek(ctx, weeks, week, variablePlanned, weekly),
         }
+    }
+
+    // Semana anterior à atual: no próprio período ou a última do anterior
+    // (com o plano daquele período). null se o período anterior não teve
+    // movimento nenhum (a pessoa ainda não usava o app).
+    private computeLastWeek(ctx: PlanContext, weeks: WeekBounds[], currentWeek: WeekBounds, variablePlanned: number, weekly: any[]): { spent: number; limit: number } | null {
+        const completed = evaluateCompletedWeeks({ weeks, period: ctx.period, variablePlanned, transactions: weekly, untilWeekStart: currentWeek.start })
+        if (completed.length > 0) return { spent: completed[0].spent, limit: completed[0].limit }
+
+        const previous = ctx.previousPeriods[0]
+        const transactions = ctx.previousPeriodsTransactions[0] ?? []
+        if (!previous || !transactions.some((t) => t.status !== 'CANCELLED')) return null
+        const evaluated = evaluateCompletedWeeks({
+            weeks: listPeriodWeeks(previous.period, ctx.firstDayOfWeek),
+            period: previous.period,
+            variablePlanned: this.variablePlannedFor(ctx, ctx.previousPlan),
+            transactions: this.weeklyVariableTransactions(ctx, transactions),
+        })
+        return evaluated.length > 0 ? { spent: evaluated[0].spent, limit: evaluated[0].limit } : null
     }
 
     // Semanas completas consecutivas, da mais recente pra trás, com gasto ≤

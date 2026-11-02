@@ -447,11 +447,62 @@ describe('PlanService', () => {
             expect(week.available).toBe(520)
             expect(week.daysLeftInWeek).toBe(6)
             expect(week.perDayRemaining).toBe(86.67)
-            expect(week.monthPace).toEqual({ projectedVariableSpend: 1776, projectedDiff: 224 })
+            expect(week.monthPace).toEqual({ projectedVariableSpend: 1776, projectedDiff: 224, confidence: 'HIGH' })
             // Semanas 3 (400 ≤ 446,25) e 2 (380 ≤ 426,09) dentro; a 1ª (600 > 466,67) quebra.
             expect(week.streak).toBe(2)
             expect(week.hasPlan).toBe(true)
             expect(week.transactions.map((t) => t.amount)).toEqual([100])
+
+            // Campos da tela nova.
+            expect(week.days.map((d) => [d.date, d.spent, d.isFuture])).toEqual([
+                ['2026-11-22', 0, false],
+                ['2026-11-23', 100, false],
+                ['2026-11-24', 0, false],
+                ['2026-11-25', 0, false],
+                ['2026-11-26', 0, true],
+                ['2026-11-27', 0, true],
+                ['2026-11-28', 0, true],
+                ['2026-11-29', 0, true],
+                ['2026-11-30', 0, true],
+            ])
+            expect(week.idealPerDay).toBe(68.89)
+            expect(week.expectedSpentToDate).toBe(275.56)
+            expect(week.paceStatus).toBe('UNDER')
+            expect(week.monthSeries).toHaveLength(30)
+            expect(week.monthSeries[24]).toMatchObject({ date: '2026-11-25', cumulativeSpent: 1480, projected: 1480 })
+            expect(week.monthSeries[29]).toMatchObject({ cumulativeSpent: null, projected: 1776 })
+            expect(week.weeks.map((w) => [w.limit, w.spent, w.status])).toEqual([
+                [466.67, 600, 'DONE_OVER'],
+                [426.09, 380, 'DONE_UNDER'],
+                [446.25, 400, 'DONE_UNDER'],
+                [620, 100, 'CURRENT'],
+            ])
+            expect(week.categories).toEqual([
+                { categoryId: 'c-mercado', name: 'Mercado', color: '#111', icon: null, spentThisWeek: 100, transactionCount: 1, plannedVariable: 1500, spentInPeriod: 700 },
+            ])
+            expect(week.lastWeek).toEqual({ spent: 400, limit: 446.25 })
+        })
+
+        it('categorias da semana: sem categoria em linha própria; semana passada vem do período anterior na 1ª semana', async () => {
+            planRepo.findPlan.mockImplementation(async (_u, _y, month) => (month === 11 ? (weekPlan() as any) : null))
+            statsRepo.getTransactionsInPeriod.mockResolvedValueOnce([
+                tx({ amount: 70, date: new Date(2026, 9, 27, 12) }), // outubro, última semana (25 a 31)
+                tx({ amount: 40, categoryId: 'c-lazer', date: new Date(2026, 10, 2, 12) }),
+                tx({ amount: 25, categoryId: null, category: null, date: new Date(2026, 10, 2, 12) }),
+                tx({ amount: 15, categoryId: null, category: null, date: new Date(2026, 10, 3, 12) }),
+                tx({ amount: 30, date: new Date(2026, 10, 3, 12) }),
+            ])
+            const week: any = await sut.getWeek('user-id', 2026, 11, '2026-11-03', NOW)
+            expect(week.categories.map((c: any) => [c.categoryId, c.name, c.spentThisWeek, c.transactionCount, c.plannedVariable])).toEqual([
+                ['c-lazer', 'Lazer', 40, 1, 500],
+                [null, 'Sem categoria', 40, 2, null],
+                ['c-mercado', 'Mercado', 30, 1, 1500],
+            ])
+            // Outubro sem plano: spendingGoal 4000, nada gasto antes da última
+            // semana (25 a 31) → o limite dela era o variável inteiro.
+            expect(week.lastWeek).toEqual({ spent: 70, limit: 4000 })
+            // Dia 3: confiança LOW, projeção puxada pelo plano (não "sobra tudo").
+            expect(week.monthPace.confidence).toBe('LOW')
         })
 
         it('limites semana a semana batem com o PRD (466,67 / 426,09 / 446,25)', async () => {

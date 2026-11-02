@@ -58,6 +58,16 @@ describe('normalizeMerchantKey', () => {
         it('mantém o prefixo quando o que vem depois do "*" não identifica nada', () => {
             expect(normalizeMerchantKey('PAG*123456')).toBe('pag')
         })
+
+        // Caso real do banco local: o que vem depois do "*" é só a cidade da
+        // corrida, então o comerciante é o prefixo curto.
+        it.each([
+            ['99*                    SAO PAULO     BR', '99'],
+            ['99* SAO PAULO', '99'],
+            ['99*SP', '99'],
+        ])('%s -> %s (resto é só localização)', (input, expected) => {
+            expect(normalizeMerchantKey(input)).toBe(expected)
+        })
     })
 
     describe('prefixo longo antes do "*" é o próprio comerciante', () => {

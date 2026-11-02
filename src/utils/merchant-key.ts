@@ -79,6 +79,17 @@ function removeLocationSuffix(tokens: string[]): string[] {
     return result
 }
 
+// O trecho é só localização ("sao paulo br", "sp")? Acontece quando o
+// comerciante vem inteiro antes do "*" e o resto é só a cidade da compra
+// (ex: "99*  SAO PAULO  BR").
+function isOnlyLocation(text: string): boolean {
+    const tokens = text.split(' ').filter(Boolean)
+    while (tokens.length > 0 && LOCATION_SUFFIX_TOKENS.has(tokens[tokens.length - 1])) tokens.pop()
+    if (tokens.length === 0) return true
+    const joined = tokens.join(' ')
+    return KNOWN_CITIES.some((city) => city.join(' ') === joined)
+}
+
 // Limpa um trecho já em minúsculas/sem acento: domínio, datas, códigos,
 // números longos, pontuação, cidade/UF no fim.
 function cleanup(text: string): string {
@@ -137,7 +148,8 @@ export function normalizeMerchantKey(description: string | null | undefined): st
         // Adquirente: o comerciante é o que vem depois do "*". Senão o próprio
         // prefixo já é o comerciante (ex: "AMAZONMKTPLC* SANTO ANDRE") e o
         // resto é loja/pedido/cidade, que muda a cada compra.
-        core = isAcquirer ? (hasEnoughLetters(rest) ? rest : prefix) : prefix || rest
+        const restIdentifiesMerchant = hasEnoughLetters(rest) && !isOnlyLocation(rest)
+        core = isAcquirer ? (restIdentifiesMerchant ? rest : prefix) : prefix || rest
     } else {
         core = cleanup(text)
     }

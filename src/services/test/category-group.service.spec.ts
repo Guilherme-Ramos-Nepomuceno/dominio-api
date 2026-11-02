@@ -109,8 +109,17 @@ describe('CategoryGroupService', () => {
         expect(result.name).toBe('Dia a dia')
     })
 
-    it('grupo padrão de categoria nova é Estilo de vida', async () => {
+    it('categoria nova sem palavra-chave vai para Estilo de vida', async () => {
         groupRepo.findByUserId.mockResolvedValueOnce([group('ESSENTIALS', 0), group('LIFESTYLE', 1)] as any)
-        expect(await sut.defaultGroupIdForNewExpenseCategory('user-id')).toBe('g-LIFESTYLE')
+        expect(await sut.defaultGroupIdForNewExpenseCategory('user-id', 'Lazer')).toBe('g-LIFESTYLE')
+    })
+
+    it.each([
+        ['Moradia', 'g-ESSENTIALS'],
+        ['Alimentação', 'g-ESSENTIALS'],
+        ['Investimentos', 'g-FUTURE'],
+    ])('categoria nova "%s" vai para o grupo pelo nome (%s)', async (name, expected) => {
+        groupRepo.findByUserId.mockResolvedValueOnce([group('ESSENTIALS', 0), group('LIFESTYLE', 1), group('WISHES', 2), group('FUTURE', 3)] as any)
+        expect(await sut.defaultGroupIdForNewExpenseCategory('user-id', name)).toBe(expected)
     })
 })

@@ -24,5 +24,5 @@ export interface ICategoryGroupUseCase {
     // Garante que o grupo é da conta (404 senão).
     assertOwnGroup(userId: string, groupId: string): Promise<void>
     // Id do grupo Estilo de vida da conta (destino padrão de categoria nova).
-    defaultGroupIdForNewExpenseCategory(userId: string): Promise<string | null>
+    defaultGroupIdForNewExpenseCategory(userId: string, categoryName: string): Promise<string | null>
 }

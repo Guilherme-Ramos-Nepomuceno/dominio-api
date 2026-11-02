@@ -37,7 +37,7 @@ export class CategoryService implements ICategoryUseCase {
         // "genérico") — transferência/pagamento de fatura fica fora do plano.
         let groupId = data.groupId ?? null
         if (!groupId && data.groupId === undefined && data.type === 'EXPENSE' && !data.excludedFromTotals && this.categoryGroupService) {
-            groupId = await this.categoryGroupService.defaultGroupIdForNewExpenseCategory(userId)
+            groupId = await this.categoryGroupService.defaultGroupIdForNewExpenseCategory(userId, data.name)
         }
 
         return this.categoryRepository.create({ ...data, groupId, userId })

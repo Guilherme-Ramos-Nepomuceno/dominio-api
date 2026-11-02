@@ -74,8 +74,12 @@ export class CategoryGroupService implements ICategoryGroupUseCase {
         return toDTO(groups.find((g) => g.id === id)!)
     }
 
-    async defaultGroupIdForNewExpenseCategory(userId: string): Promise<string | null> {
+    // Mesmo critério por nome da criação dos grupos padrão: sem isso, toda
+    // categoria criada depois dos grupos existirem (inclusive as padrão que o
+    // front cria no primeiro acesso) caía em Estilo de vida.
+    async defaultGroupIdForNewExpenseCategory(userId: string, categoryName: string): Promise<string | null> {
         const groups = await this.ensureDefaultGroups(userId)
-        return groups.find((g) => g.kind === 'LIFESTYLE')?.id ?? null
+        const kind = defaultKindForCategoryName(categoryName)
+        return groups.find((g) => g.kind === kind)?.id ?? groups.find((g) => g.kind === 'LIFESTYLE')?.id ?? null
     }
 }

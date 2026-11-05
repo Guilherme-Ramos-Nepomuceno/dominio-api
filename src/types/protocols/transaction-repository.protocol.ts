@@ -77,6 +77,9 @@ export interface ITransactionRepository {
     // Aprendizado de regra: as últimas classificações MANUAIS de um
     // comerciante (mais recentes primeiro).
     findLastManualByMerchantKey(userId: string, merchantKey: string, limit: number): Promise<Array<{ id: string; categoryId: string | null; description: string }>>
+    // Regras sugeridas: todas as classificações MANUAIS com comerciante
+    // (mais recentes primeiro, até `limit`).
+    findManualCategorizedWithMerchant(userId: string, limit: number): Promise<Array<{ merchantKey: string | null; categoryId: string | null; description: string }>>
     // Só atualiza ids da própria conta (userId no where é a última barreira).
     setCategoryForUser(userId: string, ids: string[], categoryId: string, categorizedBy: CategorizedBy): Promise<Prisma.BatchPayload>
     // Import de extrato: pendências em aberto do mesmo cartão/conta e mês do

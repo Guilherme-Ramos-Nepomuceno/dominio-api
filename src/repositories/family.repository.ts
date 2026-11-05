@@ -16,6 +16,18 @@ export class FamilyRepository implements IFamilyRepository {
         })
     }
 
+    async updateFamily(id: string, data: Prisma.FamilyUpdateInput) {
+        return prisma.family.update({ where: { id }, data })
+    }
+
+    async listSettlements(familyId: string, month: string) {
+        return prisma.coupleSettlement.findMany({ where: { familyId, month }, orderBy: { createdAt: 'asc' } })
+    }
+
+    async createSettlement(data: Prisma.CoupleSettlementUncheckedCreateInput) {
+        return prisma.coupleSettlement.create({ data })
+    }
+
     async countPersonalMembers(familyId: string) {
         return prisma.user.count({ where: { familyId, accountType: 'PERSONAL' } })
     }

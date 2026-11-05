@@ -124,3 +124,36 @@ export class SetPluggyCategoryMapController implements Controller {
         }
     }
 }
+
+@injectable()
+export class ListRuleSuggestionsController implements Controller {
+    constructor(@inject(TOKENS.CategoryRuleService) private ruleService: ICategoryRuleUseCase) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            return ok(await this.ruleService.suggestions(request.userId!))
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}
+
+@injectable()
+export class DismissRuleSuggestionController implements Controller {
+    constructor(
+        @inject(TOKENS.CategoryRuleService) private ruleService: ICategoryRuleUseCase,
+        @inject(TOKENS.FamilyAccessService) private familyAccess: IFamilyAccessUseCase,
+    ) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const merchantKey = typeof request.body?.merchantKey === 'string' ? request.body.merchantKey : ''
+            if (!merchantKey.trim()) return { statusCode: 400, body: { message: 'Informe o merchantKey' } }
+            await assertWrite(this.familyAccess, request)
+            await this.ruleService.dismissSuggestion(request.userId!, merchantKey)
+            return noContent()
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}

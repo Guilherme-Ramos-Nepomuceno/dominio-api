@@ -138,12 +138,10 @@ describe('CategorizationService', () => {
         // Terça, 2026-10-27 12:30 em São Paulo (15:30 UTC) — faixa "tarde".
         const now = new Date('2026-10-27T15:30:00Z')
 
-        it('prioriza o mesmo dia da semana e faixa de horário, completando com o geral', async () => {
+        it('ordena pelas mais registradas nos últimos 90 dias', async () => {
             mockTransactionRepository.findCategorizedSince.mockResolvedValueOnce([
-                // terças à tarde
                 { categoryId: 'food', createdAt: new Date('2026-10-20T15:00:00Z') },
                 { categoryId: 'food', createdAt: new Date('2026-10-13T16:00:00Z') },
-                // outros dias/horários, mais numerosos
                 { categoryId: 'market', createdAt: new Date('2026-10-18T12:00:00Z') },
                 { categoryId: 'market', createdAt: new Date('2026-10-17T12:00:00Z') },
                 { categoryId: 'market', createdAt: new Date('2026-10-16T12:00:00Z') },
@@ -152,7 +150,7 @@ describe('CategorizationService', () => {
 
             const result = await sut.frequentCategories('user-id', 'EXPENSE', now)
 
-            expect(result).toEqual(['food', 'market', 'transport'])
+            expect(result).toEqual(['market', 'food', 'transport'])
             expect(mockTransactionRepository.countByCategoryForType).not.toHaveBeenCalled()
         })
 

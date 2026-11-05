@@ -94,6 +94,8 @@ export interface WeekDTO {
     monthSeries: Array<{ date: string; cumulativeSpent: number | null; projected: number | null; projectedLow: number | null; projectedHigh: number | null }>
     // Todas as semanas do período; futuras com o limite previsto se o resto seguir o plano.
     weeks: Array<{ index: number; weekStart: string; weekEnd: string; limit: number; spent: number | null; status: 'DONE_UNDER' | 'DONE_OVER' | 'CURRENT' | 'FUTURE' }>
+    // Para onde vai a sobra/excesso de cada semana (Setting.weekCarryOver).
+    carryOver: 'MONTH' | 'WEEK'
     // Gasto da semana por categoria (maior primeiro); sem categoria = categoryId null.
     categories: Array<{
         categoryId: string | null

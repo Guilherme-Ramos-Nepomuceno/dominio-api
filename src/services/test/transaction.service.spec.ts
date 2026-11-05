@@ -450,6 +450,24 @@ describe('TransactionService', () => {
                 status: 'PAID'
             })
         })
+
+        it('records who paid when it is the owner', async () => {
+            mockTransactionRepository.findById.mockResolvedValueOnce({ ...mockTransaction, status: 'PENDING' })
+            mockUserRepository.findById.mockResolvedValue(null)
+            mockTransactionRepository.update.mockResolvedValueOnce({ ...mockTransaction, status: 'PAID' })
+
+            await sut.markAsPaid('user-id', 'tx-1', undefined, undefined, 'user-id')
+
+            expect(mockTransactionRepository.update).toHaveBeenCalledWith('tx-1', { status: 'PAID', paidByUserId: 'user-id' })
+        })
+
+        it('refuses a payer outside the couple', async () => {
+            mockTransactionRepository.findById.mockResolvedValueOnce({ ...mockTransaction, status: 'PENDING' })
+            mockUserRepository.findById.mockResolvedValue(null)
+
+            await expect(sut.markAsPaid('user-id', 'tx-1', undefined, undefined, 'stranger')).rejects.toThrow(AppError)
+            expect(mockTransactionRepository.update).not.toHaveBeenCalled()
+        })
     })
 
     describe('cancel', () => {

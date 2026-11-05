@@ -3,6 +3,8 @@ import { IFamilyUseCase } from '../types/usecases/family.usecase'
 import { TOKENS } from '../containers/constants'
 import { Controller, HttpRequest, HttpResponse, ok, created, serverError } from '../presentation/protocols'
 import { AppError } from '../errors/AppError'
+import { ValidationException } from '../types/validation-exception'
+import { updateFamilySettingsSchema, createSettlementSchema, monthParamSchema } from '../validators/family.validator'
 
 @injectable()
 export class ListFamilyController implements Controller {
@@ -73,6 +75,70 @@ export class CreateCoupleAccountController implements Controller {
             const result = await this.familyService.createCoupleAccount(request.userId!)
             return created(result)
         } catch (error: any) {
+            if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }
+            return serverError(error)
+        }
+    }
+}
+
+@injectable()
+export class UpdateFamilySettingsController implements Controller {
+    constructor(
+        @inject(TOKENS.FamilyService)
+        private familyService: IFamilyUseCase
+    ) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const parsed = updateFamilySettingsSchema.safeParse(request.body)
+            if (!parsed.success) throw new ValidationException(parsed.error.issues)
+            // A divisão é decisão das pessoas: vale o usuário logado, não a conta ativa.
+            const result = await this.familyService.updateSettings(request.baseUserId ?? request.userId!, parsed.data)
+            return ok(result)
+        } catch (error: any) {
+            if (error instanceof ValidationException) throw error
+            if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }
+            return serverError(error)
+        }
+    }
+}
+
+@injectable()
+export class ListCoupleSettlementsController implements Controller {
+    constructor(
+        @inject(TOKENS.FamilyService)
+        private familyService: IFamilyUseCase
+    ) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const parsed = monthParamSchema.safeParse(request.params?.month)
+            if (!parsed.success) throw new ValidationException(parsed.error.issues)
+            const result = await this.familyService.listSettlements(request.userId!, parsed.data)
+            return ok(result)
+        } catch (error: any) {
+            if (error instanceof ValidationException) throw error
+            if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }
+            return serverError(error)
+        }
+    }
+}
+
+@injectable()
+export class CreateCoupleSettlementController implements Controller {
+    constructor(
+        @inject(TOKENS.FamilyService)
+        private familyService: IFamilyUseCase
+    ) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const parsed = createSettlementSchema.safeParse(request.body)
+            if (!parsed.success) throw new ValidationException(parsed.error.issues)
+            const result = await this.familyService.createSettlement(request.baseUserId ?? request.userId!, parsed.data)
+            return created(result)
+        } catch (error: any) {
+            if (error instanceof ValidationException) throw error
             if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }
             return serverError(error)
         }

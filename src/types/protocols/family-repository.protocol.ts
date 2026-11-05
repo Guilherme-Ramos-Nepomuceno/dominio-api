@@ -1,10 +1,13 @@
-import { Prisma, Family, FamilyInvite, User } from '@prisma/client'
+import { Prisma, Family, FamilyInvite, User, CoupleSettlement } from '@prisma/client'
 
 export type FamilyWithUsers = Family & { users: User[] }
 
 export interface IFamilyRepository {
     createFamily(data: Prisma.FamilyCreateInput): Promise<Family>
     findFamilyById(id: string): Promise<FamilyWithUsers | null>
+    updateFamily(id: string, data: Prisma.FamilyUpdateInput): Promise<Family>
+    listSettlements(familyId: string, month: string): Promise<CoupleSettlement[]>
+    createSettlement(data: Prisma.CoupleSettlementUncheckedCreateInput): Promise<CoupleSettlement>
     countPersonalMembers(familyId: string): Promise<number>
     findCoupleAccount(familyId: string): Promise<User | null>
 

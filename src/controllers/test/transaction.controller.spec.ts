@@ -374,7 +374,7 @@ describe('Transaction Controllers', () => {
             const response = await sut.handle(request)
 
             expect(response.statusCode).toBe(200)
-            expect(mockTransactionService.markAsPaid).toHaveBeenCalledWith('user-id', 'txn-id', 'card-1', '2023-01-01')
+            expect(mockTransactionService.markAsPaid).toHaveBeenCalledWith('user-id', 'txn-id', 'card-1', '2023-01-01', undefined)
         })
 
         it('should handle undefined body', async () => {
@@ -384,7 +384,7 @@ describe('Transaction Controllers', () => {
             const response = await sut.handle(request)
 
             expect(response.statusCode).toBe(200)
-            expect(mockTransactionService.markAsPaid).toHaveBeenCalledWith('user-id', 'txn-id', undefined, undefined)
+            expect(mockTransactionService.markAsPaid).toHaveBeenCalledWith('user-id', 'txn-id', undefined, undefined, undefined)
         })
 
         it('should return service error status code if provided', async () => {

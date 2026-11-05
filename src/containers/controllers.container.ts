@@ -15,6 +15,8 @@ import { ListCategoryGroupsController, UpdateCategoryGroupController } from '../
 import { GetPlanController, UpdatePlanController, ConfirmPlanController, GetWeekController, GetWinsController, GetClosingSummaryController, ClosePlanController } from '../controllers/plan.controller'
 import {
     ListCategoryRulesController,
+    ListRuleSuggestionsController,
+    DismissRuleSuggestionController,
     CreateCategoryRuleController,
     UpdateCategoryRuleController,
     DeleteCategoryRuleController,
@@ -37,7 +39,7 @@ import { ListSavingsController, GetSavingsController, CreateSavingsController, U
 import { GetSettingController, UpsertSettingController } from '../controllers/setting.controller'
 import { BulkSyncController } from '../controllers/sync.controller'
 import { GetMonthDataController, GetTotalBalanceController, GetCardInvoicesController, GetCategoryBreakdownController, GetCategoryAlertsController } from '../controllers/stats.controller'
-import { ListFamilyController, CreateInviteController, AcceptInviteController, CreateCoupleAccountController } from '../controllers/family.controller'
+import { ListFamilyController, CreateInviteController, AcceptInviteController, CreateCoupleAccountController, UpdateFamilySettingsController, ListCoupleSettlementsController, CreateCoupleSettlementController } from '../controllers/family.controller'
 import {
     GetFamilyMemberTransactionsController,
     GetFamilyMemberCardsController,
@@ -146,6 +148,8 @@ container.register(TOKENS.RunNotificationsController, { useClass: RunNotificatio
 
 // Categorização automática
 container.register(TOKENS.ListCategoryRulesController, { useClass: ListCategoryRulesController })
+container.register(TOKENS.ListRuleSuggestionsController, { useClass: ListRuleSuggestionsController })
+container.register(TOKENS.DismissRuleSuggestionController, { useClass: DismissRuleSuggestionController })
 container.register(TOKENS.CreateCategoryRuleController, { useClass: CreateCategoryRuleController })
 container.register(TOKENS.UpdateCategoryRuleController, { useClass: UpdateCategoryRuleController })
 container.register(TOKENS.DeleteCategoryRuleController, { useClass: DeleteCategoryRuleController })
@@ -189,6 +193,9 @@ container.register(TOKENS.ListFamilyController, { useClass: ListFamilyController
 container.register(TOKENS.CreateInviteController, { useClass: CreateInviteController })
 container.register(TOKENS.AcceptInviteController, { useClass: AcceptInviteController })
 container.register(TOKENS.CreateCoupleAccountController, { useClass: CreateCoupleAccountController })
+container.register(TOKENS.UpdateFamilySettingsController, { useClass: UpdateFamilySettingsController })
+container.register(TOKENS.ListCoupleSettlementsController, { useClass: ListCoupleSettlementsController })
+container.register(TOKENS.CreateCoupleSettlementController, { useClass: CreateCoupleSettlementController })
 container.register(TOKENS.GetFamilyMemberTransactionsController, { useClass: GetFamilyMemberTransactionsController })
 container.register(TOKENS.GetFamilyMemberCardsController, { useClass: GetFamilyMemberCardsController })
 container.register(TOKENS.GetFamilyMemberCategoriesController, { useClass: GetFamilyMemberCategoriesController })

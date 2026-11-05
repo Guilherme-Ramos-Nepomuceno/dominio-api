@@ -189,11 +189,16 @@ routes.get('/categorization/suggest', auth, route(suggestCategoryController))
 
 // Regras de categoria ("sempre colocar X em Y") — Fase 4
 const listCategoryRulesController = container.resolve(TOKENS.ListCategoryRulesController) as Controller
+const listRuleSuggestionsController = container.resolve(TOKENS.ListRuleSuggestionsController) as Controller
+const dismissRuleSuggestionController = container.resolve(TOKENS.DismissRuleSuggestionController) as Controller
 const createCategoryRuleController = container.resolve(TOKENS.CreateCategoryRuleController) as Controller
 const updateCategoryRuleController = container.resolve(TOKENS.UpdateCategoryRuleController) as Controller
 const deleteCategoryRuleController = container.resolve(TOKENS.DeleteCategoryRuleController) as Controller
 
 routes.get('/category-rules', auth, route(listCategoryRulesController))
+// Regras sugeridas pelo histórico (confirmar = POST /category-rules com o merchantKey).
+routes.get('/category-rules/suggestions', auth, route(listRuleSuggestionsController))
+routes.post('/category-rules/suggestions/dismiss', auth, route(dismissRuleSuggestionController))
 routes.post('/category-rules', auth, route(createCategoryRuleController))
 routes.put('/category-rules/:id', auth, route(updateCategoryRuleController))
 routes.delete('/category-rules/:id', auth, route(deleteCategoryRuleController))
@@ -262,6 +267,9 @@ routes.get('/stats/category-alerts/:year/:month', auth, route(getCategoryAlertsC
 
 // Family
 const listFamilyController = container.resolve(TOKENS.ListFamilyController) as Controller
+const updateFamilySettingsController = container.resolve(TOKENS.UpdateFamilySettingsController) as Controller
+const listCoupleSettlementsController = container.resolve(TOKENS.ListCoupleSettlementsController) as Controller
+const createCoupleSettlementController = container.resolve(TOKENS.CreateCoupleSettlementController) as Controller
 const createInviteController = container.resolve(TOKENS.CreateInviteController) as Controller
 const acceptInviteController = container.resolve(TOKENS.AcceptInviteController) as Controller
 const createCoupleAccountController = container.resolve(TOKENS.CreateCoupleAccountController) as Controller
@@ -277,6 +285,9 @@ const getFamilyMemberCategoryBreakdownController = container.resolve(TOKENS.GetF
 const getFamilyMemberCategoryAlertsController = container.resolve(TOKENS.GetFamilyMemberCategoryAlertsController) as Controller
 
 routes.get('/family', auth, route(listFamilyController))
+routes.put('/family/settings', auth, route(updateFamilySettingsController))
+routes.get('/family/settlements/:month', auth, route(listCoupleSettlementsController))
+routes.post('/family/settlements', auth, route(createCoupleSettlementController))
 routes.post('/family/invites', auth, route(createInviteController))
 routes.post('/family/invites/:token/accept', auth, route(acceptInviteController))
 routes.post('/family/couple-account', auth, route(createCoupleAccountController))

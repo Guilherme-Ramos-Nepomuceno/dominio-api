@@ -42,7 +42,7 @@ import {
     PlanPeriod,
 } from '../utils/plan-period'
 import { isPlannableExpense, commitmentKind } from '../utils/expense-classification'
-import { listPeriodWeeks, findWeek, computeWeekLimit, sumBetween, evaluateCompletedWeeks, WeekBounds } from '../utils/week-calculator'
+import { listPeriodWeeks, findWeek, computeWeekLimit, sumBetween, evaluateCompletedWeeks, WeekBounds, WeekCarryOver } from '../utils/week-calculator'
 import { dailySpend, weekPace, projectMonth, periodWeeksOverview, categoryBreakdown } from '../utils/week-insights'
 import {
     summarizeExpensesByCategory,
@@ -88,6 +88,7 @@ export interface PlanContext {
     monthStartDay: number
     firstDayOfWeek: number
     spendingGoal: number
+    weekCarryOver: WeekCarryOver
     categoryGoals: Array<{ categoryId: string; percentage: number }>
     period: PlanPeriod
     today: Date
@@ -222,6 +223,7 @@ export class PlanService implements IPlanUseCase {
             monthStartDay,
             firstDayOfWeek: settings?.firstDayOfWeek ?? 0,
             spendingGoal: settings ? Number(settings.spendingGoal) : 0,
+            weekCarryOver: settings?.weekCarryOver === 'WEEK' ? 'WEEK' : 'MONTH',
             categoryGoals: categoryGoals
                 .filter((g) => g && typeof g.categoryId === 'string' && typeof g.percentage === 'number')
                 .map((g) => ({ categoryId: g.categoryId, percentage: g.percentage })),
@@ -545,7 +547,7 @@ export class PlanService implements IPlanUseCase {
 
         const variableSpentBeforeWeek = round2(sumBetween(weekly, ctx.period.start, addDays(week.start, -1)))
         const spentThisWeek = round2(sumBetween(weekly, week.start, reference))
-        const limit = computeWeekLimit({ variablePlanned, variableSpentBeforeWeek, week, period: ctx.period })
+        const limit = computeWeekLimit({ variablePlanned, variableSpentBeforeWeek, week, period: ctx.period, carryOver: ctx.weekCarryOver })
         const available = round2(limit - spentThisWeek)
         const daysLeftInWeek = daysInclusive(reference, week.end)
         const perDayRemaining = round2(Math.max(available, 0) / daysLeftInWeek)
@@ -601,7 +603,8 @@ export class PlanService implements IPlanUseCase {
             expectedSpentToDate: pace.expectedSpentToDate,
             paceStatus: pace.paceStatus,
             monthSeries: projection.series,
-            weeks: periodWeeksOverview({ weeks, period: ctx.period, variablePlanned, transactions: weekly, reference }),
+            weeks: periodWeeksOverview({ weeks, period: ctx.period, variablePlanned, transactions: weekly, reference, carryOver: ctx.weekCarryOver }),
+            carryOver: ctx.weekCarryOver,
             categories,
             lastWeek: this.computeLastWeek(ctx, weeks, week, variablePlanned, weekly),
         }
@@ -732,7 +735,7 @@ export class PlanService implements IPlanUseCase {
     // (com o plano daquele período). null se o período anterior não teve
     // movimento nenhum (a pessoa ainda não usava o app).
     private computeLastWeek(ctx: PlanContext, weeks: WeekBounds[], currentWeek: WeekBounds, variablePlanned: number, weekly: any[]): { spent: number; limit: number; hasPlan: boolean } | null {
-        const completed = evaluateCompletedWeeks({ weeks, period: ctx.period, variablePlanned, transactions: weekly, untilWeekStart: currentWeek.start })
+        const completed = evaluateCompletedWeeks({ weeks, period: ctx.period, variablePlanned, transactions: weekly, untilWeekStart: currentWeek.start, carryOver: ctx.weekCarryOver })
         if (completed.length > 0) return { spent: completed[0].spent, limit: completed[0].limit, hasPlan: !!ctx.plan }
 
         const previous = ctx.previousPeriods[0]
@@ -743,6 +746,7 @@ export class PlanService implements IPlanUseCase {
             period: previous.period,
             variablePlanned: this.variablePlannedFor(ctx, ctx.previousPlan),
             transactions: this.weeklyVariableTransactions(ctx, transactions),
+            carryOver: ctx.weekCarryOver,
         })
         return evaluated.length > 0 ? { spent: evaluated[0].spent, limit: evaluated[0].limit, hasPlan: !!ctx.previousPlan } : null
     }
@@ -754,7 +758,7 @@ export class PlanService implements IPlanUseCase {
     private async computeStreak(ctx: PlanContext, weeks: WeekBounds[], currentWeek: WeekBounds, variablePlanned: number, weekly: any[]): Promise<number> {
         let streak = 0
         if (!ctx.periodTransactions.some((t) => t.status !== 'CANCELLED')) return streak
-        const current = evaluateCompletedWeeks({ weeks, period: ctx.period, variablePlanned, transactions: weekly, untilWeekStart: currentWeek.start })
+        const current = evaluateCompletedWeeks({ weeks, period: ctx.period, variablePlanned, transactions: weekly, untilWeekStart: currentWeek.start, carryOver: ctx.weekCarryOver })
         for (const w of current) {
             if (w.spent > w.limit) return streak
             streak++
@@ -772,6 +776,7 @@ export class PlanService implements IPlanUseCase {
                 period: previous.period,
                 variablePlanned: this.variablePlannedFor(ctx, plan),
                 transactions: this.weeklyVariableTransactions(ctx, transactions),
+                carryOver: ctx.weekCarryOver,
             })
             for (const w of evaluated) {
                 if (w.spent > w.limit) return streak

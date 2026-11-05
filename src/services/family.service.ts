@@ -1,7 +1,7 @@
 import { injectable, inject } from 'tsyringe'
 import crypto from 'crypto'
 import bcrypt from 'bcryptjs'
-import { User } from '@prisma/client'
+import { User, CoupleSettlement } from '@prisma/client'
 import { IFamilyRepository } from '../types/protocols/family-repository.protocol'
 import { IUserRepository } from '../types/protocols/user-repository.protocol'
 import { ICardRepository } from '../types/protocols/card-repository.protocol'
@@ -10,11 +10,29 @@ import {
     FamilyInviteResponse,
     FamilyMemberResponse,
     FamilyOverviewResponse,
+    CoupleSplitMode,
+    CoupleSettlementResponse,
 } from '../types/usecases/family.usecase'
 import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
 
 const INVITE_TTL_DAYS = 7
+
+const SPLIT_MODES: CoupleSplitMode[] = ['TOGETHER', 'PROPORTIONAL', 'HALF']
+const toSplitMode = (value: string | null | undefined): CoupleSplitMode =>
+    SPLIT_MODES.includes(value as CoupleSplitMode) ? (value as CoupleSplitMode) : 'TOGETHER'
+
+function toSettlement(s: CoupleSettlement): CoupleSettlementResponse {
+    return {
+        id: s.id,
+        month: s.month,
+        fromUserId: s.fromUserId,
+        toUserId: s.toUserId,
+        amount: Number(s.amount),
+        createdById: s.createdById,
+        createdAt: s.createdAt,
+    }
+}
 
 function toMember(user: User): FamilyMemberResponse {
     return { id: user.id, name: user.name, email: user.email, accountType: user.accountType }
@@ -156,9 +174,57 @@ export class FamilyService implements IFamilyUseCase {
         const isPendingValid = !!pendingInvite && pendingInvite.expiresAt > new Date()
 
         return {
-            family: { id: family.id, name: family.name },
+            family: { id: family.id, name: family.name, coupleSplitMode: toSplitMode(family.coupleSplitMode) },
             members: family.users.map(toMember),
             pendingInvite: isPendingValid ? { expiresAt: pendingInvite!.expiresAt } : null,
         }
+    }
+
+    // Qualquer membro pessoal da família pode trocar o modo (vale para os dois).
+    async updateSettings(requesterId: string, settings: { coupleSplitMode: CoupleSplitMode }): Promise<FamilyOverviewResponse> {
+        const requester = await this.userRepository.findById(requesterId)
+        if (!requester) throw new AppError('Usuário não encontrado', 404)
+        if (!requester.familyId) throw new AppError('Você ainda não faz parte de uma família', 400)
+        if (requester.accountType !== 'PERSONAL') throw new AppError('Só os membros podem mudar a divisão do casal', 403)
+
+        await this.familyRepository.updateFamily(requester.familyId, { coupleSplitMode: toSplitMode(settings.coupleSplitMode) })
+        return this.listFamily(requesterId)
+    }
+
+    // Família do requisitante com os membros — base dos acertos (a conta do
+    // casal também pode ler e registrar, porque é dela que o acerto é visto).
+    private async requireFamily(requesterId: string) {
+        const requester = await this.userRepository.findById(requesterId)
+        if (!requester) throw new AppError('Usuário não encontrado', 404)
+        if (!requester.familyId) throw new AppError('Você ainda não faz parte de uma família', 400)
+        const family = await this.familyRepository.findFamilyById(requester.familyId)
+        if (!family) throw new AppError('Família não encontrada', 404)
+        return family
+    }
+
+    async listSettlements(requesterId: string, month: string): Promise<CoupleSettlementResponse[]> {
+        const family = await this.requireFamily(requesterId)
+        const rows = await this.familyRepository.listSettlements(family.id, month)
+        return rows.map(toSettlement)
+    }
+
+    async createSettlement(
+        requesterId: string,
+        data: { month: string; fromUserId: string; toUserId: string; amount: number },
+    ): Promise<CoupleSettlementResponse> {
+        const family = await this.requireFamily(requesterId)
+        const personalIds = family.users.filter((u) => u.accountType === 'PERSONAL').map((u) => u.id)
+        if (!personalIds.includes(data.fromUserId) || !personalIds.includes(data.toUserId) || data.fromUserId === data.toUserId) {
+            throw new AppError('O acerto é entre os dois membros da família', 400)
+        }
+        const created = await this.familyRepository.createSettlement({
+            familyId: family.id,
+            month: data.month,
+            fromUserId: data.fromUserId,
+            toUserId: data.toUserId,
+            amount: data.amount,
+            createdById: requesterId,
+        })
+        return toSettlement(created)
     }
 }

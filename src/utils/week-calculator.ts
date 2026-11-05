@@ -42,17 +42,27 @@ export function findWeek(weeks: WeekBounds[], date: Date): WeekBounds {
     return weeks.find((w) => day >= w.start.getTime() && day <= w.end.getTime()) ?? weeks[weeks.length - 1]
 }
 
-// Limite da semana = o variável que ainda resta no período, dividido
-// igualmente pelos dias que faltam (a partir do início da semana), vezes os
-// dias da semana. Gastou demais antes → limite menor; gastou pouco → maior.
+export type WeekCarryOver = 'MONTH' | 'WEEK'
+
+// Limite da semana.
+// MONTH (padrão): o variável que ainda resta no período, dividido igualmente
+// pelos dias que faltam (a partir do início da semana), vezes os dias da
+// semana. Gastou demais antes → limite menor; gastou pouco → maior.
+// WEEK: o planejado do período por dia, vezes os dias da semana — a sobra ou
+// o excesso de uma semana fica nela e não mexe nas próximas.
 export function computeWeekLimit(params: {
     variablePlanned: number
     variableSpentBeforeWeek: number
     week: WeekBounds
     period: PlanPeriod
+    carryOver?: WeekCarryOver
 }): number {
-    const remainingDays = daysInclusive(params.week.start, params.period.end)
     const weekDays = daysInclusive(params.week.start, params.week.end)
+    if (params.carryOver === 'WEEK') {
+        const periodDays = daysInclusive(params.period.start, params.period.end)
+        return periodDays > 0 ? Math.max(0, round2((params.variablePlanned / periodDays) * weekDays)) : 0
+    }
+    const remainingDays = daysInclusive(params.week.start, params.period.end)
     if (remainingDays <= 0) return 0
     const limit = ((params.variablePlanned - params.variableSpentBeforeWeek) / remainingDays) * weekDays
     return Math.max(0, round2(limit))
@@ -77,12 +87,13 @@ export function evaluateCompletedWeeks(params: {
     variablePlanned: number
     transactions: Array<{ amount: any; date: Date | string }>
     untilWeekStart?: Date
+    carryOver?: WeekCarryOver
 }): Array<{ week: WeekBounds; limit: number; spent: number }> {
     const result: Array<{ week: WeekBounds; limit: number; spent: number }> = []
     for (const week of params.weeks) {
         if (params.untilWeekStart && week.start.getTime() >= startOfDay(params.untilWeekStart).getTime()) break
         const before = sumBetween(params.transactions, params.period.start, addDays(week.start, -1))
-        const limit = computeWeekLimit({ variablePlanned: params.variablePlanned, variableSpentBeforeWeek: before, week, period: params.period })
+        const limit = computeWeekLimit({ variablePlanned: params.variablePlanned, variableSpentBeforeWeek: before, week, period: params.period, carryOver: params.carryOver })
         const spent = round2(sumBetween(params.transactions, week.start, week.end))
         result.push({ week, limit, spent })
     }

@@ -46,6 +46,15 @@ describe('computeWeekLimit — exemplo do PRD', () => {
         const week = listPeriodWeeks(period, 0)[2]
         expect(computeWeekLimit({ variablePlanned: 1000, variableSpentBeforeWeek: 1500, week, period })).toBe(0)
     })
+
+    it('WEEK: limite fixo por semana, o gasto das anteriores não mexe nele', () => {
+        const period = getPlanPeriod(2026, 11, 1)
+        const weeks = listPeriodWeeks(period, 0)
+        const spentBefore = [0, 600, 980, 1380]
+        const limits = weeks.map((week, i) => computeWeekLimit({ variablePlanned: 2000, variableSpentBeforeWeek: spentBefore[i], week, period, carryOver: 'WEEK' }))
+        // 2000 / 30 dias × 7 (e × 9 na última).
+        expect(limits).toEqual([466.67, 466.67, 466.67, 600])
+    })
 })
 
 describe('evaluateCompletedWeeks / sumBetween', () => {

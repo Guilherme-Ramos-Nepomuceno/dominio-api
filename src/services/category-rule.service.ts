@@ -4,7 +4,10 @@ import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
 import { ICategoryRuleRepository } from '../types/protocols/category-rule-repository.protocol'
 import { ICategoryRepository } from '../types/protocols/category-repository.protocol'
-import { ICategoryRuleUseCase, CategoryRuleDTO, CreateCategoryRuleDTO, UpdateCategoryRuleDTO } from '../types/usecases/category-rule.usecase'
+import { ITransactionRepository } from '../types/protocols/transaction-repository.protocol'
+import { ISettingRepository } from '../types/protocols/setting-repository.protocol'
+import { buildRuleSuggestions } from '../utils/rule-suggestions'
+import { ICategoryRuleUseCase, CategoryRuleDTO, CreateCategoryRuleDTO, UpdateCategoryRuleDTO, RuleSuggestionDTO } from '../types/usecases/category-rule.usecase'
 import { normalizeMerchantKey } from '../utils/merchant-key'
 import { round2 } from '../utils/plan-period'
 
@@ -32,7 +35,40 @@ export class CategoryRuleService implements ICategoryRuleUseCase {
     constructor(
         @inject(TOKENS.CategoryRuleRepository) private categoryRuleRepository: ICategoryRuleRepository,
         @inject(TOKENS.CategoryRepository) private categoryRepository: ICategoryRepository,
+        @inject(TOKENS.TransactionRepository) private transactionRepository: ITransactionRepository,
+        @inject(TOKENS.SettingRepository) private settingRepository: ISettingRepository,
     ) { }
+
+    private async dismissedKeys(userId: string): Promise<string[]> {
+        const setting = await this.settingRepository.findByUserId(userId)
+        const raw = setting?.dismissedRuleKeys
+        return Array.isArray(raw) ? raw.filter((k): k is string => typeof k === 'string') : []
+    }
+
+    async suggestions(userId: string): Promise<RuleSuggestionDTO[]> {
+        const [rows, rules, categories, dismissed] = await Promise.all([
+            this.transactionRepository.findManualCategorizedWithMerchant(userId, 2000),
+            this.categoryRuleRepository.findByUserId(userId),
+            this.categoryRepository.findAll(userId),
+            this.dismissedKeys(userId),
+        ])
+        return buildRuleSuggestions(
+            rows.filter((r): r is { merchantKey: string; categoryId: string; description: string } => !!r.merchantKey && !!r.categoryId),
+            {
+                ruleKeys: new Set(rules.map((r) => r.merchantKey)),
+                dismissedKeys: new Set(dismissed),
+                validCategoryIds: new Set(categories.filter((c) => c.userId === userId).map((c) => c.id)),
+            },
+        )
+    }
+
+    async dismissSuggestion(userId: string, merchantKey: string): Promise<void> {
+        const key = normalizeMerchantKey(merchantKey)
+        if (!key) throw new AppError('Comerciante inválido', 400)
+        const current = await this.dismissedKeys(userId)
+        if (current.includes(key)) return
+        await this.settingRepository.upsert(userId, { dismissedRuleKeys: [...current, key] })
+    }
 
     private resolveMerchantKey(data: { merchantKey?: string; description?: string }): string {
         const key = normalizeMerchantKey(data.merchantKey ?? data.description)

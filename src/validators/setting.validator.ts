@@ -8,6 +8,8 @@ export const updateSettingSchema = z.object({
     firstDayOfWeek: z.number().int().min(0).max(6).optional(),
     // Dia em que o "mês" financeiro começa (em mês curto vale o último dia).
     monthStartDay: z.number().int().min(1).max(31).optional(),
+    // Sobra/excesso da semana: ajusta as próximas semanas (MONTH) ou fica nela (WEEK).
+    weekCarryOver: z.enum(['MONTH', 'WEEK']).optional(),
     // Parcial: só os avisos informados mudam (o resto mantém o valor salvo).
     notificationPrefs: z.object({
         weekStart: z.boolean().optional(),

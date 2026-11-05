@@ -127,6 +127,8 @@ export const TOKENS = {
 
     // Controllers - Categorização automática
     ListCategoryRulesController: 'ListCategoryRulesController',
+    ListRuleSuggestionsController: 'ListRuleSuggestionsController',
+    DismissRuleSuggestionController: 'DismissRuleSuggestionController',
     CreateCategoryRuleController: 'CreateCategoryRuleController',
     UpdateCategoryRuleController: 'UpdateCategoryRuleController',
     DeleteCategoryRuleController: 'DeleteCategoryRuleController',
@@ -170,6 +172,9 @@ export const TOKENS = {
     CreateInviteController: 'CreateInviteController',
     AcceptInviteController: 'AcceptInviteController',
     CreateCoupleAccountController: 'CreateCoupleAccountController',
+    UpdateFamilySettingsController: 'UpdateFamilySettingsController',
+    ListCoupleSettlementsController: 'ListCoupleSettlementsController',
+    CreateCoupleSettlementController: 'CreateCoupleSettlementController',
     GetFamilyMemberTransactionsController: 'GetFamilyMemberTransactionsController',
     GetFamilyMemberCardsController: 'GetFamilyMemberCardsController',
     GetFamilyMemberCategoriesController: 'GetFamilyMemberCategoriesController',

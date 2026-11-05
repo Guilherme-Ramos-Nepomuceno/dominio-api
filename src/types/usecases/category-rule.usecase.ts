@@ -23,8 +23,18 @@ export interface CreateCategoryRuleDTO {
 
 export type UpdateCategoryRuleDTO = Partial<CreateCategoryRuleDTO>
 
+export interface RuleSuggestionDTO {
+    merchantKey: string
+    categoryId: string
+    label: string
+    count: number
+}
+
 export interface ICategoryRuleUseCase {
     list(userId: string): Promise<CategoryRuleDTO[]>
+    // Comerciantes já classificados à mão sempre na mesma categoria (sem regra).
+    suggestions(userId: string): Promise<RuleSuggestionDTO[]>
+    dismissSuggestion(userId: string, merchantKey: string): Promise<void>
     create(userId: string, data: CreateCategoryRuleDTO): Promise<CategoryRuleDTO>
     update(userId: string, id: string, data: UpdateCategoryRuleDTO): Promise<CategoryRuleDTO>
     delete(userId: string, id: string): Promise<void>

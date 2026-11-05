@@ -122,6 +122,11 @@ model User {
 model Family {
   id        String   @id @default(cuid())
   name      String
+  // Como o casal divide as contas fixas marcadas "do casal": TOGETHER (tudo
+  // junto, o que sobra é dividido igual), PROPORTIONAL (cada um paga na
+  // proporção da renda) ou HALF (meio a meio).
+  coupleSplitMode String @default("TOGETHER")
+  settlements     CoupleSettlement[]
   createdAt DateTime @default(now())
 
   users   User[]
@@ -163,6 +168,12 @@ model Setting {
   // Preferências de notificação push { weekStart, weekly80, monthPlan } —
   // nulo = tudo ligado (ver src/utils/notification-prefs.ts).
   notificationPrefs Json?
+  // Para onde vai a sobra (ou o excesso) de uma semana: MONTH = recalcula as
+  // próximas semanas com o que resta do mês; WEEK = cada semana tem o mesmo
+  // limite e o que sobra/passa fica nela (ver computeWeekLimit).
+  weekCarryOver     String  @default("MONTH")
+  // Comerciantes cujas regras sugeridas a pessoa dispensou (merchantKey[]).
+  dismissedRuleKeys Json?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -273,6 +284,8 @@ model Transaction {
   type                TransactionType
   status              TransactionStatus @default(PAID)
   date                DateTime
+  // Quem deu baixa numa despesa do casal pela conta do casal (null = o dono).
+  paidByUserId        String?
   isCasal             Boolean           @default(false) // Marca um gasto pessoal como do casal, para aparecer agregado na conta do casal
 
   // Recurrence Logic
@@ -738,4 +751,20 @@ model PluggyCategoryMap {
 
   @@unique([userId, pluggyCategory])
   @@index([categoryId])
+}
+
+// Acertos do casal já feitos num mês ("Rafael passou R$ 580 para Marina").
+// Só registra: o app não move dinheiro. Vários por mês somam.
+model CoupleSettlement {
+  id          String   @id @default(cuid())
+  familyId    String
+  family      Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  month       String // YYYY-MM do mês do plano
+  fromUserId  String
+  toUserId    String
+  amount      Decimal  @db.Decimal(12, 2)
+  createdById String
+  createdAt   DateTime @default(now())
+
+  @@index([familyId, month])
 }

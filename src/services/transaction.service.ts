@@ -211,13 +211,22 @@ export class TransactionService implements ITransactionUseCase {
         return { deletedCount: result.count }
     }
 
-    async markAsPaid(userId: string, transactionId: string, cardId?: string, confirmDate?: string): Promise<TransactionWithDetails> {
+    async markAsPaid(userId: string, transactionId: string, cardId?: string, confirmDate?: string, paidByUserId?: string): Promise<TransactionWithDetails> {
         const transaction = await this.findById(userId, transactionId)
         if (transaction.status === 'PAID') {
             throw new AppError('Transação já está paga', 400)
         }
 
         const updateData: any = { status: 'PAID' }
+        // Despesa do casal paga pela conta do casal: registra qual dos dois
+        // pagou (entra no acerto do mês). Só o dono ou um membro da família.
+        if (paidByUserId) {
+            const personalIds = (await this.getPersonalSiblingIds(userId)) ?? []
+            if (paidByUserId !== transaction.userId && !personalIds.includes(paidByUserId)) {
+                throw new AppError('Quem pagou precisa ser um dos dois do casal', 400)
+            }
+            updateData.paidByUserId = paidByUserId
+        }
         if (cardId) updateData.cardId = cardId
         if (confirmDate) updateData.date = new Date(confirmDate)
 

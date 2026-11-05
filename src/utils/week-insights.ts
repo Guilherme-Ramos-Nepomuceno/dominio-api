@@ -1,5 +1,5 @@
 import { PlanPeriod, addDays, startOfDay, daysInclusive, round2, toISODate } from './plan-period'
-import { WeekBounds, computeWeekLimit, sumBetween } from './week-calculator'
+import { WeekBounds, WeekCarryOver, computeWeekLimit, sumBetween } from './week-calculator'
 
 // Derivações da tela "Minha semana" (série diária, ritmo, projeção do mês e
 // semanas do período). Tudo puro: recebe as transações que já contam no
@@ -104,15 +104,17 @@ export function projectMonth(params: { transactions: Tx[]; period: PlanPeriod; r
 // Todas as semanas do período, com o limite que cada uma teve (ou terá) no
 // seu início. Passadas e atual: mesma fórmula do limite, com o gasto real até
 // a véspera. Futuras: o que ainda resta (planejado − gasto até hoje)
-// distribuído igualmente pelos dias que faltam depois de hoje.
+// distribuído igualmente pelos dias que faltam depois de hoje (WEEK: o mesmo
+// limite fixo das outras semanas).
 export function periodWeeksOverview(params: {
     weeks: WeekBounds[]
     period: PlanPeriod
     variablePlanned: number
     transactions: Tx[]
     reference: Date
+    carryOver?: WeekCarryOver
 }): Array<{ index: number; weekStart: string; weekEnd: string; limit: number; spent: number | null; status: WeekStatus }> {
-    const { weeks, period, variablePlanned, transactions } = params
+    const { weeks, period, variablePlanned, transactions, carryOver } = params
     const ref = startOfDay(params.reference)
     const spentToDate = sumBetween(transactions, period.start, ref)
     const daysAfterToday = daysInclusive(ref, period.end) - 1
@@ -121,11 +123,14 @@ export function periodWeeksOverview(params: {
     return weeks.map((week, index) => {
         const base = { index: index + 1, weekStart: toISODate(week.start), weekEnd: toISODate(week.end) }
         if (week.start.getTime() > ref.getTime()) {
-            const limit = round2(futurePerDay * daysInclusive(week.start, week.end))
+            const limit =
+                carryOver === 'WEEK'
+                    ? computeWeekLimit({ variablePlanned, variableSpentBeforeWeek: 0, week, period, carryOver })
+                    : round2(futurePerDay * daysInclusive(week.start, week.end))
             return { ...base, limit, spent: null, status: 'FUTURE' as const }
         }
         const before = sumBetween(transactions, period.start, addDays(week.start, -1))
-        const limit = computeWeekLimit({ variablePlanned, variableSpentBeforeWeek: before, week, period })
+        const limit = computeWeekLimit({ variablePlanned, variableSpentBeforeWeek: before, week, period, carryOver })
         const isCurrent = ref.getTime() <= week.end.getTime()
         const spent = round2(sumBetween(transactions, week.start, isCurrent ? ref : week.end))
         const status: WeekStatus = isCurrent ? 'CURRENT' : spent > limit ? 'DONE_OVER' : 'DONE_UNDER'

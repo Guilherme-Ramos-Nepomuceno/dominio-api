@@ -137,8 +137,8 @@ export class MarkAsPaidController implements Controller {
 
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
-            const { cardId, confirmDate } = request.body || {}
-            const result = await this.transactionService.markAsPaid(request.userId!, request.id!, cardId, confirmDate)
+            const { cardId, confirmDate, paidByUserId } = request.body || {}
+            const result = await this.transactionService.markAsPaid(request.userId!, request.id!, cardId, confirmDate, paidByUserId)
             return ok(result)
         } catch (error: any) {
             if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }

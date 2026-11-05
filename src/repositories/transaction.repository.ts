@@ -276,6 +276,15 @@ export class TransactionRepository implements ITransactionRepository {
         })
     }
 
+    async findManualCategorizedWithMerchant(userId: string, limit: number) {
+        return prisma.transaction.findMany({
+            where: { userId, categorizedBy: 'MANUAL', categoryId: { not: null }, merchantKey: { not: null }, status: { not: 'CANCELLED' } },
+            select: { merchantKey: true, categoryId: true, description: true },
+            orderBy: [{ categorizedAt: 'desc' }, { date: 'desc' }],
+            take: limit,
+        })
+    }
+
     async setCategoryForUser(userId: string, ids: string[], categoryId: string, categorizedBy: CategorizedBy) {
         return prisma.transaction.updateMany({
             where: { id: { in: ids }, userId },

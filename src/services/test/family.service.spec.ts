@@ -25,7 +25,7 @@ function makeUser(overrides: Partial<User> = {}): User {
 }
 
 function makeFamily(overrides: Partial<Family> = {}): Family {
-    return { id: 'family-1', name: 'Família de User One', createdAt: mockDate, ...overrides }
+    return { id: 'family-1', name: 'Família de User One', coupleSplitMode: 'TOGETHER', createdAt: mockDate, ...overrides }
 }
 
 function makeInvite(overrides: Partial<FamilyInvite> = {}): FamilyInvite {
@@ -52,6 +52,9 @@ describe('FamilyService', () => {
         mockFamilyRepository = {
             createFamily: vi.fn(),
             findFamilyById: vi.fn(),
+            updateFamily: vi.fn(),
+            listSettlements: vi.fn(),
+            createSettlement: vi.fn(),
             countPersonalMembers: vi.fn(),
             findCoupleAccount: vi.fn(),
             createInvite: vi.fn(),
@@ -278,6 +281,53 @@ describe('FamilyService', () => {
             expect(result.family?.id).toBe('family-1')
             expect(result.members).toHaveLength(2)
             expect(result.pendingInvite).toEqual({ expiresAt: future })
+        })
+    })
+
+    describe('updateSettings', () => {
+        it('saves the split mode for the whole family', async () => {
+            mockUserRepository.findById.mockResolvedValue(makeUser({ familyId: 'family-1' }))
+            mockFamilyRepository.findFamilyById.mockResolvedValue({ ...makeFamily({ coupleSplitMode: 'HALF' }), users: [makeUser()] })
+            mockFamilyRepository.findPendingInviteByFamilyId.mockResolvedValue(null)
+
+            const result = await sut.updateSettings('user-1', { coupleSplitMode: 'HALF' })
+
+            expect(mockFamilyRepository.updateFamily).toHaveBeenCalledWith('family-1', { coupleSplitMode: 'HALF' })
+            expect(result.family?.coupleSplitMode).toBe('HALF')
+        })
+
+        it('refuses the couple account itself', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce(makeUser({ familyId: 'family-1', accountType: 'COUPLE' }))
+
+            await expect(sut.updateSettings('user-1', { coupleSplitMode: 'HALF' })).rejects.toThrow(AppError)
+            expect(mockFamilyRepository.updateFamily).not.toHaveBeenCalled()
+        })
+    })
+
+    describe('createSettlement', () => {
+        const members = [makeUser({ id: 'ana', familyId: 'family-1' }), makeUser({ id: 'bia', familyId: 'family-1' }), makeUser({ id: 'casal', familyId: 'family-1', accountType: 'COUPLE' })]
+
+        beforeEach(() => {
+            mockUserRepository.findById.mockResolvedValue(makeUser({ id: 'ana', familyId: 'family-1' }))
+            mockFamilyRepository.findFamilyById.mockResolvedValue({ ...makeFamily(), users: members })
+        })
+
+        it('registers a settlement between the two members', async () => {
+            mockFamilyRepository.createSettlement.mockResolvedValueOnce({
+                id: 's1', familyId: 'family-1', month: '2026-11', fromUserId: 'bia', toUserId: 'ana',
+                amount: 580 as any, createdById: 'ana', createdAt: mockDate,
+            })
+
+            const result = await sut.createSettlement('ana', { month: '2026-11', fromUserId: 'bia', toUserId: 'ana', amount: 580 })
+
+            expect(mockFamilyRepository.createSettlement).toHaveBeenCalledWith(expect.objectContaining({ familyId: 'family-1', amount: 580, createdById: 'ana' }))
+            expect(result.amount).toBe(580)
+        })
+
+        it('refuses the couple account or the same person on both sides', async () => {
+            await expect(sut.createSettlement('ana', { month: '2026-11', fromUserId: 'casal', toUserId: 'ana', amount: 10 })).rejects.toThrow(AppError)
+            await expect(sut.createSettlement('ana', { month: '2026-11', fromUserId: 'ana', toUserId: 'ana', amount: 10 })).rejects.toThrow(AppError)
+            expect(mockFamilyRepository.createSettlement).not.toHaveBeenCalled()
         })
     })
 })

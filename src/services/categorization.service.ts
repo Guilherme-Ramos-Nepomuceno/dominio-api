@@ -37,20 +37,6 @@ const FREQUENT_SCAN_LIMIT = 2000
 // Quantas classificações manuais iguais seguidas viram sugestão de regra.
 const RULE_SUGGESTION_STREAK = 2
 
-// Dia da semana/hora no fuso do Brasil — o servidor roda em UTC, e "almoço de
-// terça" tem que ser terça ao meio-dia pra pessoa, não pro servidor.
-const TIME_ZONE = 'America/Sao_Paulo'
-const weekdayHourFormatter = new Intl.DateTimeFormat('en-US', { timeZone: TIME_ZONE, weekday: 'short', hour: 'numeric', hourCycle: 'h23' })
-
-function localWeekdayAndBand(date: Date): string {
-    const parts = weekdayHourFormatter.formatToParts(date)
-    const weekday = parts.find((p) => p.type === 'weekday')?.value ?? ''
-    const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? 0)
-    // Madrugada / manhã / tarde / noite.
-    const band = hour < 6 ? 0 : hour < 12 ? 1 : hour < 18 ? 2 : 3
-    return `${weekday}:${band}`
-}
-
 function topByCount(ids: string[]): string[] {
     const counts = new Map<string, number>()
     for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1)
@@ -220,10 +206,7 @@ export class CategorizationService implements ICategorizationUseCase {
             }
         }
 
-        // Mesmo dia da semana + mesma faixa de horário de agora primeiro
-        // (ex: terça no almoço → "Restaurante"), depois o geral dos 90 dias.
-        const context = localWeekdayAndBand(now)
-        push(topByCount(recent.filter((r) => localWeekdayAndBand(r.createdAt) === context).map((r) => r.categoryId)))
+        // As mais registradas nos últimos 90 dias.
         push(topByCount(recent.map((r) => r.categoryId)))
 
         // Sem uso recente suficiente: mais usadas em todo o histórico.

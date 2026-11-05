@@ -219,7 +219,7 @@ describe('CategoryRuleService', () => {
             delete: vi.fn(),
         }
         categoryRepo = { findById: vi.fn().mockResolvedValue(cat('c1', 'Mercado')) }
-        sut = new CategoryRuleService(ruleRepo, categoryRepo)
+        sut = new CategoryRuleService(ruleRepo, categoryRepo, {} as any, {} as any)
     })
 
     it('POST com description normaliza o comerciante', async () => {

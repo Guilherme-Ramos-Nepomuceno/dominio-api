@@ -10,6 +10,8 @@ export const updateSettingSchema = z.object({
     monthStartDay: z.number().int().min(1).max(31).optional(),
     // Sobra/excesso da semana: ajusta as próximas semanas (MONTH) ou fica nela (WEEK).
     weekCarryOver: z.enum(['MONTH', 'WEEK']).optional(),
+    // Pluggy sem revisão: o que chega entra direto (ver utils/direct-sync.ts).
+    pluggyDirectSync: z.boolean().optional(),
     // Parcial: só os avisos informados mudam (o resto mantém o valor salvo).
     notificationPrefs: z.object({
         weekStart: z.boolean().optional(),

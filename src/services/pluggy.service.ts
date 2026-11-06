@@ -26,6 +26,8 @@ import {
     ConfirmPendingResultDTO,
 } from '../types/usecases/pluggy.usecase'
 import { INVOICE_PAYMENT_CATEGORY_NAME } from '../utils/system-categories'
+import { directSyncConfirmableIds } from '../utils/direct-sync'
+import { ISettingRepository } from '../types/protocols/setting-repository.protocol'
 
 // Reconcilia transações que mudaram de status (ex: pendente -> efetivada)
 // desde a última sincronização — mesma folga recomendada pela doc da Pluggy.
@@ -231,6 +233,8 @@ export class PluggyService implements IPluggyUseCase {
         private categorizationService: ICategorizationUseCase,
         @inject(TOKENS.EventService)
         private eventService: IEventUseCase,
+        @inject(TOKENS.SettingRepository)
+        private settingRepository: ISettingRepository,
     ) { }
 
     // Todos os ids de conta PERSONAL da família (inclui o próprio usuário) —
@@ -531,8 +535,9 @@ export class PluggyService implements IPluggyUseCase {
                 clientSecret: decrypt(connection.clientSecretCiphertext),
             })
             const result = await this.runSync(userId, connection, client)
-            await this.eventService.trackSafe(userId, 'pluggy_sync_completed', { auto, created: result.created })
-            return { created: result.created, skipped: false, skippedCount: result.skipped }
+            const autoConfirmedCount = await this.confirmDirectSync(userId)
+            await this.eventService.trackSafe(userId, 'pluggy_sync_completed', { auto, created: result.created, autoConfirmed: autoConfirmedCount })
+            return { created: result.created, skipped: false, skippedCount: result.skipped, autoConfirmedCount }
         } catch (error) {
             await this.eventService.trackSafe(userId, 'pluggy_sync_failed', { auto })
             // Automático roda no login — uma falha da Pluggy não pode virar erro
@@ -544,6 +549,41 @@ export class PluggyService implements IPluggyUseCase {
             throw error
         } finally {
             await this.pluggyRepository.releaseSyncLock(connection.id, now)
+        }
+    }
+
+    // Sincronização direta ligada: confirma o que não depende de uma decisão
+    // da pessoa (ver utils/direct-sync.ts). Uma falha aqui não derruba a
+    // sincronização — o que não entrou continua na revisão, como sem a opção.
+    private async confirmDirectSync(userId: string): Promise<number> {
+        try {
+            const settings = await this.settingRepository.findByUserId(userId)
+            if (!settings?.pluggyDirectSync) return 0
+
+            const pending = await this.pluggyRepository.findPendingByUserId(userId)
+            const ids = directSyncConfirmableIds(
+                pending
+                    .filter((r) => r.include)
+                    .map((r) => ({
+                        id: r.id,
+                        type: r.type,
+                        amount: Number(r.amount),
+                        date: r.date,
+                        cardId: r.accountMapping.cardId,
+                        matchedInvoiceCardId: r.matchedInvoiceCardId,
+                        invoicePaymentDecision: r.invoicePaymentDecision,
+                        matchedManualTransactionId: r.matchedManualTransactionId,
+                        duplicateDecision: r.duplicateDecision,
+                        matchedTransferCardId: r.matchedTransferCardId,
+                    })),
+            )
+            if (ids.length === 0) return 0
+
+            const result = await this.confirmPending(userId, ids)
+            return result.createdCount + result.settledCount + result.linkedCount
+        } catch (error: any) {
+            console.error('[pluggy.sync] sincronização direta falhou:', error?.message ?? error)
+            return 0
         }
     }
 

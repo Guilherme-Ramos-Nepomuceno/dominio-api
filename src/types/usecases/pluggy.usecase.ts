@@ -38,6 +38,8 @@ export interface SyncResultDTO {
     created: number
     skipped: false
     skippedCount: number
+    // Com a sincronização direta ligada: quantas entraram sem revisão.
+    autoConfirmedCount: number
 }
 
 // NO_CONNECTION: sem conexão ou sem conta mapeada (só no modo automático).

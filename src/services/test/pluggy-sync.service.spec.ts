@@ -43,6 +43,7 @@ describe('PluggyService.sync', () => {
     let categoryRepository: any
     let userRepository: any
     let eventService: any
+    let settingRepository: any
     let sut: PluggyService
 
     beforeEach(() => {
@@ -66,6 +67,7 @@ describe('PluggyService.sync', () => {
         }
         userRepository = { findById: vi.fn().mockResolvedValue({ id: 'user-1', familyId: null }) }
         eventService = { track: vi.fn(), trackSafe: vi.fn().mockResolvedValue(undefined) }
+        settingRepository = { findByUserId: vi.fn().mockResolvedValue(null) }
 
         sut = new PluggyService(
             pluggyRepository,
@@ -78,6 +80,7 @@ describe('PluggyService.sync', () => {
             {} as any, // familyRepository
             { suggestMany: vi.fn().mockResolvedValue([]) } as any,
             eventService,
+            settingRepository,
         )
     })
 
@@ -133,11 +136,11 @@ describe('PluggyService.sync', () => {
 
             const result = await sut.sync('user-1', { auto: true })
 
-            expect(result).toEqual({ created: 0, skipped: false, skippedCount: 0 })
+            expect(result).toEqual({ created: 0, skipped: false, skippedCount: 0, autoConfirmedCount: 0 })
             expect(fetchAllTransactions).toHaveBeenCalled()
             const [, startedAt] = pluggyRepository.tryAcquireSyncLock.mock.calls[0]
             expect(pluggyRepository.releaseSyncLock).toHaveBeenCalledWith('conn-1', startedAt)
-            expect(eventService.trackSafe).toHaveBeenCalledWith('user-1', 'pluggy_sync_completed', { auto: true, created: 0 })
+            expect(eventService.trackSafe).toHaveBeenCalledWith('user-1', 'pluggy_sync_completed', { auto: true, created: 0, autoConfirmed: 0 })
         })
 
         it('FAILED (200) quando o sync quebra — registra pluggy_sync_failed e solta a trava', async () => {
@@ -166,7 +169,7 @@ describe('PluggyService.sync', () => {
                 items: [{ ...base.items[0], lastSyncedAt: new Date(Date.now() - HOUR) }],
             })
 
-            expect(await sut.sync('user-1')).toEqual({ created: 0, skipped: false, skippedCount: 0 })
+            expect(await sut.sync('user-1')).toEqual({ created: 0, skipped: false, skippedCount: 0, autoConfirmedCount: 0 })
 
             pluggyRepository.tryAcquireSyncLock.mockResolvedValueOnce(false)
             expect(await sut.sync('user-1')).toEqual({ skipped: true, reason: 'IN_PROGRESS', created: 0 })
@@ -178,6 +181,63 @@ describe('PluggyService.sync', () => {
             await expect(sut.sync('user-1')).rejects.toThrow('boom')
             expect(pluggyRepository.releaseSyncLock).toHaveBeenCalled()
             expect(eventService.trackSafe).toHaveBeenCalledWith('user-1', 'pluggy_sync_failed', { auto: false })
+        })
+    })
+
+    describe('sincronização direta', () => {
+        const pending = (id: string, overrides: Record<string, any> = {}) => ({
+            id,
+            externalId: `ext-${id}`,
+            type: 'EXPENSE',
+            amount: 25,
+            date: new Date('2026-11-05T12:00:00Z'),
+            include: true,
+            categoryId: null,
+            matchedInvoiceCardId: null,
+            invoicePaymentDecision: null,
+            matchedManualTransactionId: null,
+            duplicateDecision: null,
+            matchedTransferCardId: null,
+            accountMapping: { cardId: 'card-1', paymentMethod: 'DEBIT', itemId: 'item-1' },
+            ...overrides,
+        })
+
+        it('desligada (padrão): nada é confirmado sozinho', async () => {
+            const confirm = vi.spyOn(sut, 'confirmPending')
+
+            const result = await sut.sync('user-1')
+
+            expect(confirm).not.toHaveBeenCalled()
+            expect(result).toMatchObject({ autoConfirmedCount: 0 })
+        })
+
+        it('ligada: confirma o que não depende de decisão e deixa o resto na revisão', async () => {
+            settingRepository.findByUserId.mockResolvedValue({ pluggyDirectSync: true })
+            pluggyRepository.findPendingByUserId.mockResolvedValue([
+                pending('comum'),
+                pending('com-categoria', { categoryId: 'cat-mercado' }),
+                pending('fatura-sem-resposta', { matchedInvoiceCardId: 'card-2' }),
+                pending('duplicata-sem-resposta', { matchedManualTransactionId: 'tx-1' }),
+                pending('nao-incluida', { include: false }),
+            ])
+            const confirm = vi.spyOn(sut, 'confirmPending').mockResolvedValue({
+                createdCount: 2, settledCount: 0, linkedCount: 0, skippedCount: 0, createdExternalIds: [], rowErrors: [],
+            })
+
+            const result = await sut.sync('user-1')
+
+            expect(confirm).toHaveBeenCalledWith('user-1', ['comum', 'com-categoria'])
+            expect(result).toMatchObject({ autoConfirmedCount: 2 })
+        })
+
+        it('uma falha na confirmação automática não derruba a sincronização', async () => {
+            settingRepository.findByUserId.mockResolvedValue({ pluggyDirectSync: true })
+            pluggyRepository.findPendingByUserId.mockResolvedValue([pending('comum')])
+            vi.spyOn(sut, 'confirmPending').mockRejectedValue(new Error('banco caiu'))
+            vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+            expect(await sut.sync('user-1')).toMatchObject({ skipped: false, autoConfirmedCount: 0 })
+            expect(pluggyRepository.releaseSyncLock).toHaveBeenCalled()
         })
     })
 })

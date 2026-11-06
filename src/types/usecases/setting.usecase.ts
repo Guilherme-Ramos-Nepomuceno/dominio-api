@@ -12,6 +12,8 @@ export interface UpdateSettingDTO {
     spendingGoal?: number
     firstDayOfWeek?: number
     monthStartDay?: number
+    weekCarryOver?: 'MONTH' | 'WEEK'
+    pluggyDirectSync?: boolean
     notificationPrefs?: { weekStart?: boolean; weekly80?: boolean; monthPlan?: boolean }
     categoryGoals?: CategoryGoalDTO[]
 }

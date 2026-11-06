@@ -879,7 +879,16 @@ export class PluggyService implements IPluggyUseCase {
 
     async listPending(userId: string): Promise<PluggyPendingRowDTO[]> {
         const rows = await this.pluggyRepository.findPendingByUserId(userId)
-        return Promise.all(rows.map((row) => this.attachManualMatch(row)))
+        // Uma consulta para todas as candidatas a duplicata — antes era uma
+        // por linha, todas em paralelo, e uma fila grande (100+) esgotava o
+        // pool de conexões do Prisma.
+        const matchIds = [...new Set(rows.map((r) => r.matchedManualTransactionId).filter((id): id is string => !!id))]
+        const matches = new Map((await this.transactionRepository.findSummariesByIds(matchIds)).map((tx) => [tx.id, tx]))
+        return rows.map((row) => {
+            if (!row.matchedManualTransactionId) return toPendingRowDTO(row)
+            const tx = matches.get(row.matchedManualTransactionId)
+            return toPendingRowDTO(row, tx ? { description: tx.description, date: tx.date } : null)
+        })
     }
 
     async updatePending(userId: string, pendingId: string, updates: { description?: string; categoryId?: string | null; include?: boolean; invoicePaymentDecision?: 'YES' | 'NO' | null; duplicateDecision?: 'YES' | 'NO' | null }): Promise<PluggyPendingRowDTO> {

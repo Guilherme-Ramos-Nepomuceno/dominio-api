@@ -65,6 +65,14 @@ export class TransactionRepository implements ITransactionRepository {
         })
     }
 
+    async findSummariesByIds(ids: string[]) {
+        if (ids.length === 0) return []
+        return prisma.transaction.findMany({
+            where: { id: { in: ids } },
+            select: { id: true, description: true, date: true },
+        })
+    }
+
     async findByParentId(parentId: string) {
         return prisma.transaction.findMany({
             where: { parentId },

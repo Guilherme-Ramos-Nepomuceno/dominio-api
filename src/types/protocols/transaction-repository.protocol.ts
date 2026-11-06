@@ -36,6 +36,8 @@ export interface ITransactionRepository {
     findAll(filters: TransactionFilters): Promise<TransactionWithDetails[]>
     findAllForCouple(coupleUserId: string, personalUserIds: string[], filters: Omit<TransactionFilters, 'userId'>): Promise<TransactionWithDetails[]>
     findById(id: string): Promise<TransactionWithDetails | null>
+    // Só descrição e data de várias transações numa consulta (revisão da Pluggy).
+    findSummariesByIds(ids: string[]): Promise<Array<{ id: string; description: string; date: Date }>>
     findByParentId(parentId: string): Promise<TransactionWithDetails[]>
     findPendingByUserId(userId: string): Promise<TransactionWithDetails[]>
     findByCardAndMonth(cardId: string, userId: string): Promise<TransactionWithDetails[]>

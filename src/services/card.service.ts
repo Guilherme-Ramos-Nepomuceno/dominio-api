@@ -41,38 +41,36 @@ export class CardService implements ICardUseCase {
     async findAll(userId: string): Promise<CardResponse[]> {
         const cards = await this.cardRepository.findAll(userId)
 
-        const processedCards: CardResponse[] = await Promise.all(
-            cards.map(async (card) => {
-                let calculatedBalance = 0
-                let spentAmount = 0
+        // Um cartão de cada vez: em paralelo, cada cartão abria até 3 consultas
+        // ao mesmo tempo, e com vários cartões (mais as outras chamadas da
+        // tela) o pool de conexões do Prisma esgotava e a consulta estourava o
+        // tempo de espera.
+        const processedCards: CardResponse[] = []
+        for (const card of cards) {
+            let calculatedBalance = 0
+            let spentAmount = 0
 
-                // Cartão combinado (crédito + débito) recebe os dois cálculos ao
-                // mesmo tempo — antes era um `if/else`, mutuamente exclusivo.
-                if (card.hasCredit) {
-                    // Limite disponível é reduzido por TUDO que ainda não foi pago —
-                    // a fatura do ciclo atual em aberto E qualquer fatura anterior já
-                    // fechada mas vencida sem pagar. Antes só contava o ciclo atual,
-                    // então uma fatura atrasada "liberava" limite que na vida real
-                    // continua comprometido até ser paga de fato.
-                    const cardTransactions = await this.statsRepository.getAllTransactionsByCard(userId, card.id)
-                    spentAmount = cardTransactions
-                        .filter((t: any) => t.status === 'PENDING' && (t.category?.type ?? t.type) === 'EXPENSE')
-                        .reduce((sum: number, t: any) => sum + Number(t.amount), 0)
-                }
-                if (card.hasDebit) {
-                    calculatedBalance = await this.statsRepository.getAccountBalance(userId, card.id)
-                }
+            // Cartão combinado (crédito + débito) recebe os dois cálculos ao
+            // mesmo tempo — antes era um `if/else`, mutuamente exclusivo.
+            if (card.hasCredit) {
+                // Limite disponível é reduzido por TUDO que ainda não foi pago —
+                // a fatura do ciclo atual em aberto E qualquer fatura anterior já
+                // fechada mas vencida sem pagar. Antes só contava o ciclo atual,
+                // então uma fatura atrasada "liberava" limite que na vida real
+                // continua comprometido até ser paga de fato.
+                const cardTransactions = await this.statsRepository.getAllTransactionsByCard(userId, card.id)
+                spentAmount = cardTransactions
+                    .filter((t: any) => t.status === 'PENDING' && (t.category?.type ?? t.type) === 'EXPENSE')
+                    .reduce((sum: number, t: any) => sum + Number(t.amount), 0)
+            }
+            if (card.hasDebit) {
+                calculatedBalance = await this.statsRepository.getAccountBalance(userId, card.id)
+            }
 
-                const investmentTotal = card.savings.reduce((sum, goal) => sum + Number(goal.currentAmount), 0)
+            const investmentTotal = card.savings.reduce((sum, goal) => sum + Number(goal.currentAmount), 0)
 
-                return {
-                    ...card,
-                    spentAmount,
-                    calculatedBalance,
-                    investmentTotal,
-                }
-            }),
-        )
+            processedCards.push({ ...card, spentAmount, calculatedBalance, investmentTotal })
+        }
 
         return processedCards
     }

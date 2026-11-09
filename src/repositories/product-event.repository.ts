@@ -124,4 +124,100 @@ export class ProductEventRepository implements IProductEventRepository {
               AND jsonb_typeof(properties->'count') = 'number'`
         return { total: Number(rows[0]?.total ?? 0), accepted: Number(rows[0]?.accepted ?? 0) }
     }
+
+    // --- Uso por pessoa e visão geral ---
+
+    async peopleActivity(now: Date) {
+        const since30 = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
+        const rows = await prisma.$queryRaw<Array<{
+            id: string
+            name: string | null
+            email: string
+            created_at: Date
+            last_seen: Date | null
+            events_30d: bigint | null
+            weeks_active: bigint | null
+            opened_app: boolean | null
+            has_transaction: boolean
+            plan_confirmed: boolean
+        }>>`
+            SELECT u.id, u.name, u.email, u."createdAt" AS created_at,
+                   e.last_seen, e.events_30d, e.weeks_active, e.opened_app,
+                   EXISTS (SELECT 1 FROM "Transaction" t WHERE t."userId" = u.id) AS has_transaction,
+                   (EXISTS (SELECT 1 FROM "MonthPlan" p WHERE p."userId" = u.id AND p.status IN ('CONFIRMED', 'CLOSED'))
+                    OR EXISTS (SELECT 1 FROM "ProductEvent" pe WHERE pe."userId" = u.id AND pe.name = 'plan_confirmed')) AS plan_confirmed
+            FROM "User" u
+            LEFT JOIN (
+                SELECT "userId",
+                       MAX("createdAt") AS last_seen,
+                       COUNT(*) FILTER (WHERE "createdAt" >= ${since30}) AS events_30d,
+                       COUNT(DISTINCT ${WEEK_OF('createdAt')}) AS weeks_active,
+                       BOOL_OR(name = 'app_opened') AS opened_app
+                FROM "ProductEvent"
+                GROUP BY "userId"
+            ) e ON e."userId" = u.id
+            WHERE u."accountType" = 'PERSONAL'`
+        return rows.map((r) => ({
+            id: r.id,
+            name: r.name,
+            email: r.email,
+            createdAt: r.created_at,
+            lastSeen: r.last_seen,
+            events30d: Number(r.events_30d ?? 0),
+            weeksActive: Number(r.weeks_active ?? 0),
+            // Qualquer evento conta como ter aberto o app (o app_opened é por sessão).
+            openedApp: !!r.opened_app || r.last_seen !== null,
+            hasTransaction: r.has_transaction,
+            planConfirmed: r.plan_confirmed,
+        }))
+    }
+
+    async distinctActiveSince(since: Date): Promise<number> {
+        const rows = await prisma.$queryRaw<Array<{ count: bigint }>>`
+            SELECT COUNT(DISTINCT "userId") AS count FROM "ProductEvent" WHERE "createdAt" >= ${since}`
+        return Number(rows[0]?.count ?? 0)
+    }
+
+    async distinctActiveBetween(from: Date, to: Date): Promise<number> {
+        const rows = await prisma.$queryRaw<Array<{ count: bigint }>>`
+            SELECT COUNT(DISTINCT "userId") AS count FROM "ProductEvent" WHERE "createdAt" >= ${from} AND "createdAt" < ${to}`
+        return Number(rows[0]?.count ?? 0)
+    }
+
+    async weeklyDistinctActive(since: Date): Promise<WeeklyCount[]> {
+        const rows = await prisma.$queryRaw<Array<{ week: string; count: bigint }>>`
+            SELECT ${WEEK_OF('createdAt')} AS week, COUNT(DISTINCT "userId") AS count
+            FROM "ProductEvent"
+            WHERE "createdAt" >= ${since}
+            GROUP BY 1`
+        return rows.map((r) => ({ week: r.week, count: Number(r.count) }))
+    }
+
+    async guideEvents() {
+        const rows = await prisma.$queryRaw<Array<{ user_id: string; name: string; tour: string | null; step: string | null; created_at: Date }>>`
+            SELECT "userId" AS user_id, name, properties->>'tour' AS tour, properties->>'step' AS step, "createdAt" AS created_at
+            FROM "ProductEvent"
+            WHERE name IN ('guide_step_shown', 'guide_finished', 'guide_skipped')`
+        return rows.map((r) => ({ userId: r.user_id, name: r.name, tour: r.tour, step: r.step, createdAt: r.created_at }))
+    }
+
+    async screenViews(since: Date) {
+        const rows = await prisma.$queryRaw<Array<{ screen: string; views: bigint; users: bigint }>>`
+            SELECT properties->>'screen' AS screen, COUNT(*) AS views, COUNT(DISTINCT "userId") AS users
+            FROM "ProductEvent"
+            WHERE name = 'screen_viewed' AND "createdAt" >= ${since} AND properties->>'screen' IS NOT NULL
+            GROUP BY 1
+            ORDER BY views DESC`
+        return rows.map((r) => ({ screen: r.screen, views: Number(r.views), users: Number(r.users) }))
+    }
+
+    async actionCounts(since: Date, names: string[]) {
+        if (names.length === 0) return []
+        const rows = await prisma.$queryRaw<Array<{ name: string; source: string | null; count: bigint; users: bigint }>>`
+            SELECT name, properties->>'source' AS source, COUNT(*) AS count, COUNT(DISTINCT "userId") AS users
+            FROM "ProductEvent"
+            WHERE "createdAt" >= ${since} AND name IN (${Prisma.join(names)})
+            GROUP BY 1, 2`
+        return rows.map((r) => ({ name: r.name, source: r.source, count: Number(r.count), users: Number(r.users) }))
+    }
 }

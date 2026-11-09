@@ -57,3 +57,19 @@ export class ListAdminEventsController implements Controller {
         }
     }
 }
+
+@injectable()
+export class GetAdminOverviewController implements Controller {
+    constructor(@inject(TOKENS.AdminService) private adminService: IAdminUseCase) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const parsed = adminMetricsQuerySchema.safeParse(request.query ?? {})
+            if (!parsed.success) throw new ValidationException(parsed.error.issues)
+
+            return ok(await this.adminService.getOverview(parsed.data.weeks))
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}

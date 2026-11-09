@@ -21,12 +21,36 @@ export interface WeeklyCount {
     count: number
 }
 
+export interface PersonActivityRow {
+    id: string
+    name: string | null
+    email: string
+    createdAt: Date
+    lastSeen: Date | null
+    events30d: number
+    weeksActive: number
+    openedApp: boolean
+    hasTransaction: boolean
+    planConfirmed: boolean
+}
+
 export interface IProductEventRepository {
     create(userId: string, name: string, properties?: EventProperties): Promise<ProductEvent>
     list(filters: ListEventsFilters): Promise<ProductEvent[]>
     // Quantos eventos com esse nome desde `since` — `property` opcional filtra por
     // uma propriedade (ex: { auto: true }).
     count(name: string, since: Date, property?: { key: string; equals: Prisma.InputJsonValue }): Promise<number>
+
+    // --- Uso por pessoa e visão geral (painel de admin) ---
+    // Contas pessoais com a atividade de cada uma (sem valores nem descrições).
+    peopleActivity(now: Date): Promise<PersonActivityRow[]>
+    // Pessoas distintas com algum evento desde cada instante.
+    distinctActiveSince(since: Date): Promise<number>
+    distinctActiveBetween(from: Date, to: Date): Promise<number>
+    weeklyDistinctActive(since: Date): Promise<WeeklyCount[]>
+    guideEvents(): Promise<Array<{ userId: string; name: string; tour: string | null; step: string | null; createdAt: Date }>>
+    screenViews(since: Date): Promise<Array<{ screen: string; views: number; users: number }>>
+    actionCounts(since: Date, names: string[]): Promise<Array<{ name: string; source: string | null; count: number; users: number }>>
 
     // --- Agregados do painel de admin (nunca devolvem dados individuais) ---
     weeklyEventStats(since: Date): Promise<WeeklyEventStats[]>

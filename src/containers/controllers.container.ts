@@ -10,7 +10,7 @@ import { PreviewImportController, ConfirmImportController } from '../controllers
 import { GetInboxController, GetInboxCountController, CategorizeTransactionsController } from '../controllers/inbox.controller'
 import { SuggestCategoryController } from '../controllers/categorization.controller'
 import { TrackEventController } from '../controllers/event.controller'
-import { GetAdminMeController, GetAdminMetricsController, ListAdminEventsController } from '../controllers/admin.controller'
+import { GetAdminMeController, GetAdminMetricsController, GetAdminOverviewController, ListAdminEventsController } from '../controllers/admin.controller'
 import { ListCategoryGroupsController, UpdateCategoryGroupController } from '../controllers/category-group.controller'
 import { GetPlanController, UpdatePlanController, ConfirmPlanController, GetWeekController, GetWinsController, GetClosingSummaryController, ClosePlanController, SaveWeekLeftoverController } from '../controllers/plan.controller'
 import {
@@ -123,6 +123,7 @@ container.register(TOKENS.SuggestCategoryController, { useClass: SuggestCategory
 container.register(TOKENS.TrackEventController, { useClass: TrackEventController })
 container.register(TOKENS.GetAdminMeController, { useClass: GetAdminMeController })
 container.register(TOKENS.GetAdminMetricsController, { useClass: GetAdminMetricsController })
+container.register(TOKENS.GetAdminOverviewController, { useClass: GetAdminOverviewController })
 container.register(TOKENS.ListAdminEventsController, { useClass: ListAdminEventsController })
 
 // Planejamento do mês

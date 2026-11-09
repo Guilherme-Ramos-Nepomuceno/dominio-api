@@ -101,6 +101,7 @@ export const TOKENS = {
     TrackEventController: 'TrackEventController',
     GetAdminMeController: 'GetAdminMeController',
     GetAdminMetricsController: 'GetAdminMetricsController',
+    GetAdminOverviewController: 'GetAdminOverviewController',
     ListAdminEventsController: 'ListAdminEventsController',
 
     // Controllers - Planejamento do mês

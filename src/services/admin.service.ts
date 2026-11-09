@@ -3,7 +3,29 @@ import { TOKENS } from '../containers/constants'
 import { env } from '../config/env'
 import { IUserRepository } from '../types/protocols/user-repository.protocol'
 import { IProductEventRepository, ListEventsFilters, EventProperties } from '../types/protocols/product-event-repository.protocol'
-import { IAdminUseCase, AdminMetricsDTO, AdminEventDTO } from '../types/usecases/admin.usecase'
+import { IAdminUseCase, AdminMetricsDTO, AdminEventDTO, AdminOverviewDTO } from '../types/usecases/admin.usecase'
+import { activityStatus, buildFunnel, firstName, FUNNEL_STEPS, funnelStage, guideInsights, maskEmail } from '../utils/admin-insights'
+
+// Ações que dizem se o app está sendo usado de verdade (últimos 30 dias).
+// transaction_created se divide pela origem (registro rápido × formulário).
+const ACTION_EVENTS = [
+    'transaction_created',
+    'inbox_categorized',
+    'plan_confirmed',
+    'wish_created',
+    'wish_bought',
+    'wish_to_goal',
+    'rule_created',
+    'week_leftover_saved',
+    'month_closed',
+    'push_enabled',
+]
+
+// Meia-noite de hoje em Brasília (UTC-3 fixo), em UTC.
+function startOfTodayBRT(now: Date): Date {
+    const local = new Date(now.getTime() - BRT_OFFSET_MS)
+    return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) + BRT_OFFSET_MS)
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000
 // Brasil sem horário de verão desde 2019 — UTC-3 fixo. Usado só pra achar a
@@ -107,6 +129,76 @@ export class AdminService implements IAdminUseCase {
                 skippedLast7Days: skipped,
                 failuresLast7Days: failures,
             },
+        }
+    }
+
+    async getOverview(weeks: number, now: Date = new Date()): Promise<AdminOverviewDTO> {
+        const { keys, since } = lastWeekStarts(weeks, now)
+        const d7 = new Date(now.getTime() - 7 * DAY_MS)
+        const d14 = new Date(now.getTime() - 14 * DAY_MS)
+        const d30 = new Date(now.getTime() - 30 * DAY_MS)
+
+        const [people, activeToday, active7d, activePrev7d, active30d, weeklyActive, newUsers, guideRows, screens, actions] = await Promise.all([
+            this.productEventRepository.peopleActivity(now),
+            this.productEventRepository.distinctActiveSince(startOfTodayBRT(now)),
+            this.productEventRepository.distinctActiveSince(d7),
+            this.productEventRepository.distinctActiveBetween(d14, d7),
+            this.productEventRepository.distinctActiveSince(d30),
+            this.productEventRepository.weeklyDistinctActive(since),
+            this.productEventRepository.weeklyNewUsers(since),
+            this.productEventRepository.guideEvents(),
+            this.productEventRepository.screenViews(d30),
+            this.productEventRepository.actionCounts(d30, ACTION_EVENTS),
+        ])
+
+        const activeByWeek = new Map(weeklyActive.map((w) => [w.week, w.count]))
+        const newByWeek = new Map(newUsers.map((w) => [w.week, w.count]))
+        const byStatus = { ACTIVE: 0, COOLING: 0, STOPPED: 0, NEVER: 0 }
+        const persons = people
+            .map((p) => {
+                const status = activityStatus(p.lastSeen, now)
+                byStatus[status]++
+                return {
+                    id: p.id,
+                    firstName: firstName(p.name, p.email),
+                    maskedEmail: maskEmail(p.email),
+                    createdAt: p.createdAt.toISOString(),
+                    lastSeen: p.lastSeen ? p.lastSeen.toISOString() : null,
+                    events30d: p.events30d,
+                    weeksActive: p.weeksActive,
+                    status,
+                    stage: FUNNEL_STEPS[funnelStage(p)].key,
+                }
+            })
+            .sort((a, b) => (b.lastSeen ?? '').localeCompare(a.lastSeen ?? '') || b.createdAt.localeCompare(a.createdAt))
+
+        // Registro rápido e formulário viram duas ações separadas.
+        const actionMap = new Map<string, { count: number; users: number }>()
+        for (const row of actions) {
+            const key = row.name === 'transaction_created' ? (row.source === 'quick' ? 'transaction_quick' : 'transaction_form') : row.name
+            const current = actionMap.get(key) ?? { count: 0, users: 0 }
+            actionMap.set(key, { count: current.count + row.count, users: Math.max(current.users, row.users) })
+        }
+
+        return {
+            generatedAt: now.toISOString(),
+            people: {
+                total: people.length,
+                activeToday,
+                active7d,
+                activePrev7d,
+                active30d,
+                newLast7d: people.filter((p) => p.createdAt.getTime() >= d7.getTime()).length,
+                byStatus,
+            },
+            weekly: keys.map((week) => ({ weekStart: week, active: activeByWeek.get(week) ?? 0, newUsers: newByWeek.get(week) ?? 0 })),
+            funnel: buildFunnel(people),
+            guide: guideInsights(guideRows),
+            screens,
+            actions: Array.from(actionMap.entries())
+                .map(([key, v]) => ({ key, ...v }))
+                .sort((a, b) => b.count - a.count),
+            persons,
         }
     }
 

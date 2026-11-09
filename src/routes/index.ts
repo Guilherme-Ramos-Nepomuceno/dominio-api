@@ -216,11 +216,13 @@ routes.delete('/category-rules/:id', auth, route(deleteCategoryRuleController))
 const trackEventController = container.resolve(TOKENS.TrackEventController) as Controller
 const getAdminMeController = container.resolve(TOKENS.GetAdminMeController) as Controller
 const getAdminMetricsController = container.resolve(TOKENS.GetAdminMetricsController) as Controller
+const getAdminOverviewController = container.resolve(TOKENS.GetAdminOverviewController) as Controller
 const listAdminEventsController = container.resolve(TOKENS.ListAdminEventsController) as Controller
 
 routes.post('/events', auth, route(trackEventController))
 routes.get('/admin/me', auth, route(getAdminMeController))
 routes.get('/admin/metrics', auth, admin, route(getAdminMetricsController))
+routes.get('/admin/overview', auth, admin, route(getAdminOverviewController))
 routes.get('/admin/events', auth, admin, route(listAdminEventsController))
 
 // Goal

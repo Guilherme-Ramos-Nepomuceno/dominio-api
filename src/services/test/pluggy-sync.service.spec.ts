@@ -84,6 +84,32 @@ describe('PluggyService.sync', () => {
         )
     })
 
+    it('compra em moeda estrangeira entra pelo valor cobrado em reais', async () => {
+        // Caso real: Latam no Chile, CLP 52.470 cobrado como R$ 282,78.
+        fetchAllTransactions.mockResolvedValueOnce([
+            {
+                id: 'tx-clp',
+                date: '2026-10-06T13:26:00.000Z',
+                description: 'LATAM.COM XP OTRAS SANTIAGO CL',
+                descriptionRaw: 'LATAM.COM XP OTRAS SANTIAGO CL',
+                amount: 52470,
+                currencyCode: 'CLP',
+                amountInAccountCurrency: 282.78,
+                type: 'DEBIT',
+                category: 'Airport and airlines',
+            },
+        ])
+        transactionRepository.findExistingExternalIds = vi.fn().mockResolvedValue([])
+        transactionRepository.findManualTransferDuplicate = vi.fn().mockResolvedValue(null)
+        pluggyRepository.findExistingPendingExternalIds = vi.fn().mockResolvedValue([])
+        pluggyRepository.upsertPendingTransaction = vi.fn().mockResolvedValue({})
+        ;(sut as any).categorizationService = { suggestMany: vi.fn().mockResolvedValue([{ suggestion: null, suggestedDescription: null }]), recordRuleHits: vi.fn() }
+
+        await sut.sync('user-1')
+
+        expect(pluggyRepository.upsertPendingTransaction).toHaveBeenCalledWith(expect.objectContaining({ externalId: 'tx-clp', amount: 282.78, type: 'EXPENSE' }))
+    })
+
     describe('automático', () => {
         it('NO_CONNECTION quando não há conexão (sem erro)', async () => {
             pluggyRepository.findConnectionByUserId.mockResolvedValueOnce(null)

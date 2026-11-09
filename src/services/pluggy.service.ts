@@ -1,4 +1,5 @@
 import { injectable, inject } from 'tsyringe'
+import { pluggyAmountInAccountCurrency } from '../utils/pluggy-amount'
 import { PluggyClient } from 'pluggy-sdk'
 import { CategorizedBy } from '@prisma/client'
 import { TOKENS } from '../containers/constants'
@@ -640,7 +641,7 @@ export class PluggyService implements IPluggyUseCase {
                     toProcess.map((t) => ({
                         description: t.descriptionRaw ?? t.description,
                         type: t.type === 'DEBIT' ? ('EXPENSE' as const) : ('INCOME' as const),
-                        amount: Math.abs(Number(t.amount)),
+                        amount: Math.abs(pluggyAmountInAccountCurrency(t)),
                         // Categoria crua da Pluggy — fonte PLUGGY (mapa aprendido/padrão).
                         pluggyCategory: typeof t.category === 'string' ? t.category : null,
                     })),
@@ -655,7 +656,8 @@ export class PluggyService implements IPluggyUseCase {
                     // conta/entrou na fatura, CREDIT = entrou) — mais confiável que
                     // inferir pelo sinal de `amount`, que tem convenção diferente por
                     // tipo de conta (documentado como fonte comum de confusão).
-                    const amount = Number(t.amount)
+                    // Em reais: compra em outra moeda usa o valor convertido pelo banco.
+                    const amount = pluggyAmountInAccountCurrency(t)
                     const type: 'INCOME' | 'EXPENSE' = t.type === 'DEBIT' ? 'EXPENSE' : 'INCOME'
 
                     // "Pagamento recebido" do lado cartão de crédito é só o espelho,

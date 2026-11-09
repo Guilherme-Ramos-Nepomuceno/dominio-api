@@ -4,6 +4,7 @@ import { ISettingUseCase, UpdateSettingDTO } from '../types/usecases/setting.use
 import { TOKENS } from '../containers/constants'
 import { Setting } from '@prisma/client'
 import { normalizeNotificationPrefs } from '../utils/notification-prefs'
+import { applyGuidePatch, normalizeGuideState, GuidePatch, GuideState } from '../utils/guide-state'
 
 // notificationPrefs sempre completo na resposta (nulo no banco = tudo ligado).
 function withPrefs(setting: Setting, prefs: unknown): Setting {
@@ -53,5 +54,17 @@ export class SettingService implements ISettingUseCase {
 
         const setting = await this.settingRepository.upsert(userId, payload)
         return withPrefs(setting, await this.prefsOf(baseUserId, setting, userId))
+    }
+
+    async getGuide(baseUserId: string): Promise<GuideState> {
+        const setting = await this.settingRepository.findByUserId(baseUserId)
+        return normalizeGuideState(setting?.guideState)
+    }
+
+    async updateGuide(baseUserId: string, patch: GuidePatch): Promise<GuideState> {
+        const current = normalizeGuideState((await this.settingRepository.findByUserId(baseUserId))?.guideState)
+        const next = applyGuidePatch(current, patch)
+        await this.settingRepository.upsert(baseUserId, { guideState: next as any })
+        return next
     }
 }

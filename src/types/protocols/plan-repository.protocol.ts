@@ -1,4 +1,4 @@
-import { Prisma, MonthPlan, MonthPlanCategory } from '@prisma/client'
+import { Prisma, MonthPlan, MonthPlanCategory, WeekLeftoverSave } from '@prisma/client'
 
 export type MonthPlanWithCategories = MonthPlan & { categories: MonthPlanCategory[] }
 
@@ -13,4 +13,7 @@ export interface IPlanRepository {
     upsertPlanCategories(planId: string, entries: Array<{ categoryId: string; plannedVariable: number }>): Promise<void>
     // Grava originalPlannedVariable = plannedVariable onde ainda está nulo.
     fillOriginalPlannedVariable(planId: string): Promise<void>
+    // Sobras de semana guardadas com weekEnd ≥ fromISO (YYYY-MM-DD).
+    findWeekSaves(userId: string, fromISO: string): Promise<WeekLeftoverSave[]>
+    createWeekSave(data: Prisma.WeekLeftoverSaveUncheckedCreateInput): Promise<WeekLeftoverSave>
 }

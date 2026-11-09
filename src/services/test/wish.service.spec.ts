@@ -43,6 +43,7 @@ describe('WishService', () => {
     let familyRepo: Mocked<IFamilyRepository>
     let transactionRepo: Mocked<ITransactionRepository>
     let transactionService: Mocked<ITransactionUseCase>
+    let goalRepo: any
     let sut: WishService
 
     beforeEach(() => {
@@ -76,7 +77,8 @@ describe('WishService', () => {
         familyRepo = { findCoupleAccount: vi.fn() } as any
         transactionRepo = { findAll: vi.fn().mockResolvedValue([]) } as any
         transactionService = { findById: vi.fn(), create: vi.fn() } as any
-        sut = new WishService(wishRepo, settingRepo, categoryRepo, cardRepo, userRepo, familyRepo, transactionRepo, transactionService)
+        goalRepo = { create: vi.fn().mockResolvedValue({ id: 'goal-1' }) } as any
+        sut = new WishService(wishRepo, settingRepo, categoryRepo, cardRepo, userRepo, familyRepo, transactionRepo, transactionService, goalRepo)
     })
 
     describe('create', () => {
@@ -184,6 +186,22 @@ describe('WishService', () => {
         it('desejo já comprado não compra de novo', async () => {
             wishRepo.findById.mockResolvedValueOnce(wish({ status: 'BOUGHT' }) as any)
             await expect(sut.buy('user-id', 'w1', { transactionId: 't1' })).rejects.toMatchObject({ statusCode: 400 })
+        })
+    })
+
+    describe('toGoal', () => {
+        it('cria o objetivo com o valor estimado e tira o desejo da fila', async () => {
+            wishRepo.findById.mockResolvedValueOnce(wish() as any)
+            const result = await sut.toGoal('user-id', 'w1')
+            expect(goalRepo.create).toHaveBeenCalledWith(expect.objectContaining({ userId: 'user-id', name: 'Fone', currentAmount: 0 }))
+            expect(wishRepo.update).toHaveBeenCalledWith('w1', { status: 'GOAL', goalId: 'goal-1' })
+            expect(result.status).toBe('GOAL')
+        })
+
+        it('desejo que não está em aberto não vira objetivo', async () => {
+            wishRepo.findById.mockResolvedValueOnce(wish({ status: 'BOUGHT' }) as any)
+            await expect(sut.toGoal('user-id', 'w1')).rejects.toMatchObject({ statusCode: 400 })
+            expect(goalRepo.create).not.toHaveBeenCalled()
         })
     })
 })

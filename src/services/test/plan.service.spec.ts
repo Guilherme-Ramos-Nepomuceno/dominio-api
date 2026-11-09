@@ -73,6 +73,8 @@ describe('PlanService', () => {
             updatePlan: vi.fn(),
             upsertPlanCategories: vi.fn(),
             fillOriginalPlannedVariable: vi.fn(),
+            findWeekSaves: vi.fn().mockResolvedValue([]),
+            createWeekSave: vi.fn().mockImplementation(async (data: any) => ({ id: 'save-1', createdAt: new Date(), ...data })),
         }
         wishRepo = {
             findByPeriod: vi.fn().mockResolvedValue([]),
@@ -702,7 +704,7 @@ describe('PlanService', () => {
             expect(wishRepo.update).toHaveBeenCalledWith('w4', { status: 'REMOVED' })
             expect(goalRepo.update).toHaveBeenCalledWith('goal-1', { currentAmount: 400 })
             expect(planRepo.updatePlan).toHaveBeenCalledWith('plan-1', { status: 'CLOSED', closedAt: NOW })
-            expect(result.summary).toEqual({ budgetAmount: 3000, plannedTotal: 1400, spentTotal: 800, adherencePct: 57.14, leftover: 2200 })
+            expect(result.summary).toEqual({ budgetAmount: 3000, plannedTotal: 1400, spentTotal: 800, adherencePct: 57.14, savedFromWeeks: 0, leftover: 2200 })
         })
 
         it('sobra numa reserva de outra conta → 404 antes de mexer em qualquer coisa', async () => {
@@ -732,6 +734,113 @@ describe('PlanService', () => {
             expect(result.pendingWishes[0]).not.toHaveProperty('fits')
             expect(result.summary.budgetAmount).toBe(3000)
             expect(planRepo.updatePlan).not.toHaveBeenCalled()
+        })
+    })
+
+    describe('sobra da semana guardada', () => {
+        const plan = {
+            id: 'plan-1',
+            status: 'CONFIRMED',
+            weeklyLimitEnabled: true,
+            budgetAmount: new Prisma.Decimal(6000),
+            budgetSource: 'MANUAL',
+            categories: [
+                { categoryId: 'c-mercado', plannedVariable: new Prisma.Decimal(1500), originalPlannedVariable: null },
+                { categoryId: 'c-lazer', plannedVariable: new Prisma.Decimal(500), originalPlannedVariable: null },
+            ],
+        }
+        // Semana 2 de novembro/2026 (08 a 14): limite 426,09, gasto 380.
+        const transactions = () => [
+            tx({ amount: 600, date: new Date(2026, 10, 3, 12) }),
+            tx({ amount: 380, categoryId: 'c-lazer', date: new Date(2026, 10, 10, 12) }),
+        ]
+        const lastDayOfWeek2 = new Date(2026, 10, 14, 18)
+        const save = (overrides: any = {}) => ({
+            id: 'save-1',
+            userId: 'user-id',
+            weekStart: '2026-11-08',
+            weekEnd: '2026-11-14',
+            amount: new Prisma.Decimal(46.09),
+            destination: 'WISH',
+            targetId: null,
+            targetName: null,
+            createdAt: new Date(),
+            ...overrides,
+        })
+
+        beforeEach(() => {
+            planRepo.findPlan.mockImplementation(async (_u, _y, month) => (month === 11 ? (plan as any) : null))
+            statsRepo.getTransactionsInPeriod.mockResolvedValue(transactions())
+        })
+
+        it('no último dia, guarda a sobra calculada no servidor no objetivo', async () => {
+            goalRepo.findById.mockResolvedValue({ id: 'goal-1', userId: 'user-id', name: 'Viagem', currentAmount: new Prisma.Decimal(100) })
+
+            const result = await sut.saveWeekLeftover('user-id', 2026, 11, { destination: 'GOAL', id: 'goal-1' }, lastDayOfWeek2)
+
+            expect(goalRepo.update).toHaveBeenCalledWith('goal-1', { currentAmount: 146.09 })
+            expect(planRepo.createWeekSave).toHaveBeenCalledWith({
+                userId: 'user-id',
+                weekStart: '2026-11-08',
+                weekEnd: '2026-11-14',
+                amount: 46.09,
+                destination: 'GOAL',
+                targetId: 'goal-1',
+                targetName: 'Viagem',
+            })
+            expect(result).toEqual({ amount: 46.09, destination: 'GOAL', targetName: 'Viagem' })
+        })
+
+        it('antes do último dia, repetido ou objetivo de outra conta: recusa sem mexer em nada', async () => {
+            await expect(sut.saveWeekLeftover('user-id', 2026, 11, { destination: 'WISH' }, new Date(2026, 10, 13, 18))).rejects.toMatchObject({ statusCode: 400 })
+
+            planRepo.findWeekSaves.mockResolvedValueOnce([save()] as any)
+            await expect(sut.saveWeekLeftover('user-id', 2026, 11, { destination: 'WISH' }, lastDayOfWeek2)).rejects.toMatchObject({ statusCode: 409 })
+
+            goalRepo.findById.mockResolvedValue({ id: 'goal-x', userId: 'outro', name: 'X', currentAmount: new Prisma.Decimal(0) })
+            await expect(sut.saveWeekLeftover('user-id', 2026, 11, { destination: 'GOAL', id: 'goal-x' }, lastDayOfWeek2)).rejects.toMatchObject({ statusCode: 404 })
+
+            expect(goalRepo.update).not.toHaveBeenCalled()
+            expect(planRepo.createWeekSave).not.toHaveBeenCalled()
+        })
+
+        it('a sobra guardada não engorda a semana seguinte e a semana continua no azul', async () => {
+            const nextWeek = new Date(2026, 10, 16, 12)
+            const without = await sut.getWeek('user-id', 2026, 11, '2026-11-16', nextWeek)
+
+            planRepo.findWeekSaves.mockResolvedValue([save()] as any)
+            const withSave = await sut.getWeek('user-id', 2026, 11, '2026-11-16', nextWeek)
+            if (!without.enabled || !withSave.enabled) throw new Error('deveria estar ligado')
+
+            expect(without.limit).toBe(446.25)
+            expect(withSave.variableSpentBeforeWeek).toBe(1026.09)
+            expect(withSave.limit).toBe(426.09)
+            // Semana 2 fechou exatamente no limite: a sequência não quebra.
+            expect(withSave.streak).toBe(without.streak)
+            // Não aparece como gasto na lista nem nos dias.
+            expect(withSave.transactions).toEqual([])
+        })
+
+        it('na semana em que foi guardada, aparece como guardada e zera o disponível', async () => {
+            planRepo.findWeekSaves.mockResolvedValue([save({ destination: 'GOAL', targetName: 'Viagem' })] as any)
+            const week = await sut.getWeek('user-id', 2026, 11, '2026-11-14', lastDayOfWeek2)
+            if (!week.enabled) throw new Error('deveria estar ligado')
+            expect(week.available).toBe(0)
+            expect(week.savedThisWeek).toEqual({ amount: 46.09, destination: 'GOAL', targetName: 'Viagem' })
+            expect(week.transactions.map((t) => t.amount)).toEqual([380])
+        })
+
+        it('para os desejos, aumenta a margem livre; para objetivos, sai da sobra do fechamento', async () => {
+            const before = await sut.getPlan('user-id', 2026, 11, lastDayOfWeek2)
+            planRepo.findWeekSaves.mockResolvedValue([save()] as any)
+            const after = await sut.getPlan('user-id', 2026, 11, lastDayOfWeek2)
+            expect(after.freeMargin).toBe(Math.round((before.freeMargin + 46.09) * 100) / 100)
+            expect(after.savedFromWeeks).toEqual({ toWishes: 46.09, toGoals: 0 })
+
+            planRepo.findWeekSaves.mockResolvedValue([save({ destination: 'SAVINGS' })] as any)
+            const { summary } = await sut.getClosingSummary('user-id', 2026, 11, lastDayOfWeek2)
+            expect(summary.savedFromWeeks).toBe(46.09)
+            expect(summary.leftover).toBe(Math.round((6000 - 980 - 46.09) * 100) / 100)
         })
     })
 })

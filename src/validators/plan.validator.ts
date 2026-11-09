@@ -63,6 +63,10 @@ export const weekQuerySchema = z.object({
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD').optional(),
 })
 
+export const saveWeekLeftoverSchema = z
+    .object({ destination: z.enum(['GOAL', 'SAVINGS', 'WISH']), id: z.string().min(1).optional() })
+    .refine((d) => d.destination === 'WISH' || !!d.id, { message: 'Escolha o objetivo ou a reserva', path: ['id'] })
+
 export const closePlanSchema = z.object({
     wishDecisions: z
         .array(z.object({ wishId: z.string().min(1), decision: z.enum(['NEXT_MONTH', 'GOAL', 'REMOVE']) }))

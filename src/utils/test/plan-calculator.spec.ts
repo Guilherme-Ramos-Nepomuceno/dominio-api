@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
     summarizeExpensesByCategory,
     sumIncome,
+    incomeProgress,
     averageVariableSpend,
     computeWishFits,
     UNCATEGORIZED_KEY,
@@ -91,6 +92,24 @@ describe('sumIncome / averageVariableSpend', () => {
                 expense({ amount: 10 }),
             ]),
         ).toBe(3500)
+    })
+
+    it('andamento da renda separa recebida, a receber e atrasada', () => {
+        const income = (o: any) => ({ ...expense(o), type: 'INCOME', category: { type: 'INCOME' } })
+        const today = new Date(2026, 10, 15, 9)
+        expect(
+            incomeProgress(
+                [
+                    income({ amount: 3000, date: new Date(2026, 10, 5, 12) }),
+                    income({ amount: 800, status: 'PENDING', date: new Date(2026, 10, 10, 12) }),
+                    income({ amount: 200, status: 'PENDING', date: new Date(2026, 10, 15, 0) }),
+                    income({ amount: 500, status: 'PENDING', date: new Date(2026, 10, 25, 12) }),
+                    income({ amount: 999, status: 'CANCELLED' }),
+                    expense({ amount: 10 }),
+                ],
+                today,
+            ),
+        ).toEqual({ received: 3000, pendingAhead: 700, pendingLate: 800 })
     })
 
     it('média do variável divide pelos períodos com movimento e ignora o comprometido', () => {

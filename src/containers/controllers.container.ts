@@ -12,7 +12,7 @@ import { SuggestCategoryController } from '../controllers/categorization.control
 import { TrackEventController } from '../controllers/event.controller'
 import { GetAdminMeController, GetAdminMetricsController, ListAdminEventsController } from '../controllers/admin.controller'
 import { ListCategoryGroupsController, UpdateCategoryGroupController } from '../controllers/category-group.controller'
-import { GetPlanController, UpdatePlanController, ConfirmPlanController, GetWeekController, GetWinsController, GetClosingSummaryController, ClosePlanController } from '../controllers/plan.controller'
+import { GetPlanController, UpdatePlanController, ConfirmPlanController, GetWeekController, GetWinsController, GetClosingSummaryController, ClosePlanController, SaveWeekLeftoverController } from '../controllers/plan.controller'
 import {
     ListCategoryRulesController,
     ListRuleSuggestionsController,
@@ -34,11 +34,12 @@ import {
     ReorderWishesController,
     GetWishCandidatesController,
     BuyWishController,
+    WishToGoalController,
 } from '../controllers/wish.controller'
 import { GetInvoiceController, UpdateInvoiceController, MoveTransactionInvoiceController } from '../controllers/invoice.controller'
 import { ListGoalsController, GetGoalController, CreateGoalController, UpdateGoalController, DeleteGoalController } from '../controllers/goal.controller'
 import { ListSavingsController, GetSavingsController, CreateSavingsController, UpdateSavingsController, DeleteSavingsController } from '../controllers/savings.controller'
-import { GetSettingController, UpsertSettingController } from '../controllers/setting.controller'
+import { GetSettingController, UpsertSettingController, GetGuideController, UpdateGuideController } from '../controllers/setting.controller'
 import { BulkSyncController } from '../controllers/sync.controller'
 import { GetMonthDataController, GetTotalBalanceController, GetCardInvoicesController, GetCategoryBreakdownController, GetCategoryAlertsController } from '../controllers/stats.controller'
 import { ListFamilyController, CreateInviteController, AcceptInviteController, CreateCoupleAccountController, UpdateFamilySettingsController, ListCoupleSettlementsController, CreateCoupleSettlementController } from '../controllers/family.controller'
@@ -137,10 +138,12 @@ container.register(TOKENS.DeleteWishController, { useClass: DeleteWishController
 container.register(TOKENS.ReorderWishesController, { useClass: ReorderWishesController })
 container.register(TOKENS.GetWishCandidatesController, { useClass: GetWishCandidatesController })
 container.register(TOKENS.BuyWishController, { useClass: BuyWishController })
+container.register(TOKENS.WishToGoalController, { useClass: WishToGoalController })
 container.register(TOKENS.GetWeekController, { useClass: GetWeekController })
 container.register(TOKENS.GetWinsController, { useClass: GetWinsController })
 container.register(TOKENS.GetClosingSummaryController, { useClass: GetClosingSummaryController })
 container.register(TOKENS.ClosePlanController, { useClass: ClosePlanController })
+container.register(TOKENS.SaveWeekLeftoverController, { useClass: SaveWeekLeftoverController })
 
 // Push / notificações
 container.register(TOKENS.GetPushPublicKeyController, { useClass: GetPushPublicKeyController })
@@ -180,6 +183,8 @@ container.register(TOKENS.DeleteSavingsController, { useClass: DeleteSavingsCont
 
 // Settings
 container.register(TOKENS.GetSettingController, { useClass: GetSettingController })
+container.register(TOKENS.GetGuideController, { useClass: GetGuideController })
+container.register(TOKENS.UpdateGuideController, { useClass: UpdateGuideController })
 container.register(TOKENS.UpsertSettingController, { useClass: UpsertSettingController })
 
 // Sync

@@ -21,6 +21,7 @@ import { selectRule, ruleCoversKey, RuleCandidate } from '../utils/category-rule
 import { normalizedFullText, resolveGenericTerms, stripGenericTerms } from '../utils/generic-terms'
 import { ISettingRepository } from '../types/protocols/setting-repository.protocol'
 import { lookupMerchantCategory, CANONICAL_SYNONYMS, findCategoryByNames } from '../utils/merchant-dictionary'
+import { rankFrequentCategories } from '../utils/frequent-categories'
 import { defaultNamesForPluggyCategory, normalizePluggyCategory, DEFAULT_PLUGGY_CATEGORIES } from '../utils/pluggy-category-defaults'
 
 // Janela do histórico por comerciante — hábito de 2 anos atrás (ex: academia
@@ -38,14 +39,6 @@ const FREQUENT_SCAN_LIMIT = 2000
 
 // Quantas classificações manuais iguais seguidas viram sugestão de regra.
 const RULE_SUGGESTION_STREAK = 2
-
-function topByCount(ids: string[]): string[] {
-    const counts = new Map<string, number>()
-    for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1)
-    return Array.from(counts.entries())
-        .sort((a, b) => b[1] - a[1])
-        .map(([id]) => id)
-}
 
 function toCandidate(rule: CategoryRule): RuleCandidate & { rule: CategoryRule } {
     return {
@@ -219,8 +212,9 @@ export class CategorizationService implements ICategorizationUseCase {
             }
         }
 
-        // As mais registradas nos últimos 90 dias.
-        push(topByCount(recent.map((r) => r.categoryId)))
+        // As mais registradas nos últimos 90 dias, com peso para as que a
+        // pessoa costuma registrar neste horário e tipo de dia.
+        push(rankFrequentCategories(recent, now))
 
         // Sem uso recente suficiente: mais usadas em todo o histórico.
         if (result.length < FREQUENT_LIMIT) {

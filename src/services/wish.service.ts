@@ -10,6 +10,7 @@ import { IUserRepository } from '../types/protocols/user-repository.protocol'
 import { IFamilyRepository } from '../types/protocols/family-repository.protocol'
 import { ITransactionRepository } from '../types/protocols/transaction-repository.protocol'
 import { ITransactionUseCase } from '../types/usecases/transaction.usecase'
+import { IGoalRepository } from '../types/protocols/goal-repository.protocol'
 import { IWishUseCase, WishDTO, CreateWishDTO, UpdateWishDTO, BuyWishDTO, WishCandidateDTO } from '../types/usecases/wish.usecase'
 import { getPeriodKeyForDate, todayInSaoPaulo, addDays, endOfDay, round2, parseISODate } from '../utils/plan-period'
 
@@ -60,6 +61,7 @@ export class WishService implements IWishUseCase {
         @inject(TOKENS.FamilyRepository) private familyRepository: IFamilyRepository,
         @inject(TOKENS.TransactionRepository) private transactionRepository: ITransactionRepository,
         @inject(TOKENS.TransactionService) private transactionService: ITransactionUseCase,
+        @inject(TOKENS.GoalRepository) private goalRepository: IGoalRepository,
     ) { }
 
     // Período atual da conta (respeita o monthStartDay dela).
@@ -246,5 +248,14 @@ export class WishService implements IWishUseCase {
             transactionId,
         })
         return toWishDTO(updated)
+    }
+
+    // Mesmo efeito da decisão "virar objetivo" do fechamento, mas a qualquer
+    // momento do mês: cria o objetivo e o desejo sai da fila (status GOAL).
+    async toGoal(userId: string, id: string): Promise<WishDTO> {
+        const wish = await this.findOwn(userId, id)
+        if (wish.status !== 'OPEN') throw new AppError('Só um desejo em aberto pode virar objetivo', 400)
+        const goal = await this.goalRepository.create({ userId, name: wish.name, targetAmount: wish.estimatedAmount, currentAmount: 0 })
+        return toWishDTO(await this.wishRepository.update(id, { status: 'GOAL', goalId: goal.id }))
     }
 }

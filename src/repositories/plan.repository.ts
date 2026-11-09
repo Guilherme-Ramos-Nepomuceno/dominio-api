@@ -46,4 +46,12 @@ export class PlanRepository implements IPlanRepository {
     async fillOriginalPlannedVariable(planId: string) {
         await prisma.$executeRaw`UPDATE "MonthPlanCategory" SET "originalPlannedVariable" = "plannedVariable" WHERE "planId" = ${planId} AND "originalPlannedVariable" IS NULL`
     }
+
+    async findWeekSaves(userId: string, fromISO: string) {
+        return prisma.weekLeftoverSave.findMany({ where: { userId, weekEnd: { gte: fromISO } }, orderBy: { weekStart: 'asc' } })
+    }
+
+    async createWeekSave(data: Prisma.WeekLeftoverSaveUncheckedCreateInput) {
+        return prisma.weekLeftoverSave.create({ data })
+    }
 }

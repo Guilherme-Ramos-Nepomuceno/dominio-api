@@ -4,7 +4,7 @@ import { Controller, HttpRequest, HttpResponse, ok, serverError } from '../prese
 import { ValidationException } from '../types/validation-exception'
 import { IPlanUseCase } from '../types/usecases/plan.usecase'
 import { IFamilyAccessUseCase } from '../types/usecases/family-access.usecase'
-import { updatePlanSchema, weekQuerySchema, closePlanSchema } from '../validators/plan.validator'
+import { updatePlanSchema, weekQuerySchema, closePlanSchema, saveWeekLeftoverSchema } from '../validators/plan.validator'
 
 function handleError(error: any): HttpResponse {
     if (error instanceof ValidationException) throw error
@@ -134,6 +134,28 @@ export class ClosePlanController implements Controller {
 
             const { year, month } = yearMonth(request)
             return ok(await this.planService.closePlan(request.userId!, year, month, parsed.data))
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}
+
+@injectable()
+export class SaveWeekLeftoverController implements Controller {
+    constructor(
+        @inject(TOKENS.PlanService) private planService: IPlanUseCase,
+        @inject(TOKENS.FamilyAccessService) private familyAccess: IFamilyAccessUseCase,
+    ) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const parsed = saveWeekLeftoverSchema.safeParse(request.body ?? {})
+            if (!parsed.success) throw new ValidationException(parsed.error.issues)
+
+            await this.familyAccess.assertCanWrite(request.baseUserId ?? request.userId!, request.userId!)
+
+            const { year, month } = yearMonth(request)
+            return ok(await this.planService.saveWeekLeftover(request.userId!, year, month, parsed.data))
         } catch (error: any) {
             return handleError(error)
         }

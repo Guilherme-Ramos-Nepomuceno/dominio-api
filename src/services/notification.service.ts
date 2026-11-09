@@ -101,7 +101,9 @@ export class NotificationService implements INotificationUseCase {
                         payload: { title: 'Sua semana começou', body: `Sua semana começou: ${formatMoney(w.limit)} para gastar até ${formatDay(w.weekEnd)}`, url: '/week' },
                     })
                 }
-                if (prefs.weekly80 && w.limit > 0 && w.spentThisWeek >= WEEKLY_ALERT_SHARE * w.limit) {
+                // A sobra guardada conta no limite, mas não é gasto: não dispara o aviso.
+                const spent = w.spentThisWeek - (w.savedThisWeek?.amount ?? 0)
+                if (prefs.weekly80 && w.limit > 0 && spent >= WEEKLY_ALERT_SHARE * w.limit) {
                     candidates.push({
                         kind: 'WEEKLY_80',
                         periodKey: w.weekStart,

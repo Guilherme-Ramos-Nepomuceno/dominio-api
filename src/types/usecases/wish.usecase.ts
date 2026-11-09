@@ -74,4 +74,6 @@ export interface IWishUseCase {
     reorder(userId: string, ids: string[]): Promise<WishDTO[]>
     candidates(userId: string, id: string, now?: Date): Promise<WishCandidateDTO[]>
     buy(userId: string, id: string, data: BuyWishDTO): Promise<WishDTO>
+    // Desejo grande demais para um mês vira objetivo (meta = valor estimado).
+    toGoal(userId: string, id: string): Promise<WishDTO>
 }

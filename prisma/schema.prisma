@@ -114,6 +114,7 @@ model User {
   notificationLogs  NotificationLog[]
   categoryRules     CategoryRule[]
   pluggyCategoryMap PluggyCategoryMap[]
+  weekLeftoverSaves WeekLeftoverSave[]
 
   @@index([email])
   @@index([familyId])
@@ -181,6 +182,9 @@ model Setting {
   // Termos genéricos (pix, ted, recebido, banco...) que não juntam
   // lançamentos nem viram regra — null = lista padrão (src/utils/generic-terms.ts).
   genericTerms      Json?
+  // Progresso do guiado (dicas nas telas reais), da PESSOA que fez login:
+  // { [roteiro]: { acked, done, skipped, updatedAt } } — ver src/utils/guide-state.ts.
+  guideState        Json?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -675,6 +679,36 @@ model Wish {
 
   @@index([userId, year, month])
   @@index([transactionId])
+}
+
+// Sobra da semana guardada com um toque (PRD, recompensas: destino da sobra).
+// O valor sai do variável do mês: o cálculo da semana trata como gasto do
+// último dia da semana (a sobra deixa de engordar as semanas seguintes).
+// GOAL/SAVINGS também somam no currentAmount do destino; WISH aumenta a
+// margem livre dos desejos do mês. Uma por semana da conta.
+model WeekLeftoverSave {
+  id          String                  @id @default(cuid())
+  userId      String
+  user        User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Primeiro e último dia da semana (YYYY-MM-DD), no fuso do Brasil.
+  weekStart   String
+  weekEnd     String
+  amount      Decimal                 @db.Decimal(10, 2)
+  destination WeekLeftoverDestination
+  // Objetivo ou reserva que recebeu o valor (nulo para WISH). Id solto: apagar
+  // o destino não apaga o histórico da semana.
+  targetId    String?
+  targetName  String?
+  createdAt   DateTime                @default(now())
+
+  @@unique([userId, weekStart])
+  @@index([userId, weekEnd])
+}
+
+enum WeekLeftoverDestination {
+  GOAL
+  SAVINGS
+  WISH
 }
 
 // --- NOTIFICAÇÕES (Fase 3) ---

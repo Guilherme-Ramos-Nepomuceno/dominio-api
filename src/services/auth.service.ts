@@ -4,6 +4,9 @@ import jwt from 'jsonwebtoken'
 import { authConfig } from '../config/auth'
 import { IUserRepository } from '../types/protocols/user-repository.protocol'
 import { ICardRepository } from '../types/protocols/card-repository.protocol'
+import { ICategoryRepository } from '../types/protocols/category-repository.protocol'
+import { ICategoryGroupUseCase } from '../types/usecases/category-group.usecase'
+import { DEFAULT_CATEGORIES } from '../utils/default-categories'
 import { IAuthUseCase, AuthResponse } from '../types/usecases/auth.usecase'
 import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
@@ -14,7 +17,11 @@ export class AuthService implements IAuthUseCase {
         @inject(TOKENS.UserRepository)
         private userRepository: IUserRepository,
         @inject(TOKENS.CardRepository)
-        private cardRepository: ICardRepository
+        private cardRepository: ICardRepository,
+        @inject(TOKENS.CategoryRepository)
+        private categoryRepository: ICategoryRepository,
+        @inject(TOKENS.CategoryGroupService)
+        private categoryGroupService: ICategoryGroupUseCase,
     ) { }
 
     async register(email: string, password: string, name?: string): Promise<AuthResponse> {
@@ -45,6 +52,13 @@ export class AuthService implements IAuthUseCase {
             kind: 'CHECKING',
             color: '#22c55e',
         })
+
+        // Categorias padrão já nos 4 grupos do plano: o primeiro plano (e o
+        // guiado de Planejar) precisa de categoria em cada grupo.
+        for (const category of DEFAULT_CATEGORIES) {
+            await this.categoryRepository.create({ ...category, userId: user.id })
+        }
+        await this.categoryGroupService.ensureDefaultGroups(user.id)
 
         const token = this.generateToken(user.id)
 

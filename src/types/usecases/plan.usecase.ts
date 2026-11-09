@@ -42,6 +42,11 @@ export interface PlanDTO {
     budgetAmount: number | null
     budgetSource: 'INCOME' | 'MANUAL'
     suggestedBudget: number
+    // Renda do período: recebida, pendente a receber e pendente atrasada.
+    income: { received: number; pendingAhead: number; pendingLate: number }
+    // Sobras de semana guardadas no período: para os desejos (já somadas na
+    // margem livre) e para objetivos/reservas.
+    savedFromWeeks: { toWishes: number; toGoals: number }
     weeklyLimitEnabled: boolean
     groups: PlanGroupDTO[]
     uncategorized: { spent: number }
@@ -56,6 +61,18 @@ export interface UpdatePlanDTO {
     budgetSource?: 'INCOME' | 'MANUAL'
     weeklyLimitEnabled?: boolean
     categories?: Array<{ categoryId: string; plannedVariable: number }>
+}
+
+export interface WeekSaveDTO {
+    amount: number
+    destination: 'GOAL' | 'SAVINGS' | 'WISH'
+    targetName: string | null
+}
+
+export interface SaveWeekLeftoverDTO {
+    destination: 'GOAL' | 'SAVINGS' | 'WISH'
+    // Objetivo ou reserva (obrigatório para GOAL/SAVINGS).
+    id?: string
 }
 
 export interface WeekDisabledDTO {
@@ -110,6 +127,8 @@ export interface WeekDTO {
     // Semana anterior (pode ser a última do período anterior). hasPlan =
     // aquela semana tinha plano salvo (sem plano o limite vem da meta mensal).
     lastWeek: { spent: number; limit: number; hasPlan: boolean } | null
+    // Sobra desta semana já guardada (conta como gasta no limite da semana).
+    savedThisWeek: WeekSaveDTO | null
 }
 
 export type WinKindDTO =
@@ -140,7 +159,7 @@ export interface WinsDTO {
         dayStatus: Array<{ date: string; status: 'UNDER' | 'OVER' | 'NO_SPEND' | 'FUTURE' }>
         wins: WinDTO[]
         recovery: { perDayToRecover: number; untilDate: string } | null
-        weekClosed: { closedUnder: boolean; leftover: number } | null
+        weekClosed: { closedUnder: boolean; leftover: number; saved: WeekSaveDTO | null } | null
     }
     month: {
         wins: WinDTO[]
@@ -164,7 +183,9 @@ export interface ClosingSummaryDTO {
     spentTotal: number
     // spentTotal / plannedTotal × 100 (100 = exatamente o planejado; 0 sem planejado).
     adherencePct: number
-    // budgetAmount − spentTotal.
+    // Sobras de semana já guardadas em objetivos/reservas no período.
+    savedFromWeeks: number
+    // budgetAmount − spentTotal − savedFromWeeks.
     leftover: number
 }
 
@@ -186,4 +207,5 @@ export interface IPlanUseCase {
     getWins(userId: string, year: number, month: number, date?: string, now?: Date): Promise<WinsDTO>
     getClosingSummary(userId: string, year: number, month: number, now?: Date): Promise<{ summary: ClosingSummaryDTO; pendingWishes: WishDTO[] }>
     closePlan(userId: string, year: number, month: number, data: ClosePlanDTO, now?: Date): Promise<PlanDTO & { summary: ClosingSummaryDTO }>
+    saveWeekLeftover(userId: string, year: number, month: number, data: SaveWeekLeftoverDTO, now?: Date): Promise<WeekSaveDTO>
 }

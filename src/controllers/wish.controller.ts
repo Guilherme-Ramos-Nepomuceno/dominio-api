@@ -121,6 +121,23 @@ export class GetWishCandidatesController implements Controller {
 }
 
 @injectable()
+export class WishToGoalController implements Controller {
+    constructor(
+        @inject(TOKENS.WishService) private wishService: IWishUseCase,
+        @inject(TOKENS.FamilyAccessService) private familyAccess: IFamilyAccessUseCase,
+    ) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            await assertWrite(this.familyAccess, request)
+            return ok(await this.wishService.toGoal(request.userId!, request.id!))
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}
+
+@injectable()
 export class BuyWishController implements Controller {
     constructor(
         @inject(TOKENS.WishService) private wishService: IWishUseCase,

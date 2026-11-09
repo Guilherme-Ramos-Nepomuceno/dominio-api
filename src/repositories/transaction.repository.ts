@@ -197,11 +197,15 @@ export class TransactionRepository implements ITransactionRepository {
     async findCategorizedSince(userId: string, type: 'INCOME' | 'EXPENSE', since: Date, limit: number) {
         const rows = await prisma.transaction.findMany({
             where: { userId, type, categoryId: { not: null }, createdAt: { gte: since } },
-            select: { categoryId: true, createdAt: true },
+            select: { categoryId: true, createdAt: true, externalId: true, parentId: true },
             orderBy: { createdAt: 'desc' },
             take: limit,
         })
-        return rows.filter((r) => r.categoryId).map((r) => ({ categoryId: r.categoryId!, createdAt: r.createdAt }))
+        // manual = registrado à mão (não veio de extrato/Pluggy nem de uma série):
+        // só nesses o createdAt diz a hora em que a pessoa gastou.
+        return rows
+            .filter((r) => r.categoryId)
+            .map((r) => ({ categoryId: r.categoryId!, createdAt: r.createdAt, manual: !r.externalId && !r.parentId }))
     }
 
     async countByCategoryForType(userId: string, type: 'INCOME' | 'EXPENSE') {

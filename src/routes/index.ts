@@ -90,6 +90,7 @@ const deleteWishController = container.resolve(TOKENS.DeleteWishController) as C
 const reorderWishesController = container.resolve(TOKENS.ReorderWishesController) as Controller
 const getWishCandidatesController = container.resolve(TOKENS.GetWishCandidatesController) as Controller
 const buyWishController = container.resolve(TOKENS.BuyWishController) as Controller
+const wishToGoalController = container.resolve(TOKENS.WishToGoalController) as Controller
 
 routes.get('/category-groups', auth, route(listCategoryGroupsController))
 routes.put('/category-groups/:id', auth, route(updateCategoryGroupController))
@@ -103,11 +104,13 @@ const getWeekController = container.resolve(TOKENS.GetWeekController) as Control
 const getWinsController = container.resolve(TOKENS.GetWinsController) as Controller
 const getClosingSummaryController = container.resolve(TOKENS.GetClosingSummaryController) as Controller
 const closePlanController = container.resolve(TOKENS.ClosePlanController) as Controller
+const saveWeekLeftoverController = container.resolve(TOKENS.SaveWeekLeftoverController) as Controller
 
 routes.get('/plans/:year/:month/week', auth, route(getWeekController))
 routes.get('/plans/:year/:month/wins', auth, route(getWinsController))
 routes.get('/plans/:year/:month/closing-summary', auth, route(getClosingSummaryController))
 routes.post('/plans/:year/:month/close', auth, route(closePlanController))
+routes.post('/plans/:year/:month/week/leftover', auth, route(saveWeekLeftoverController))
 
 // Web push — inscrição da pessoa logada (baseUserId) + job interno do cron
 // (sem login, protegido pelo header x-cron-secret; ver README).
@@ -129,6 +132,7 @@ routes.put('/wishes/:id', auth, route(updateWishController))
 routes.delete('/wishes/:id', auth, route(deleteWishController))
 routes.get('/wishes/:id/candidates', auth, route(getWishCandidatesController))
 routes.post('/wishes/:id/buy', auth, route(buyWishController))
+routes.post('/wishes/:id/goal', auth, route(wishToGoalController))
 
 // Transaction
 const listTransactionsController = container.resolve(TOKENS.ListTransactionsController) as Controller
@@ -248,9 +252,14 @@ routes.delete('/savings/:id', auth, route(deleteSavingsController))
 // Settings
 const getSettingController = container.resolve(TOKENS.GetSettingController) as Controller
 const upsertSettingController = container.resolve(TOKENS.UpsertSettingController) as Controller
+const getGuideController = container.resolve(TOKENS.GetGuideController) as Controller
+const updateGuideController = container.resolve(TOKENS.UpdateGuideController) as Controller
 
 routes.get('/settings', auth, route(getSettingController))
 routes.put('/settings', auth, route(upsertSettingController))
+// Guiado (dicas nas telas reais): progresso da pessoa que fez login.
+routes.get('/guide', auth, route(getGuideController))
+routes.patch('/guide', auth, route(updateGuideController))
 
 // Sync
 const bulkSyncController = container.resolve(TOKENS.BulkSyncController) as Controller

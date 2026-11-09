@@ -116,10 +116,12 @@ export const TOKENS = {
     ReorderWishesController: 'ReorderWishesController',
     GetWishCandidatesController: 'GetWishCandidatesController',
     BuyWishController: 'BuyWishController',
+    WishToGoalController: 'WishToGoalController',
     GetWeekController: 'GetWeekController',
     GetWinsController: 'GetWinsController',
     GetClosingSummaryController: 'GetClosingSummaryController',
     ClosePlanController: 'ClosePlanController',
+    SaveWeekLeftoverController: 'SaveWeekLeftoverController',
     GetPushPublicKeyController: 'GetPushPublicKeyController',
     SubscribePushController: 'SubscribePushController',
     UnsubscribePushController: 'UnsubscribePushController',
@@ -158,6 +160,8 @@ export const TOKENS = {
     // Controllers - Settings
     GetSettingController: 'GetSettingController',
     UpsertSettingController: 'UpsertSettingController',
+    GetGuideController: 'GetGuideController',
+    UpdateGuideController: 'UpdateGuideController',
 
     // Controllers - Sync
     BulkSyncController: 'BulkSyncController',

@@ -1,3 +1,4 @@
+import { GuidePatch, GuideState } from '../../utils/guide-state'
 import { Setting } from '@prisma/client'
 
 export interface CategoryGoalDTO {
@@ -22,4 +23,7 @@ export interface ISettingUseCase {
     // baseUserId = quem fez login; notificationPrefs são lidas/gravadas nele.
     get(userId: string, baseUserId?: string): Promise<Setting>
     upsert(userId: string, data: UpdateSettingDTO, baseUserId?: string): Promise<Setting>
+    // Guiado: sempre da pessoa que fez login (baseUserId).
+    getGuide(baseUserId: string): Promise<GuideState>
+    updateGuide(baseUserId: string, patch: GuidePatch): Promise<GuideState>
 }

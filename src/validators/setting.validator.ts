@@ -1,5 +1,15 @@
 import { z } from 'zod'
 
+const tourId = z.string().trim().min(1).max(40).regex(/^[a-z0-9-]+$/)
+
+export const guidePatchSchema = z.object({
+    tour: tourId,
+    ack: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+    done: z.boolean().optional(),
+    skipped: z.boolean().optional(),
+    reset: z.boolean().optional(),
+})
+
 export const updateSettingSchema = z.object({
     currency: z.string().optional(),
     language: z.string().optional(),

@@ -67,7 +67,7 @@ export interface ITransactionRepository {
     ): Promise<Array<{ merchantKey: string; categoryId: string; type: 'INCOME' | 'EXPENSE'; count: number }>>
     // Categorias mais usadas (atalhos do lançamento rápido): transações já
     // classificadas criadas desde `since`, mais recentes primeiro.
-    findCategorizedSince(userId: string, type: 'INCOME' | 'EXPENSE', since: Date, limit: number): Promise<Array<{ categoryId: string; createdAt: Date }>>
+    findCategorizedSince(userId: string, type: 'INCOME' | 'EXPENSE', since: Date, limit: number): Promise<Array<{ categoryId: string; createdAt: Date; manual: boolean }>>
     // Fallback das mais usadas: contagem por categoria em todo o histórico, maior primeiro.
     countByCategoryForType(userId: string, type: 'INCOME' | 'EXPENSE'): Promise<Array<{ categoryId: string; count: number }>>
     // Caixa de entrada: receita/despesa sem categoria e não cancelada, mais

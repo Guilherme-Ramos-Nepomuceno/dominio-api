@@ -1,5 +1,5 @@
 import { CommitmentKind, commitmentKind, isPlannableExpense, isPlannableIncome } from './expense-classification'
-import { round2 } from './plan-period'
+import { round2, startOfDay } from './plan-period'
 
 // Cálculos puros do plano do mês (sem banco) — o PlanService só junta os
 // dados e chama estas funções, pra que as regras fiquem testáveis isoladas.
@@ -74,6 +74,30 @@ export function summarizeExpensesByCategory(transactions: any[], until: Date): M
 // receita não cancelada, fora transferências).
 export function sumIncome(transactions: any[]): number {
     return round2(transactions.filter(isPlannableIncome).reduce((sum, t) => sum + Number(t.amount), 0))
+}
+
+// Andamento da renda do período: o que já entrou, o que ainda vai entrar
+// (pendente com data de hoje em diante) e o que está atrasado (pendente com
+// data já passada). Base do aviso "a renda real ficou abaixo da prevista".
+export interface IncomeProgress {
+    received: number
+    pendingAhead: number
+    pendingLate: number
+}
+
+export function incomeProgress(transactions: any[], today: Date): IncomeProgress {
+    const startOfToday = startOfDay(today)
+    let received = 0
+    let pendingAhead = 0
+    let pendingLate = 0
+    for (const t of transactions) {
+        if (!isPlannableIncome(t)) continue
+        const amount = Number(t.amount)
+        if (t.status === 'PAID') received += amount
+        else if (new Date(t.date) < startOfToday) pendingLate += amount
+        else pendingAhead += amount
+    }
+    return { received: round2(received), pendingAhead: round2(pendingAhead), pendingLate: round2(pendingLate) }
 }
 
 // Gasto variável (não comprometido) por categoria num período passado inteiro.

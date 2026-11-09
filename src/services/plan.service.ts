@@ -1,5 +1,5 @@
 import { injectable, inject } from 'tsyringe'
-import { Category, CategoryGroup, MonthPlan, Prisma, Wish } from '@prisma/client'
+import { Category, CategoryGroup, MonthPlan, Prisma, WeekLeftoverSave, Wish } from '@prisma/client'
 import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
 import { IPlanRepository, MonthPlanWithCategories } from '../types/protocols/plan-repository.protocol'
@@ -25,6 +25,8 @@ import {
     ClosingSummaryDTO,
     ClosePlanDTO,
     WinsDTO,
+    SaveWeekLeftoverDTO,
+    WeekSaveDTO,
 } from '../types/usecases/plan.usecase'
 import { WishDTO } from '../types/usecases/wish.usecase'
 import {
@@ -47,6 +49,7 @@ import { dailySpend, weekPace, projectMonth, periodWeeksOverview, categoryBreakd
 import {
     summarizeExpensesByCategory,
     sumIncome,
+    incomeProgress,
     averageVariableSpend,
     computeWishFits,
     UNCATEGORIZED_KEY,
@@ -75,6 +78,7 @@ import {
     wishProgress,
 } from '../utils/wins'
 import { toWishDTO } from './wish.service'
+import { weekSaveTransactions, savedFromWeeks, weekSaveBlocker, toWeekSaveDTO, isWeekSaveTransaction } from '../utils/week-leftover'
 
 const HISTORY_PERIODS = 3
 
@@ -105,6 +109,8 @@ export interface PlanContext {
     previousPlan: MonthPlanWithCategories | null
     hasAnyPlan: boolean
     wishes: Wish[]
+    // Sobras de semana guardadas (deste período e dos anteriores carregados).
+    weekSaves: WeekLeftoverSave[]
 }
 
 function decimalOrNull(value: Prisma.Decimal | null | undefined): number | null {
@@ -168,13 +174,14 @@ export class PlanService implements IPlanUseCase {
         const oldestStart = previousPeriods[previousPeriods.length - 1].start
 
         const prev = previousKeys[0]
-        const [allTransactions, groupsWithCategories, plan, previousPlan, planCount, wishes] = await Promise.all([
+        const [allTransactions, groupsWithCategories, plan, previousPlan, planCount, wishes, weekSaves] = await Promise.all([
             this.fetchTransactions(userId, personalIds, oldestStart, period.end),
             this.categoryGroupService.ensureDefaultGroups(userId),
             this.planRepository.findPlan(userId, year, month),
             this.planRepository.findPlan(userId, prev.year, prev.month),
             this.planRepository.countPlans(userId),
             this.wishRepository.findByPeriod(userId, year, month, ['OPEN', 'BOUGHT']),
+            this.planRepository.findWeekSaves(userId, toISODate(oldestStart)),
         ])
 
         const inRange = (t: any, p: PlanPeriod) => {
@@ -239,6 +246,7 @@ export class PlanService implements IPlanUseCase {
             previousPlan,
             hasAnyPlan: planCount > 0,
             wishes,
+            weekSaves,
         }
     }
 
@@ -342,8 +350,11 @@ export class PlanService implements IPlanUseCase {
         // (aí passa a contar no gasto da categoria/grupo).
         const effectiveBudget = budgetAmount ?? suggestedBudget
         const uncategorizedSpent = (spending.get(UNCATEGORIZED_KEY) ?? empty).spent
+        // Sobra de semana mandada para os desejos sai do variável (o limite
+        // semanal já a trata como gasta) e entra na margem dos desejos.
+        const saved = savedFromWeeks(ctx.weekSaves, ctx.period)
         const freeMargin = round2(
-            effectiveBudget - groups.filter((g) => g.kind !== 'WISHES').reduce((sum, g) => sum + g.planned, 0) - uncategorizedSpent,
+            effectiveBudget - groups.filter((g) => g.kind !== 'WISHES').reduce((sum, g) => sum + g.planned, 0) - uncategorizedSpent + saved.toWishes,
         )
 
         const wishInputs = ctx.wishes.map((w) => ({
@@ -373,6 +384,8 @@ export class PlanService implements IPlanUseCase {
             budgetAmount,
             budgetSource,
             suggestedBudget,
+            income: incomeProgress(ctx.periodTransactions, ctx.today),
+            savedFromWeeks: saved,
             weeklyLimitEnabled,
             groups,
             uncategorized: { spent: uncategorizedSpent },
@@ -499,6 +512,12 @@ export class PlanService implements IPlanUseCase {
         })
     }
 
+    // Gasto do limite semanal + as sobras guardadas no período (como gasto do
+    // último dia da semana em que foram guardadas).
+    private weeklyWithSaves(ctx: PlanContext, transactions: any[], period: PlanPeriod): any[] {
+        return [...this.weeklyVariableTransactions(ctx, transactions), ...weekSaveTransactions(ctx.weekSaves, period)]
+    }
+
     // Σ variável planejado dos grupos que contam no limite; sem plano salvo,
     // o teto de gastos antigo (Setting.spendingGoal).
     private variablePlannedFor(ctx: PlanContext, plan: MonthPlanWithCategories | null): number {
@@ -543,7 +562,12 @@ export class PlanService implements IPlanUseCase {
         if (!enabled) return { enabled: false, weekStart, weekEnd }
 
         const variablePlanned = this.variablePlannedFor(ctx, ctx.plan)
-        const weekly = this.weeklyVariableTransactions(ctx, ctx.periodTransactions)
+        // `weekly` (com as sobras guardadas) move o limite; `spending` (só
+        // lançamentos de verdade) vai para a lista, categorias, dias e ritmo.
+        const weekly = this.weeklyWithSaves(ctx, ctx.periodTransactions, ctx.period)
+        const spending = weekly.filter((t) => !isWeekSaveTransaction(t))
+        const savedInPeriod = round2(weekly.filter(isWeekSaveTransaction).reduce((sum, t) => sum + Number(t.amount), 0))
+        const savedThisWeek = toWeekSaveDTO(ctx.weekSaves.find((s) => s.weekStart === weekStart))
 
         const variableSpentBeforeWeek = round2(sumBetween(weekly, ctx.period.start, addDays(week.start, -1)))
         const spentThisWeek = round2(sumBetween(weekly, week.start, reference))
@@ -554,14 +578,14 @@ export class PlanService implements IPlanUseCase {
 
         // Ritmo do período: o variável gasto até hoje, projetado pro período
         // inteiro (misturado ao ritmo do plano enquanto o mês é recente).
-        const projection = projectMonth({ transactions: weekly, period: ctx.period, reference, variablePlanned })
+        const projection = projectMonth({ transactions: spending, period: ctx.period, reference, variablePlanned: round2(variablePlanned - savedInPeriod) })
         const pace = weekPace({ limit, spentThisWeek, week, reference })
 
-        const weekTransactionsRaw = weekly.filter((t) => {
+        const weekTransactionsRaw = spending.filter((t) => {
             const time = new Date(t.date).getTime()
             return time >= week.start.getTime() && time <= endOfDay(reference).getTime()
         })
-        const periodToDate = weekly.filter((t) => new Date(t.date).getTime() <= endOfDay(reference).getTime())
+        const periodToDate = spending.filter((t) => new Date(t.date).getTime() <= endOfDay(reference).getTime())
         const plannedByCategory = ctx.plan ? new Map(ctx.plan.categories.map((c) => [c.categoryId, Number(c.plannedVariable)])) : null
         const categories = categoryBreakdown({
             weekTransactions: weekTransactionsRaw,
@@ -598,7 +622,7 @@ export class PlanService implements IPlanUseCase {
             streak,
             hasPlan: !!ctx.plan,
             transactions,
-            days: dailySpend(weekly, week, reference),
+            days: dailySpend(spending, week, reference),
             idealPerDay: pace.idealPerDay,
             expectedSpentToDate: pace.expectedSpentToDate,
             paceStatus: pace.paceStatus,
@@ -607,6 +631,7 @@ export class PlanService implements IPlanUseCase {
             carryOver: ctx.weekCarryOver,
             categories,
             lastWeek: this.computeLastWeek(ctx, weeks, week, variablePlanned, weekly),
+            savedThisWeek,
         }
     }
 
@@ -638,7 +663,8 @@ export class PlanService implements IPlanUseCase {
             const weekEnd = parseISODate(week.weekEnd)!
             dayStatus = dayStatuses(week.days, week.idealPerDay)
             recovery = weekRecovery({ paceStatus: week.paceStatus, available: week.available, reference, weekEnd })
-            closed = weekClosed({ reference, weekEnd, limit: week.limit, spent: week.spentThisWeek })
+            const closedNow = weekClosed({ reference, weekEnd, limit: week.limit, spent: week.spentThisWeek })
+            closed = closedNow ? { ...closedNow, saved: week.savedThisWeek } : null
             weekWins.push(daysUnderWin(dayStatus, referenceISO))
             const lastWeekLeftover = week.lastWeek && week.lastWeek.hasPlan ? round2(week.lastWeek.limit - week.lastWeek.spent) : null
             // Com sequência ≥ 2, a sequência já carrega a sobra da semana passada.
@@ -745,7 +771,7 @@ export class PlanService implements IPlanUseCase {
             weeks: listPeriodWeeks(previous.period, ctx.firstDayOfWeek),
             period: previous.period,
             variablePlanned: this.variablePlannedFor(ctx, ctx.previousPlan),
-            transactions: this.weeklyVariableTransactions(ctx, transactions),
+            transactions: this.weeklyWithSaves(ctx, transactions, previous.period),
             carryOver: ctx.weekCarryOver,
         })
         return evaluated.length > 0 ? { spent: evaluated[0].spent, limit: evaluated[0].limit, hasPlan: !!ctx.previousPlan } : null
@@ -775,7 +801,7 @@ export class PlanService implements IPlanUseCase {
                 weeks: listPeriodWeeks(previous.period, ctx.firstDayOfWeek),
                 period: previous.period,
                 variablePlanned: this.variablePlannedFor(ctx, plan),
-                transactions: this.weeklyVariableTransactions(ctx, transactions),
+                transactions: this.weeklyWithSaves(ctx, transactions, previous.period),
                 carryOver: ctx.weekCarryOver,
             })
             for (const w of evaluated) {
@@ -786,18 +812,69 @@ export class PlanService implements IPlanUseCase {
         return streak
     }
 
+    // --- Sobra da semana guardada com um toque ---
+
+    // No último dia da semana, a sobra (limite − gasto) vai para um objetivo,
+    // uma reserva ou os desejos do mês. O valor é o que o servidor calcula, não
+    // o que a tela mandou. Dali em diante o limite semanal trata o valor como
+    // gasto (ver utils/week-leftover.ts).
+    async saveWeekLeftover(userId: string, year: number, month: number, data: SaveWeekLeftoverDTO, now: Date = new Date()): Promise<WeekSaveDTO> {
+        const ctx = await this.loadContext(userId, year, month, now)
+        const week = await this.buildWeek(ctx, this.resolveReference(ctx))
+        const leftover = week.enabled ? round2(week.limit - week.spentThisWeek) : 0
+        const blocker = weekSaveBlocker({
+            planStatus: ctx.plan?.status ?? 'NONE',
+            weeklyLimitEnabled: week.enabled,
+            today: ctx.today,
+            weekEnd: parseISODate(week.weekEnd)!,
+            leftover,
+            alreadySaved: ctx.weekSaves.some((s) => s.weekStart === week.weekStart),
+        })
+        if (blocker) throw new AppError(blocker, blocker.includes('já foi guardada') ? 409 : 400)
+
+        let targetName: string | null = null
+        if (data.destination === 'GOAL' || data.destination === 'SAVINGS') {
+            if (!data.id) throw new AppError(data.destination === 'GOAL' ? 'Escolha o objetivo' : 'Escolha a reserva', 400)
+            const target = data.destination === 'GOAL'
+                ? await this.goalRepository.findById(data.id)
+                : await this.savingsRepository.findById(data.id)
+            if (!target || target.userId !== userId) {
+                throw new AppError(data.destination === 'GOAL' ? 'Objetivo não encontrado' : 'Reserva não encontrada', 404)
+            }
+            targetName = target.name
+            const currentAmount = round2(Number(target.currentAmount) + leftover)
+            if (data.destination === 'GOAL') await this.goalRepository.update(target.id, { currentAmount })
+            else await this.savingsRepository.update(target.id, { currentAmount })
+        }
+
+        const save = await this.planRepository.createWeekSave({
+            userId,
+            weekStart: week.weekStart,
+            weekEnd: week.weekEnd,
+            amount: leftover,
+            destination: data.destination,
+            targetId: data.id ?? null,
+            targetName,
+        })
+        return toWeekSaveDTO(save)!
+    }
+
     // --- Fechamento (Fase 3) ---
 
     private summarize(plan: PlanDTO): ClosingSummaryDTO {
         const budgetAmount = round2(plan.budgetAmount ?? plan.suggestedBudget)
         const plannedTotal = round2(plan.groups.reduce((sum, g) => sum + g.planned, 0))
         const spentTotal = round2(plan.groups.reduce((sum, g) => sum + g.spent, 0) + plan.uncategorized.spent)
+        // O que já foi guardado em objetivos/reservas durante as semanas não
+        // pode ser mandado de novo no fechamento.
+        const savedToGoals = plan.savedFromWeeks.toGoals
         return {
             budgetAmount,
             plannedTotal,
             spentTotal,
             adherencePct: plannedTotal > 0 ? round2((spentTotal / plannedTotal) * 100) : 0,
-            leftover: round2(budgetAmount - spentTotal),
+            savedFromWeeks: savedToGoals,
+            leftover: round2(budgetAmount - spentTotal - savedToGoals),
         }
     }
 

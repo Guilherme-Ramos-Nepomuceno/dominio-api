@@ -191,6 +191,8 @@ routes.get('/categorization/suggest', auth, route(suggestCategoryController))
 const listCategoryRulesController = container.resolve(TOKENS.ListCategoryRulesController) as Controller
 const listRuleSuggestionsController = container.resolve(TOKENS.ListRuleSuggestionsController) as Controller
 const dismissRuleSuggestionController = container.resolve(TOKENS.DismissRuleSuggestionController) as Controller
+const getGenericTermsController = container.resolve(TOKENS.GetGenericTermsController) as Controller
+const setGenericTermsController = container.resolve(TOKENS.SetGenericTermsController) as Controller
 const createCategoryRuleController = container.resolve(TOKENS.CreateCategoryRuleController) as Controller
 const updateCategoryRuleController = container.resolve(TOKENS.UpdateCategoryRuleController) as Controller
 const deleteCategoryRuleController = container.resolve(TOKENS.DeleteCategoryRuleController) as Controller
@@ -199,6 +201,9 @@ routes.get('/category-rules', auth, route(listCategoryRulesController))
 // Regras sugeridas pelo histórico (confirmar = POST /category-rules com o merchantKey).
 routes.get('/category-rules/suggestions', auth, route(listRuleSuggestionsController))
 routes.post('/category-rules/suggestions/dismiss', auth, route(dismissRuleSuggestionController))
+// Termos genéricos da conta (pix, ted, recebido...): não juntam lançamentos nem viram regra.
+routes.get('/category-rules/generic-terms', auth, route(getGenericTermsController))
+routes.put('/category-rules/generic-terms', auth, route(setGenericTermsController))
 routes.post('/category-rules', auth, route(createCategoryRuleController))
 routes.put('/category-rules/:id', auth, route(updateCategoryRuleController))
 routes.delete('/category-rules/:id', auth, route(deleteCategoryRuleController))

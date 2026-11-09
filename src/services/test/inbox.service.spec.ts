@@ -19,6 +19,7 @@ describe('InboxService', () => {
     let mockTransactionRepository: any
     let mockCategoryRepository: any
     let mockCategorizationService: any
+    let mockSettingRepository: any
     let sut: InboxService
 
     beforeEach(() => {
@@ -32,7 +33,8 @@ describe('InboxService', () => {
         mockCategorizationService = {
             suggestMany: vi.fn(async (_userId: string, items: any[]) => items.map(() => ({ suggestion: null, suggestedDescription: null }))),
         }
-        sut = new InboxService(mockTransactionRepository, mockCategoryRepository, mockCategorizationService)
+        mockSettingRepository = { findByUserId: vi.fn().mockResolvedValue(null), upsert: vi.fn() }
+        sut = new InboxService(mockTransactionRepository, mockCategoryRepository, mockCategorizationService, mockSettingRepository)
     })
 
     describe('getInbox', () => {
@@ -64,6 +66,7 @@ describe('InboxService', () => {
             expect(result.total).toBe(5)
             expect(result.groups).toHaveLength(4)
             expect(result.groups[0]).toEqual({
+                key: 'EXPENSE:n:ifood',
                 merchantKey: 'ifood',
                 label: 'iFood Burger',
                 count: 2,
@@ -93,6 +96,61 @@ describe('InboxService', () => {
 
             expect(result.groups).toHaveLength(2)
             expect(result.groups.map((g) => g.transactions[0].type).sort()).toEqual(['EXPENSE', 'INCOME'])
+        })
+
+        it('junta pelo nome sem termos genéricos, na descrição ou na original do banco', async () => {
+            mockTransactionRepository.findUncategorized.mockResolvedValueOnce([
+                tx('a', { type: 'INCOME', description: 'PIX - RECEBIDO JP ALMEIDA' }),
+                tx('b', { type: 'INCOME', description: 'Fulano', originalDescription: 'Transferência recebida pelo Pix - JP ALMEIDA - •••.123.456-•• - NU PAGAMENTOS' }),
+                tx('c', { type: 'INCOME', description: 'TED RECEBIDA JP ALMEIDA' }),
+                tx('d', { type: 'EXPENSE', description: 'PIX ENVIADO PARA JP ALMEIDA' }),
+                tx('e', { type: 'EXPENSE', description: 'PAG*PADARIA X' }),
+                tx('f', { type: 'EXPENSE', description: 'EC*PADARIA X' }),
+            ])
+            mockTransactionRepository.countUncategorized.mockResolvedValueOnce(6)
+
+            const result = await sut.getInbox('user-id')
+            const ids = result.groups.map((g) => g.transactions.map((t) => t.id))
+
+            expect(ids).toContainEqual(['a', 'b', 'c'])
+            expect(ids).toContainEqual(['d'])
+            expect(ids).toContainEqual(['e', 'f'])
+            expect(result.groups.find((g) => g.count === 3)?.key).toBe('INCOME:n:jp almeida')
+        })
+
+        it('só termo genérico: junta só com texto idêntico (sem data), nunca com quem tem nome', async () => {
+            mockTransactionRepository.findUncategorized.mockResolvedValueOnce([
+                tx('a', { type: 'INCOME', description: 'PIX - RECEBIDO 10/06 14:32' }),
+                tx('b', { type: 'INCOME', description: 'pix - recebido 10/05' }),
+                tx('c', { type: 'INCOME', description: 'PIX - RECEBIDO JP ALMEIDA' }),
+                tx('d', { type: 'INCOME', description: 'PIX RECEBIDO VIA TED' }),
+            ])
+            mockTransactionRepository.countUncategorized.mockResolvedValueOnce(4)
+
+            const result = await sut.getInbox('user-id')
+            const ids = result.groups.map((g) => g.transactions.map((t) => t.id))
+
+            expect(ids).toContainEqual(['a', 'b'])
+            expect(ids).toContainEqual(['c'])
+            expect(ids).toContainEqual(['d'])
+        })
+
+        it('usa a lista de termos da conta', async () => {
+            mockSettingRepository.findByUserId.mockResolvedValueOnce({ genericTerms: ['mensalidade'] })
+            mockTransactionRepository.findUncategorized.mockResolvedValueOnce([
+                tx('a', { description: 'MENSALIDADE ESCOLA ABC' }),
+                tx('b', { description: 'ESCOLA ABC' }),
+                // "pix" não está na lista dessa conta: vira parte do nome.
+                tx('c', { description: 'PIX JOAO' }),
+                tx('d', { description: 'JOAO' }),
+            ])
+            mockTransactionRepository.countUncategorized.mockResolvedValueOnce(4)
+
+            const ids = (await sut.getInbox('user-id')).groups.map((g) => g.transactions.map((t) => t.id))
+
+            expect(ids).toContainEqual(['a', 'b'])
+            expect(ids).toContainEqual(['c'])
+            expect(ids).toContainEqual(['d'])
         })
     })
 

@@ -11,6 +11,8 @@ export interface InboxTransactionDTO {
 }
 
 export interface InboxGroupDTO {
+    // Identificador estável do grupo (tipo + nome, ou tipo + texto genérico).
+    key: string
     // null = lançamento sem comerciante reconhecível (fica sozinho no grupo).
     merchantKey: string | null
     // Descrição do lançamento mais recente do grupo.

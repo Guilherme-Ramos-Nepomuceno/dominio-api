@@ -129,6 +129,8 @@ export const TOKENS = {
     ListCategoryRulesController: 'ListCategoryRulesController',
     ListRuleSuggestionsController: 'ListRuleSuggestionsController',
     DismissRuleSuggestionController: 'DismissRuleSuggestionController',
+    GetGenericTermsController: 'GetGenericTermsController',
+    SetGenericTermsController: 'SetGenericTermsController',
     CreateCategoryRuleController: 'CreateCategoryRuleController',
     UpdateCategoryRuleController: 'UpdateCategoryRuleController',
     DeleteCategoryRuleController: 'DeleteCategoryRuleController',

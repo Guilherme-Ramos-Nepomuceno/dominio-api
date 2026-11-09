@@ -110,6 +110,12 @@ describe('normalizeMerchantKey', () => {
             expect(normalizeMerchantKey('SP')).toBe('sp')
         })
 
+        it('ignora data e horário do lançamento', () => {
+            expect(normalizeMerchantKey('PIX - RECEBIDO 10/05')).toBe('pix recebido')
+            expect(normalizeMerchantKey('pix - recebido 10/06 14:32')).toBe('pix recebido')
+            expect(normalizeMerchantKey('Pix recebido 10/05 08:01:59 JOAO')).toBe('pix recebido joao')
+        })
+
         it('mantém números curtos que fazem parte do nome', () => {
             expect(normalizeMerchantKey('99APP *99POP')).toBe('99app')
             expect(normalizeMerchantKey('POSTO 7')).toBe('posto 7')

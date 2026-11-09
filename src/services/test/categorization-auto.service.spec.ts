@@ -97,20 +97,42 @@ describe('CategorizationService — fontes da Fase 4', () => {
             findAll: vi.fn().mockResolvedValue([cat('mercado', 'Mercado'), cat('compras', 'Compras'), cat('assin', 'Assinaturas'), cat('lazer', 'Lazer'), cat('sal', 'Salário', 'INCOME')]),
             findById: vi.fn(),
         }
-        ruleRepo = { findByMerchantKeys: vi.fn().mockResolvedValue([]), incrementHits: vi.fn() }
+        ruleRepo = { findByUserId: vi.fn().mockResolvedValue([]), findByMerchantKeys: vi.fn().mockResolvedValue([]), incrementHits: vi.fn() }
         mapRepo = { findByUserId: vi.fn().mockResolvedValue([]), upsert: vi.fn(), delete: vi.fn() }
         sut = new CategorizationService(txRepo, categoryRepo, ruleRepo, mapRepo)
     })
 
+    it('regra vale quando o nome dela aparece no meio da descrição', async () => {
+        ruleRepo.findByUserId.mockResolvedValueOnce([rule('jp', 'jp almeida', 'sal')])
+        const [result] = await sut.suggestMany('user-id', [{ description: 'PIX - RECEBIDO JP ALMEIDA', type: 'INCOME', amount: 500 }])
+        expect(result.suggestion).toEqual({ categoryId: 'sal', source: 'RULE', confidence: 'HIGH', ruleId: 'jp' })
+    })
+
+    it('nome contido só casa palavra inteira', async () => {
+        ruleRepo.findByUserId.mockResolvedValueOnce([rule('jp', 'jp almeida', 'sal')])
+        const [result] = await sut.suggestMany('user-id', [{ description: 'PIX - RECEBIDO JPA ALMEIDAS', type: 'INCOME', amount: 500 }])
+        expect(result.suggestion?.source).not.toBe('RULE')
+    })
+
+    it('regra igual vence a contida, e a contida mais longa vence a mais curta', async () => {
+        ruleRepo.findByUserId.mockResolvedValueOnce([rule('curta', 'almeida', 'compras'), rule('longa', 'jp almeida', 'lazer')])
+        const [contida] = await sut.suggestMany('user-id', [{ description: 'PIX ENVIADO JP ALMEIDA', type: 'EXPENSE', amount: 50 }])
+        expect(contida.suggestion?.ruleId).toBe('longa')
+
+        ruleRepo.findByUserId.mockResolvedValueOnce([rule('contida', 'carrefour', 'compras'), rule('igual', 'carrefour express', 'mercado')])
+        const [igual] = await sut.suggestMany('user-id', [{ description: 'CARREFOUR EXPRESS', type: 'EXPENSE', amount: 50 }])
+        expect(igual.suggestion?.ruleId).toBe('igual')
+    })
+
     it('RULE vem antes de HISTORY, com confiança alta e o id da regra', async () => {
-        ruleRepo.findByMerchantKeys.mockResolvedValueOnce([rule('r1', 'carrefour', 'compras')])
+        ruleRepo.findByUserId.mockResolvedValueOnce([rule('r1', 'carrefour', 'compras')])
         txRepo.findMostRecentByOriginalDescriptions.mockResolvedValueOnce([{ originalDescription: 'CARREFOUR', description: 'Carrefour', categoryId: 'mercado', type: 'EXPENSE' }])
         const [result] = await sut.suggestMany('user-id', [{ description: 'CARREFOUR', type: 'EXPENSE', amount: 100 }])
         expect(result.suggestion).toEqual({ categoryId: 'compras', source: 'RULE', confidence: 'HIGH', ruleId: 'r1' })
     })
 
     it('regra cuja categoria é de outro tipo não vale', async () => {
-        ruleRepo.findByMerchantKeys.mockResolvedValueOnce([rule('r1', 'carrefour', 'sal')])
+        ruleRepo.findByUserId.mockResolvedValueOnce([rule('r1', 'carrefour', 'sal')])
         const [result] = await sut.suggestMany('user-id', [{ description: 'CARREFOUR', type: 'EXPENSE' }])
         expect(result.suggestion?.source).not.toBe('RULE')
     })
@@ -137,7 +159,7 @@ describe('CategorizationService — fontes da Fase 4', () => {
 
     describe('autoCategorize', () => {
         it('aplica RULE e conta o hit', async () => {
-            ruleRepo.findByMerchantKeys.mockResolvedValueOnce([rule('r1', 'carrefour', 'mercado')])
+            ruleRepo.findByUserId.mockResolvedValueOnce([rule('r1', 'carrefour', 'mercado')])
             expect(await sut.autoCategorize('user-id', { description: 'CARREFOUR', type: 'EXPENSE', amount: 10 })).toEqual({ categoryId: 'mercado', categorizedBy: 'RULE', ruleId: 'r1' })
             expect(ruleRepo.incrementHits).toHaveBeenCalledWith(['r1'])
         })
@@ -162,18 +184,24 @@ describe('CategorizationService — fontes da Fase 4', () => {
             expect(txRepo.findLastManualByMerchantKey).toHaveBeenCalledWith('user-id', 'carrefour', 2)
         })
 
+        it('propõe só o nome, sem termos genéricos; só termo genérico não vira sugestão', async () => {
+            txRepo.findLastManualByMerchantKey.mockResolvedValueOnce([{ categoryId: 'sal' }, { categoryId: 'sal' }])
+            expect(await sut.ruleSuggestionFor('user-id', 'pix recebido jp almeida', 'sal', 'JP')).toEqual({ merchantKey: 'jp almeida', categoryId: 'sal', label: 'JP' })
+            expect(await sut.ruleSuggestionFor('user-id', 'pix recebido', 'sal', 'x')).toBeNull()
+        })
+
         it('categorias diferentes, só uma classificação ou regra existente → nada', async () => {
             txRepo.findLastManualByMerchantKey.mockResolvedValueOnce([{ categoryId: 'mercado' }, { categoryId: 'compras' }])
             expect(await sut.ruleSuggestionFor('user-id', 'carrefour', 'mercado', 'x')).toBeNull()
             txRepo.findLastManualByMerchantKey.mockResolvedValueOnce([{ categoryId: 'mercado' }])
             expect(await sut.ruleSuggestionFor('user-id', 'carrefour', 'mercado', 'x')).toBeNull()
-            ruleRepo.findByMerchantKeys.mockResolvedValueOnce([rule('r1', 'carrefour', 'compras')])
+            ruleRepo.findByUserId.mockResolvedValueOnce([rule('r1', 'carrefour', 'compras')])
             expect(await sut.ruleSuggestionFor('user-id', 'carrefour', 'mercado', 'x')).toBeNull()
             expect(await sut.ruleSuggestionFor('user-id', null, 'mercado', 'x')).toBeNull()
         })
 
         it('conflito: acha a regra que tinha categorizado o lançamento', async () => {
-            ruleRepo.findByMerchantKeys.mockResolvedValueOnce([rule('geral', 'amazon', 'compras'), rule('barata', 'amazon', 'assin', null, 60)])
+            ruleRepo.findByUserId.mockResolvedValueOnce([rule('geral', 'amazon', 'compras'), rule('barata', 'amazon', 'assin', null, 60)])
             expect(await sut.ruleConflictFor('user-id', { merchantKey: 'amazon', amount: 30, categoryId: 'assin', type: 'EXPENSE' })).toEqual({ ruleId: 'barata', merchantKey: 'amazon', categoryId: 'assin' })
         })
     })
@@ -205,6 +233,7 @@ describe('CategorizationService — fontes da Fase 4', () => {
 })
 
 describe('CategoryRuleService', () => {
+    let settingRepo: any
     let ruleRepo: any
     let categoryRepo: any
     let sut: CategoryRuleService
@@ -219,7 +248,24 @@ describe('CategoryRuleService', () => {
             delete: vi.fn(),
         }
         categoryRepo = { findById: vi.fn().mockResolvedValue(cat('c1', 'Mercado')) }
-        sut = new CategoryRuleService(ruleRepo, categoryRepo, {} as any, {} as any)
+        settingRepo = { findByUserId: vi.fn().mockResolvedValue(null), upsert: vi.fn() }
+        sut = new CategoryRuleService(ruleRepo, categoryRepo, {} as any, settingRepo)
+    })
+
+    it('recusa regra só com termos genéricos', async () => {
+        await expect(sut.create('user-id', { description: 'PIX - RECEBIDO 10/05', categoryId: 'c1' })).rejects.toMatchObject({ statusCode: 400 })
+        expect(ruleRepo.create).not.toHaveBeenCalled()
+    })
+
+    it('termos genéricos: lista padrão, lista da conta e voltar ao padrão', async () => {
+        expect(await sut.getGenericTerms('user-id')).toMatchObject({ isDefault: true, terms: expect.arrayContaining(['pix', 'recebido']) })
+        settingRepo.findByUserId.mockResolvedValueOnce({ genericTerms: ['Mensalidade', 'mensalidade', ' PIX '] })
+        expect(await sut.getGenericTerms('user-id')).toMatchObject({ isDefault: false, terms: ['mensalidade', 'pix'] })
+
+        await sut.setGenericTerms('user-id', ['Mensalidade', ' Pagto. ', 'mensalidade'])
+        expect(settingRepo.upsert).toHaveBeenLastCalledWith('user-id', { genericTerms: ['mensalidade', 'pagto'] })
+        await sut.setGenericTerms('user-id', null)
+        expect(settingRepo.upsert.mock.calls.at(-1)[1].genericTerms).toBe(Prisma.DbNull)
     })
 
     it('POST com description normaliza o comerciante', async () => {

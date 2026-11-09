@@ -5,6 +5,8 @@ import { ITransactionRepository, UncategorizedTransaction } from '../types/proto
 import { ICategoryRepository } from '../types/protocols/category-repository.protocol'
 import { ICategorizationUseCase, RuleSuggestion } from '../types/usecases/categorization.usecase'
 import { IInboxUseCase, InboxGroupDTO, InboxResponseDTO } from '../types/usecases/inbox.usecase'
+import { identifyingNames, normalizedFullText, resolveGenericTerms } from '../utils/generic-terms'
+import { ISettingRepository } from '../types/protocols/setting-repository.protocol'
 
 // Quantos lançamentos sem categoria entram nos grupos de uma vez — o total
 // continua exato (contagem à parte); só a lista detalhada é limitada, pra uma
@@ -12,6 +14,68 @@ import { IInboxUseCase, InboxGroupDTO, InboxResponseDTO } from '../types/usecase
 const INBOX_SCAN_LIMIT = 2000
 
 const round2 = (value: number) => Math.round(value * 100) / 100
+
+// Agrupa os lançamentos sem categoria, sempre separando receita de despesa
+// (um estorno do mesmo comerciante não pode levar a categoria das compras).
+//
+// O que junta é o NOME: a descrição sem os termos genéricos da conta (pix,
+// ted, recebido, banco...), olhando a descrição que a pessoa vê e a original
+// do banco. "PIX RECEBIDO JP ALMEIDA" e "Transferência recebida pelo Pix - JP
+// ALMEIDA - NU PAGAMENTOS" caem juntos em "jp almeida".
+// Quando só sobram termos genéricos ("PIX - RECEBIDO 10/05"), junta só com
+// texto idêntico (ignorando data/horário) — nunca com quem tem nome.
+// Sem nada reconhecível, fica sozinho. A ordem de `rows` é mantida.
+export interface InboxGroupList<T> {
+    key: string
+    rows: T[]
+}
+
+export function groupUncategorized<T extends Pick<UncategorizedTransaction, 'id' | 'type' | 'description' | 'originalDescription'>>(
+    rows: T[],
+    terms: string[],
+): InboxGroupList<T>[] {
+    const parent = rows.map((_, i) => i)
+    const find = (i: number): number => {
+        while (parent[i] !== i) {
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        }
+        return i
+    }
+    const firstByKey = new Map<string, number>()
+    const primaryKey: string[] = []
+    const link = (key: string, index: number) => {
+        const first = firstByKey.get(key)
+        if (first === undefined) {
+            firstByKey.set(key, index)
+            return
+        }
+        const a = find(first)
+        const b = find(index)
+        if (a !== b) parent[Math.max(a, b)] = Math.min(a, b)
+    }
+
+    rows.forEach((row, index) => {
+        const names = identifyingNames(row.description, row.originalDescription, terms)
+        if (names.length > 0) {
+            names.forEach((name) => link(`${row.type}:n:${name}`, index))
+            primaryKey[index] = `${row.type}:n:${names[0]}`
+            return
+        }
+        const text = normalizedFullText(row.description) ?? normalizedFullText(row.originalDescription)
+        primaryKey[index] = text ? `${row.type}:x:${text}` : `tx:${row.id}`
+        if (text) link(primaryKey[index], index)
+    })
+
+    const groups = new Map<number, InboxGroupList<T>>()
+    rows.forEach((row, index) => {
+        const root = find(index)
+        const group = groups.get(root) ?? { key: primaryKey[root], rows: [] }
+        group.rows.push(row)
+        groups.set(root, group)
+    })
+    return Array.from(groups.values())
+}
 
 // Caixa de entrada: lançamentos registrados sem categoria (registro sem
 // atrito), agrupados por comerciante pra categorizar vários de uma vez.
@@ -24,34 +88,27 @@ export class InboxService implements IInboxUseCase {
         private categoryRepository: ICategoryRepository,
         @inject(TOKENS.CategorizationService)
         private categorizationService: ICategorizationUseCase,
+        @inject(TOKENS.SettingRepository)
+        private settingRepository: ISettingRepository,
     ) { }
 
     async getInbox(userId: string): Promise<InboxResponseDTO> {
-        const [rows, total] = await Promise.all([
+        const [rows, total, setting] = await Promise.all([
             this.transactionRepository.findUncategorized(userId, INBOX_SCAN_LIMIT),
             this.transactionRepository.countUncategorized(userId),
+            this.settingRepository.findByUserId(userId),
         ])
         if (rows.length === 0) return { total, groups: [] }
 
-        // Agrupa por comerciante + tipo: um estorno (receita) do mesmo
-        // comerciante não pode receber a mesma categoria das compras (despesa).
-        // Sem merchantKey, cada lançamento fica no seu próprio grupo.
-        const grouped = new Map<string, UncategorizedTransaction[]>()
-        for (const row of rows) {
-            const key = row.merchantKey ? `${row.type}:${row.merchantKey}` : `tx:${row.id}`
-            const list = grouped.get(key) ?? []
-            list.push(row)
-            grouped.set(key, list)
-        }
-
-        const groupLists = Array.from(grouped.values())
+        const groupLists = groupUncategorized(rows, resolveGenericTerms(setting?.genericTerms))
         // `rows` já vem por data desc, então o primeiro de cada grupo é o mais recente.
         const suggestions = await this.categorizationService.suggestMany(
             userId,
-            groupLists.map((list) => ({ description: list[0].originalDescription || list[0].description, type: list[0].type })),
+            groupLists.map(({ rows: list }) => ({ description: list[0].originalDescription || list[0].description, type: list[0].type })),
         )
 
-        const groups: InboxGroupDTO[] = groupLists.map((list, index) => ({
+        const groups: InboxGroupDTO[] = groupLists.map(({ key, rows: list }, index) => ({
+            key,
             merchantKey: list[0].merchantKey,
             label: list[0].description,
             count: list.length,

@@ -1,5 +1,5 @@
 import { injectable, inject } from 'tsyringe'
-import { CategoryRule } from '@prisma/client'
+import { CategoryRule, Prisma } from '@prisma/client'
 import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
 import { ICategoryRuleRepository } from '../types/protocols/category-rule-repository.protocol'
@@ -7,8 +7,10 @@ import { ICategoryRepository } from '../types/protocols/category-repository.prot
 import { ITransactionRepository } from '../types/protocols/transaction-repository.protocol'
 import { ISettingRepository } from '../types/protocols/setting-repository.protocol'
 import { buildRuleSuggestions } from '../utils/rule-suggestions'
-import { ICategoryRuleUseCase, CategoryRuleDTO, CreateCategoryRuleDTO, UpdateCategoryRuleDTO, RuleSuggestionDTO } from '../types/usecases/category-rule.usecase'
+import { ICategoryRuleUseCase, CategoryRuleDTO, CreateCategoryRuleDTO, UpdateCategoryRuleDTO, RuleSuggestionDTO, GenericTermsDTO } from '../types/usecases/category-rule.usecase'
 import { normalizeMerchantKey } from '../utils/merchant-key'
+import { ruleCoversKey } from '../utils/category-rules'
+import { DEFAULT_GENERIC_TERMS, GENERIC_TERMS_LIMIT, normalizeTerm, resolveGenericTerms, stripGenericTerms } from '../utils/generic-terms'
 import { round2 } from '../utils/plan-period'
 
 function toDTO(rule: CategoryRule): CategoryRuleDTO {
@@ -46,20 +48,45 @@ export class CategoryRuleService implements ICategoryRuleUseCase {
     }
 
     async suggestions(userId: string): Promise<RuleSuggestionDTO[]> {
-        const [rows, rules, categories, dismissed] = await Promise.all([
+        const [rows, rules, categories, dismissed, setting] = await Promise.all([
             this.transactionRepository.findManualCategorizedWithMerchant(userId, 2000),
             this.categoryRuleRepository.findByUserId(userId),
             this.categoryRepository.findAll(userId),
             this.dismissedKeys(userId),
+            this.settingRepository.findByUserId(userId),
         ])
+        const terms = resolveGenericTerms(setting?.genericTerms)
+        // A sugestão é pelo nome sem termos genéricos ("pix recebido jp almeida"
+        // e "ted jp almeida" viram "jp almeida"); só termo genérico não vira regra.
+        const named = rows
+            .map((r) => ({ ...r, merchantKey: stripGenericTerms(r.merchantKey, terms) }))
+            .filter((r): r is { merchantKey: string; categoryId: string; description: string } => !!r.merchantKey && !!r.categoryId)
         return buildRuleSuggestions(
-            rows.filter((r): r is { merchantKey: string; categoryId: string; description: string } => !!r.merchantKey && !!r.categoryId),
+            named,
             {
-                ruleKeys: new Set(rules.map((r) => r.merchantKey)),
+                // Comerciante já coberto por uma regra (igual ou contida) não vira sugestão.
+                ruleKeys: new Set(named.map((r) => r.merchantKey).filter((k) => rules.some((rule) => ruleCoversKey(rule.merchantKey, k)))),
                 dismissedKeys: new Set(dismissed),
                 validCategoryIds: new Set(categories.filter((c) => c.userId === userId).map((c) => c.id)),
             },
         )
+    }
+
+    async getGenericTerms(userId: string): Promise<GenericTermsDTO> {
+        const setting = await this.settingRepository.findByUserId(userId)
+        const raw = setting?.genericTerms
+        return { terms: resolveGenericTerms(raw), isDefault: !Array.isArray(raw), defaults: DEFAULT_GENERIC_TERMS }
+    }
+
+    // null = volta pra lista padrão.
+    async setGenericTerms(userId: string, terms: string[] | null): Promise<GenericTermsDTO> {
+        let value: string[] | null = null
+        if (terms !== null) {
+            value = Array.from(new Set(terms.map(normalizeTerm).filter(Boolean)))
+            if (value.length > GENERIC_TERMS_LIMIT) throw new AppError(`No máximo ${GENERIC_TERMS_LIMIT} termos`, 400)
+        }
+        await this.settingRepository.upsert(userId, { genericTerms: value === null ? Prisma.DbNull : value })
+        return this.getGenericTerms(userId)
     }
 
     async dismissSuggestion(userId: string, merchantKey: string): Promise<void> {
@@ -74,6 +101,14 @@ export class CategoryRuleService implements ICategoryRuleUseCase {
         const key = normalizeMerchantKey(data.merchantKey ?? data.description)
         if (!key) throw new AppError('Não foi possível identificar o comerciante (informe merchantKey ou description)', 400)
         return key
+    }
+
+    // Regra só com termo genérico ("pix recebido") pegaria lançamento de todo mundo.
+    private async assertNotGeneric(userId: string, merchantKey: string): Promise<void> {
+        const setting = await this.settingRepository.findByUserId(userId)
+        if (!stripGenericTerms(merchantKey, resolveGenericTerms(setting?.genericTerms))) {
+            throw new AppError('Esse nome só tem termos genéricos (como pix, ted, recebido) e pegaria lançamentos de todo mundo. Use o nome da pessoa ou da loja.', 400)
+        }
     }
 
     private async assertOwnCategory(userId: string, categoryId: string): Promise<void> {
@@ -106,6 +141,7 @@ export class CategoryRuleService implements ICategoryRuleUseCase {
 
     async create(userId: string, data: CreateCategoryRuleDTO): Promise<CategoryRuleDTO> {
         const merchantKey = this.resolveMerchantKey(data)
+        await this.assertNotGeneric(userId, merchantKey)
         await this.assertOwnCategory(userId, data.categoryId)
         const min = data.minAmount ?? null
         const max = data.maxAmount ?? null
@@ -126,6 +162,7 @@ export class CategoryRuleService implements ICategoryRuleUseCase {
     async update(userId: string, id: string, data: UpdateCategoryRuleDTO): Promise<CategoryRuleDTO> {
         const current = await this.findOwn(userId, id)
         const merchantKey = data.merchantKey !== undefined || data.description !== undefined ? this.resolveMerchantKey(data) : current.merchantKey
+        if (merchantKey !== current.merchantKey) await this.assertNotGeneric(userId, merchantKey)
         if (data.categoryId) await this.assertOwnCategory(userId, data.categoryId)
         const min = data.minAmount !== undefined ? data.minAmount : current.minAmount === null ? null : Number(current.minAmount)
         const max = data.maxAmount !== undefined ? data.maxAmount : current.maxAmount === null ? null : Number(current.maxAmount)

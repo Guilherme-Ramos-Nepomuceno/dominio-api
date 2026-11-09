@@ -17,6 +17,8 @@ import {
     ListCategoryRulesController,
     ListRuleSuggestionsController,
     DismissRuleSuggestionController,
+    GetGenericTermsController,
+    SetGenericTermsController,
     CreateCategoryRuleController,
     UpdateCategoryRuleController,
     DeleteCategoryRuleController,
@@ -150,6 +152,8 @@ container.register(TOKENS.RunNotificationsController, { useClass: RunNotificatio
 container.register(TOKENS.ListCategoryRulesController, { useClass: ListCategoryRulesController })
 container.register(TOKENS.ListRuleSuggestionsController, { useClass: ListRuleSuggestionsController })
 container.register(TOKENS.DismissRuleSuggestionController, { useClass: DismissRuleSuggestionController })
+container.register(TOKENS.GetGenericTermsController, { useClass: GetGenericTermsController })
+container.register(TOKENS.SetGenericTermsController, { useClass: SetGenericTermsController })
 container.register(TOKENS.CreateCategoryRuleController, { useClass: CreateCategoryRuleController })
 container.register(TOKENS.UpdateCategoryRuleController, { useClass: UpdateCategoryRuleController })
 container.register(TOKENS.DeleteCategoryRuleController, { useClass: DeleteCategoryRuleController })

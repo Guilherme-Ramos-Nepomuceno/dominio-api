@@ -5,7 +5,7 @@ import { ValidationException } from '../types/validation-exception'
 import { ICategoryRuleUseCase } from '../types/usecases/category-rule.usecase'
 import { ICategorizationUseCase } from '../types/usecases/categorization.usecase'
 import { IFamilyAccessUseCase } from '../types/usecases/family-access.usecase'
-import { createCategoryRuleSchema, updateCategoryRuleSchema, pluggyCategoryMapSchema } from '../validators/category-rule.validator'
+import { createCategoryRuleSchema, updateCategoryRuleSchema, pluggyCategoryMapSchema, genericTermsSchema } from '../validators/category-rule.validator'
 
 function handleError(error: any): HttpResponse {
     if (error instanceof ValidationException) throw error
@@ -152,6 +152,38 @@ export class DismissRuleSuggestionController implements Controller {
             await assertWrite(this.familyAccess, request)
             await this.ruleService.dismissSuggestion(request.userId!, merchantKey)
             return noContent()
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}
+
+@injectable()
+export class GetGenericTermsController implements Controller {
+    constructor(@inject(TOKENS.CategoryRuleService) private ruleService: ICategoryRuleUseCase) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            return ok(await this.ruleService.getGenericTerms(request.userId!))
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}
+
+@injectable()
+export class SetGenericTermsController implements Controller {
+    constructor(
+        @inject(TOKENS.CategoryRuleService) private ruleService: ICategoryRuleUseCase,
+        @inject(TOKENS.FamilyAccessService) private familyAccess: IFamilyAccessUseCase,
+    ) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const parsed = genericTermsSchema.safeParse(request.body)
+            if (!parsed.success) throw new ValidationException(parsed.error.issues)
+            await assertWrite(this.familyAccess, request)
+            return ok(await this.ruleService.setGenericTerms(request.userId!, parsed.data.terms))
         } catch (error: any) {
             return handleError(error)
         }

@@ -20,3 +20,8 @@ export const updateCategoryRuleSchema = z.object({ ...ruleFields, categoryId: ru
 export const pluggyCategoryMapSchema = z.object({
     categoryId: z.string().min(1).nullable(),
 })
+
+// null = volta pra lista padrão.
+export const genericTermsSchema = z.object({
+    terms: z.array(z.string().trim().min(1).max(60)).max(100).nullable(),
+})

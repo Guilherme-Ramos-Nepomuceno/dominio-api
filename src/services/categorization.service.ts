@@ -17,7 +17,9 @@ import {
 } from '../types/usecases/categorization.usecase'
 import { normalizeMerchantKey } from '../utils/merchant-key'
 import { extractMerchantPrefix } from '../utils/merchant-prefix'
-import { selectRule, RuleCandidate } from '../utils/category-rules'
+import { selectRule, ruleCoversKey, RuleCandidate } from '../utils/category-rules'
+import { normalizedFullText, resolveGenericTerms, stripGenericTerms } from '../utils/generic-terms'
+import { ISettingRepository } from '../types/protocols/setting-repository.protocol'
 import { lookupMerchantCategory, CANONICAL_SYNONYMS, findCategoryByNames } from '../utils/merchant-dictionary'
 import { defaultNamesForPluggyCategory, normalizePluggyCategory, DEFAULT_PLUGGY_CATEGORIES } from '../utils/pluggy-category-defaults'
 
@@ -80,7 +82,14 @@ export class CategorizationService implements ICategorizationUseCase {
         private categoryRuleRepository?: ICategoryRuleRepository,
         @inject(TOKENS.PluggyCategoryMapRepository)
         private pluggyCategoryMapRepository?: IPluggyCategoryMapRepository,
+        @inject(TOKENS.SettingRepository)
+        private settingRepository?: ISettingRepository,
     ) { }
+
+    private async genericTerms(userId: string): Promise<string[]> {
+        const setting = await this.settingRepository?.findByUserId(userId)
+        return resolveGenericTerms(setting?.genericTerms)
+    }
 
     async suggestMany(userId: string, items: SuggestionInput[], now: Date = new Date()): Promise<SuggestionResult[]> {
         if (items.length === 0) return []
@@ -88,9 +97,12 @@ export class CategorizationService implements ICategorizationUseCase {
         const descriptions = Array.from(new Set(items.map((i) => i.description).filter(Boolean)))
         const merchantKeyByDescription = new Map<string, string>()
         const prefixByDescription = new Map<string, string>()
+        const fullTextByDescription = new Map<string, string>()
         for (const description of descriptions) {
             const key = normalizeMerchantKey(description)
             if (key) merchantKeyByDescription.set(description, key)
+            const fullText = normalizedFullText(description)
+            if (fullText) fullTextByDescription.set(description, fullText)
             const prefix = extractMerchantPrefix(description)
             if (prefix) prefixByDescription.set(description, prefix)
         }
@@ -103,7 +115,8 @@ export class CategorizationService implements ICategorizationUseCase {
             this.transactionRepository.countCategoriesByMerchantKeys(userId, merchantKeys, since),
             this.transactionRepository.findMostRecentByDescriptionPrefixes(userId, Array.from(new Set(prefixByDescription.values()))),
             this.categoryRepository.findAll(userId),
-            this.categoryRuleRepository?.findByMerchantKeys(userId, merchantKeys) ?? Promise.resolve([]),
+            // Todas as regras: o nome da regra pode aparecer no meio da descrição.
+            this.categoryRuleRepository?.findByUserId(userId) ?? Promise.resolve([]),
             hasPluggyCategories && this.pluggyCategoryMapRepository ? this.pluggyCategoryMapRepository.findByUserId(userId) : Promise.resolve([]),
         ])
 
@@ -127,7 +140,7 @@ export class CategorizationService implements ICategorizationUseCase {
             const merchantKey = merchantKeyByDescription.get(item.description)
 
             // (1) RULE
-            const rule = selectRule(ruleCandidates, merchantKey, item.amount, (r) => isUsable(r.categoryId, item.type))
+            const rule = selectRule(ruleCandidates, merchantKey, item.amount, (r) => isUsable(r.categoryId, item.type), fullTextByDescription.get(item.description))
             if (rule) {
                 return { suggestion: { categoryId: rule.categoryId, source: 'RULE', confidence: 'HIGH', ruleId: rule.id }, suggestedDescription }
             }
@@ -238,14 +251,20 @@ export class CategorizationService implements ICategorizationUseCase {
 
     async ruleSuggestionFor(userId: string, merchantKey: string | null, categoryId: string, label: string): Promise<RuleSuggestion | null> {
         if (!merchantKey || !this.categoryRuleRepository) return null
-        const existing = await this.categoryRuleRepository.findByMerchantKeys(userId, [merchantKey])
-        if (existing.length > 0) return null
+        // A regra proposta é só o nome, sem os termos genéricos ("pix recebido
+        // jp almeida" -> "jp almeida"); só termo genérico não vira regra (uma
+        // regra "pix recebido" pegaria todo PIX).
+        const ruleKey = stripGenericTerms(merchantKey, await this.genericTerms(userId))
+        if (!ruleKey) return null
+        // Já tem regra que cobre esse comerciante (igual ou contida)?
+        const existing = await this.categoryRuleRepository.findByUserId(userId)
+        if (existing.some((r) => ruleCoversKey(r.merchantKey, merchantKey))) return null
 
         // Inclui a classificação que acabou de ser gravada (já é MANUAL no banco).
         const last = await this.transactionRepository.findLastManualByMerchantKey(userId, merchantKey, RULE_SUGGESTION_STREAK)
         if (last.length < RULE_SUGGESTION_STREAK || last.some((t) => t.categoryId !== categoryId)) return null
 
-        return { merchantKey, categoryId, label }
+        return { merchantKey: ruleKey, categoryId, label }
     }
 
     async ruleConflictFor(
@@ -253,7 +272,7 @@ export class CategorizationService implements ICategorizationUseCase {
         transaction: { merchantKey: string | null; amount: number; categoryId: string | null; type: 'INCOME' | 'EXPENSE' },
     ): Promise<RuleConflict | null> {
         if (!transaction.merchantKey || !transaction.categoryId || !this.categoryRuleRepository) return null
-        const rules = await this.categoryRuleRepository.findByMerchantKeys(userId, [transaction.merchantKey])
+        const rules = await this.categoryRuleRepository.findByUserId(userId)
         // A regra que categorizou: a que valeria pra esse valor e aponta pra
         // categoria que o lançamento tinha.
         const rule = selectRule(rules.map(toCandidate), transaction.merchantKey, transaction.amount, (r) => r.categoryId === transaction.categoryId)

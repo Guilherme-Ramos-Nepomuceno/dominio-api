@@ -97,6 +97,8 @@ function cleanup(text: string): string {
         .replace(/\.(com|net|org)(\.br)?\b/g, ' ')
         .replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ')
         .replace(/\b\d{1,2}[/.-]\d{1,2}([/.-]\d{2,4})?\b/g, ' ')
+        // Horário ("14:32", "14:32:10") muda a cada lançamento.
+        .replace(/\b\d{1,2}:\d{2}(:\d{2})?\b/g, ' ')
         .replace(/[^a-z0-9 ]/g, ' ')
         .replace(/\s+/g, ' ')
         .trim()

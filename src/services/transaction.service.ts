@@ -10,6 +10,7 @@ import { ISettingRepository } from '../types/protocols/setting-repository.protoc
 import { getPlanPeriod, normalizeMonthStartDay } from '../utils/plan-period'
 import { ICategorizationUseCase, RuleSuggestion, RuleConflict } from '../types/usecases/categorization.usecase'
 import { TOKENS } from '../containers/constants'
+import { IRefundUseCase } from './refund.service'
 import { AppError } from '../errors/AppError'
 import { normalizeMerchantKey } from '../utils/merchant-key'
 import { CategorizedBy } from '@prisma/client'
@@ -51,7 +52,31 @@ export class TransactionService implements ITransactionUseCase {
         private settingRepository?: ISettingRepository,
         @inject(TOKENS.CategorizationService)
         private categorizationService?: ICategorizationUseCase,
+        @inject(TOKENS.RefundService)
+        private refundService?: IRefundUseCase,
     ) { }
+
+    // Destino de estorno escolhido à mão: precisa ser categoria de despesa da conta.
+    private async assertRefundTarget(userId: string, refundCategoryId: string | null | undefined) {
+        if (!refundCategoryId) return
+        const category: any = await this.categoryRepository.findById(refundCategoryId)
+        if (!category || category.userId !== userId) throw new AppError('Categoria não encontrada', 404)
+        if (category.type !== 'EXPENSE' || category.isRefund || category.excludedFromTotals) {
+            throw new AppError('O estorno só pode descontar de uma categoria de despesa', 400)
+        }
+    }
+
+    // Virou estorno (criado ou recategorizado): procura a compra estornada pra
+    // saber de qual categoria ele desconta.
+    private async linkRefundIfNeeded(userId: string, categoryId: string | null | undefined) {
+        if (!categoryId || !this.refundService) return
+        try {
+            const category = await this.categoryRepository.findById(categoryId)
+            if ((category as any)?.isRefund) await this.refundService.linkRefunds(userId)
+        } catch (error: any) {
+            console.error('[refund] falha ao ligar estorno à compra:', error?.message ?? error)
+        }
+    }
 
     // Compras no crédito (cartão só-crédito, ou combinado com o lado crédito
     // explicitamente escolhido) são atribuídas à fatura correta já na criação —
@@ -67,6 +92,7 @@ export class TransactionService implements ITransactionUseCase {
     }
 
     async create(userId: string, data: CreateTransactionDTO): Promise<TransactionWithDetails> {
+        await this.assertRefundTarget(userId, data.refundCategoryId)
         const invoiceId = await this.resolveInvoiceId(data)
 
         // Sem categoria (registro rápido, importação, fila da Pluggy): aplica
@@ -84,7 +110,9 @@ export class TransactionService implements ITransactionUseCase {
         }
 
         const prepared = auto ? { ...data, categoryId: auto.categoryId, categorizedBy: auto.categorizedBy } : data
-        return this.transactionRepository.create({ ...withDerivedFields(prepared), userId, invoiceId })
+        const created = await this.transactionRepository.create({ ...withDerivedFields(prepared), userId, invoiceId })
+        await this.linkRefundIfNeeded(userId, prepared.categoryId)
+        return created
     }
 
     // Se `userId` for a conta do casal, agrega às próprias transações dela as
@@ -146,6 +174,7 @@ export class TransactionService implements ITransactionUseCase {
         data: Partial<CreateTransactionDTO>,
     ): Promise<TransactionWithDetails & { ruleSuggestion?: RuleSuggestion; ruleConflict?: RuleConflict }> {
         const current = await this.findById(userId, id)
+        await this.assertRefundTarget(userId, data.refundCategoryId)
 
         // Só recalcula a fatura se a data, o cartão ou o lado crédito/débito
         // mudaram — senão preserva o que já estava (inclusive um "mover para
@@ -175,7 +204,12 @@ export class TransactionService implements ITransactionUseCase {
         }
 
         const updateData = { ...rest, ...derived }
+        // Saiu do Estorno pra outra categoria: o destino do estorno não vale mais.
+        if (data.refundCategoryId === undefined && data.categoryId !== undefined && data.categoryId !== current.categoryId && (current as any).refundCategoryId) {
+            (updateData as any).refundCategoryId = null
+        }
         const updated = await this.transactionRepository.update(id, invoiceId !== undefined ? { ...updateData, invoiceId } : updateData)
+        if (data.categoryId !== undefined && data.categoryId !== current.categoryId) await this.linkRefundIfNeeded(userId, data.categoryId)
 
         // Aprendizado: trocou a categoria na mão.
         const categoryChanged = data.categoryId !== undefined && data.categoryId !== current.categoryId

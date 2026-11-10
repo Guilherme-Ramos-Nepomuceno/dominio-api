@@ -46,3 +46,30 @@ export function isPlannableExpense(t: any): boolean {
 export function isPlannableIncome(t: any): boolean {
     return effectiveType(t) === 'INCOME' && t.status !== 'CANCELLED' && !isExcludedFromTotals(t)
 }
+
+// --- Estorno ---
+//
+// Dinheiro que volta de uma compra (estorno, cashback, anuidade devolvida).
+// Guardado como RECEITA na categoria de sistema "Estorno" (Category.isRefund)
+// — assim o saldo da conta fica certo sem regra nenhuma. Nos totais de
+// receita/despesa, porém, ele não é receita: é gasto NEGATIVO na categoria da
+// compra estornada (`refundCategoryId`), ou no próprio "Estorno" quando não
+// se sabe de qual compra veio.
+export function isRefund(t: { category?: { isRefund?: boolean | null } | null }): boolean {
+    return !!t.category?.isRefund
+}
+
+// Visão "pra somar" de um lançamento: estorno vira despesa negativa na
+// categoria que ele desconta; o resto passa igual. Aplicar só em quem SOMA
+// (agregados do mês, plano, semana) — nunca em lista exibida ao usuário.
+export function asSpending<T extends { type?: string | null; amount?: unknown; categoryId?: string | null; category?: any; refundCategoryId?: string | null; refundCategory?: any }>(t: T): T {
+    if (!isRefund(t)) return t
+    const target = t.refundCategoryId && t.refundCategory ? t.refundCategory : t.category
+    return {
+        ...t,
+        type: 'EXPENSE',
+        amount: -Number(t.amount),
+        categoryId: target?.id ?? t.categoryId,
+        category: { ...target, type: 'EXPENSE', excludedFromTotals: false, isRefund: false },
+    }
+}

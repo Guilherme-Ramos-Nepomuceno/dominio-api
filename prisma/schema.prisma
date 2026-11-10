@@ -233,6 +233,15 @@ model Invoice {
   closingDate DateTime // Data real de fechamento desta fatura específica
   dueDate     DateTime // Data real de vencimento desta fatura específica
 
+  // Fatura vinda do banco (Pluggy `GET /bills`). Presente = datas, total e
+  // quitação são as do banco, não editáveis no app.
+  pluggyBillId       String?   @unique
+  bankTotal          Decimal?  @db.Decimal(12, 2)
+  bankPaidAmount     Decimal?  @db.Decimal(12, 2)
+  bankMinimumPayment Decimal?  @db.Decimal(12, 2)
+  bankPaid           Boolean   @default(false)
+  bankSyncedAt       DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -257,6 +266,12 @@ model Category {
   // maiúscula ou uma categoria homônima criada pelo próprio usuário quebra o
   // match). Ver PRD "Identidade de contas, dedupe e correção de fatura".
   excludedFromTotals Boolean         @default(false)
+  // Categoria de sistema "Estorno" (uma por conta). Tipo receita (dinheiro
+  // voltando), mas nos totais o lançamento vira gasto NEGATIVO na categoria
+  // da compra estornada (Transaction.refundCategoryId) — ver asSpending em
+  // utils/expense-classification. Se algum cálculo não tratar, cai no
+  // comportamento antigo (receita), nunca soma no gasto com o sinal trocado.
+  isRefund           Boolean         @default(false)
 
   // Grupo do plano do mês (Essenciais, Estilo de vida...) — só categorias de
   // despesa. Nulo em receita, transferência e categoria antiga ainda não
@@ -267,7 +282,8 @@ model Category {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  transactions     Transaction[]
+  transactions     Transaction[] @relation("TransactionCategory")
+  refundedTransactions Transaction[] @relation("RefundCategory")
   monthPlanEntries MonthPlanCategory[]
   rules            CategoryRule[]
   pluggyMappings   PluggyCategoryMap[]
@@ -326,7 +342,11 @@ model Transaction {
   // explícito pra manter a FK como já está no banco (a exclusão de categoria
   // com transações continua bloqueada no CategoryService).
   categoryId    String?
-  category      Category?      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  category      Category?      @relation("TransactionCategory", fields: [categoryId], references: [id], onDelete: Restrict)
+  // Estorno: de qual categoria ele desconta (a da compra estornada). Nulo =
+  // desconta no próprio balde "Estorno".
+  refundCategoryId String?
+  refundCategory   Category?     @relation("RefundCategory", fields: [refundCategoryId], references: [id], onDelete: SetNull)
   cardId        String?
   card          Card?          @relation(fields: [cardId], references: [id])
   paymentMethod PaymentMethod?
@@ -458,6 +478,20 @@ model PluggyAccountMapping {
 
   pendingTransactions PluggyPendingTransaction[]
 
+  // Retrato da conta no banco, atualizado a cada sync — fonte da verdade de
+  // "quanto eu tenho / quanto eu devo" (saldo, fatura, limite). Os registros
+  // (Transaction) continuam sendo a fonte de "pra onde foi o dinheiro".
+  accountType          String? // BANK | CREDIT (Pluggy Account.type)
+  bankBalance          Decimal?  @db.Decimal(12, 2) // BANK: saldo · CREDIT: limite em uso
+  creditLimit          Decimal?  @db.Decimal(12, 2)
+  availableCreditLimit Decimal?  @db.Decimal(12, 2)
+  minimumPayment       Decimal?  @db.Decimal(12, 2)
+  balanceDueDate       DateTime?
+  bankSyncedAt         DateTime?
+  // Primeira reconciliação (histórico inteiro) já feita — depois disso cada
+  // sync só olha uma janela recente.
+  invoicesReconciledAt DateTime?
+
   createdAt DateTime @default(now())
 
   @@index([itemId])
@@ -474,6 +508,10 @@ model PluggyPendingTransaction {
   accountMapping   PluggyAccountMapping @relation(fields: [accountMappingId], references: [id], onDelete: Cascade)
 
   externalId           String          @unique // id da transação na Pluggy — dedup contra novo sync
+  // Fatura do banco em que essa compra caiu (`creditCardMetadata.billId`) —
+  // usada pra pôr a compra na fatura certa ao confirmar e pra somar o que
+  // está "aguardando revisão" em cada fatura.
+  pluggyBillId         String?
   date                 DateTime
   amount               Decimal         @db.Decimal(10, 2)
   type                 TransactionType

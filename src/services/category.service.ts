@@ -6,6 +6,7 @@ import { IFamilyRepository } from '../types/protocols/family-repository.protocol
 import { ICategoryGroupUseCase } from '../types/usecases/category-group.usecase'
 import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
+import { isRefundCategoryName } from '../utils/refund'
 import { Category } from '@prisma/client'
 
 @injectable()
@@ -32,6 +33,13 @@ export class CategoryService implements ICategoryUseCase {
 
     async create(userId: string, data: CreateCategoryDTO): Promise<Category> {
         await this.validateGroup(userId, data.type, data.groupId)
+
+        // "Estorno" é de sistema e única por conta — criar outra com o mesmo
+        // sentido dividiria os estornos em duas e uma delas contaria como receita.
+        if (isRefundCategoryName(data.name)) {
+            const all = await this.categoryRepository.findAll(userId)
+            if (all.some((c: any) => c.isRefund)) throw new AppError('Já existe a categoria Estorno — use ela', 409)
+        }
 
         // Despesa nova sem grupo informado entra em Estilo de vida (o grupo
         // "genérico") — transferência/pagamento de fatura fica fora do plano.

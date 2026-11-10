@@ -43,7 +43,7 @@ import {
     round2,
     PlanPeriod,
 } from '../utils/plan-period'
-import { isPlannableExpense, commitmentKind } from '../utils/expense-classification'
+import { isPlannableExpense, commitmentKind, asSpending } from '../utils/expense-classification'
 import { listPeriodWeeks, findWeek, computeWeekLimit, sumBetween, evaluateCompletedWeeks, WeekBounds, WeekCarryOver } from '../utils/week-calculator'
 import { dailySpend, weekPace, projectMonth, periodWeeksOverview, categoryBreakdown } from '../utils/week-insights'
 import {
@@ -145,10 +145,13 @@ export class PlanService implements IPlanUseCase {
         return family.users.filter((u) => u.accountType === 'PERSONAL').map((u) => u.id)
     }
 
+    // Estorno já entra como gasto negativo na categoria da compra (asSpending)
+    // — plano, semana e média por categoria descontam sem regra própria.
     private async fetchTransactions(userId: string, personalIds: string[] | null, start: Date, end: Date): Promise<any[]> {
-        return personalIds
-            ? this.statsRepository.getTransactionsInPeriodForCouple(userId, personalIds, start, end)
-            : this.statsRepository.getTransactionsInPeriod(userId, start, end)
+        const transactions = personalIds
+            ? await this.statsRepository.getTransactionsInPeriodForCouple(userId, personalIds, start, end)
+            : await this.statsRepository.getTransactionsInPeriod(userId, start, end)
+        return transactions.map(asSpending)
     }
 
     async loadContext(userId: string, year: number, month: number, now: Date = new Date()): Promise<PlanContext> {

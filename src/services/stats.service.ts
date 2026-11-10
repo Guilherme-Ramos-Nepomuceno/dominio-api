@@ -8,7 +8,7 @@ import { IInvoiceUseCase } from '../types/usecases/invoice.usecase'
 import { TOKENS } from '../containers/constants'
 import { getInvoiceMonth } from '../utils/invoice-date'
 import { getPlanPeriod, PlanPeriod } from '../utils/plan-period'
-import { effectiveType, isExcludedFromTotals } from '../utils/expense-classification'
+import { effectiveType, isExcludedFromTotals, asSpending } from '../utils/expense-classification'
 
 export const UNCATEGORIZED_LABEL = 'Sem categoria'
 const UNCATEGORIZED_COLOR = '#9ca3af'
@@ -56,7 +56,9 @@ export class StatsService implements IStatsUseCase {
         const transactions = personalIds
             ? await this.statsRepository.getTransactionsInPeriodForCouple(userId, personalIds, period.start, period.end)
             : await this.statsRepository.getTransactionsInPeriod(userId, period.start, period.end)
-        return { transactions, personalIds }
+        // Estorno vira gasto negativo na categoria da compra (asSpending): reduz
+        // a despesa do mês e o gasto da categoria em vez de contar como receita.
+        return { transactions: transactions.map(asSpending), personalIds }
     }
 
     // Soma, por cartão de crédito, o que ainda está pendente na fatura desse

@@ -8,6 +8,7 @@ import { ITransactionRepository } from '../types/protocols/transaction-repositor
 import { ISavingsRepository } from '../types/protocols/savings-repository.protocol'
 import { Card } from '@prisma/client'
 import { getBankInvoiceDefaults } from '../utils/bank-invoice-defaults'
+import { IPluggyBankSyncUseCase } from '../types/usecases/pluggy-bank-sync.usecase'
 
 @injectable()
 export class CardService implements ICardUseCase {
@@ -20,6 +21,8 @@ export class CardService implements ICardUseCase {
         private transactionRepository: ITransactionRepository,
         @inject(TOKENS.SavingsRepository)
         private savingsRepository: ISavingsRepository,
+        @inject(TOKENS.PluggyBankSyncService)
+        private bankSyncService?: IPluggyBankSyncUseCase,
     ) { }
 
     async create(userId: string, data: CreateCardDTO): Promise<Card> {
@@ -45,6 +48,11 @@ export class CardService implements ICardUseCase {
         // ao mesmo tempo, e com vários cartões (mais as outras chamadas da
         // tela) o pool de conexões do Prisma esgotava e a consulta estourava o
         // tempo de espera.
+        // Cartão/conta vinculado à Pluggy: saldo, limite e fatura são os do
+        // banco (`bank`). Os cálculos pelos registros abaixo continuam valendo
+        // pra quem não tem vínculo (cartão manual).
+        const bankByCard = this.bankSyncService ? await this.bankSyncService.getCardBankData(cards.map((c) => c.id)) : new Map()
+
         const processedCards: CardResponse[] = []
         for (const card of cards) {
             let calculatedBalance = 0
@@ -69,7 +77,10 @@ export class CardService implements ICardUseCase {
 
             const investmentTotal = card.savings.reduce((sum, goal) => sum + Number(goal.currentAmount), 0)
 
-            processedCards.push({ ...card, spentAmount, calculatedBalance, investmentTotal })
+            const bank = bankByCard.get(card.id) ?? null
+            if (bank?.account) calculatedBalance = bank.account.balance
+
+            processedCards.push({ ...card, spentAmount, calculatedBalance, investmentTotal, bank })
         }
 
         return processedCards
@@ -85,6 +96,12 @@ export class CardService implements ICardUseCase {
 
     async update(userId: string, id: string, data: Partial<CreateCardDTO>): Promise<Card> {
         await this.findById(userId, id)
+        // Cartão de crédito vinculado ao banco: limite, fechamento e vencimento
+        // são sempre os do banco (atualizados a cada sync) — ignora edição.
+        if (this.bankSyncService && (await this.bankSyncService.cardHasBankCredit(id))) {
+            const { limit: _limit, closingDate: _closing, dueDate: _due, ...rest } = data
+            data = rest
+        }
         return this.cardRepository.update(id, data)
     }
 

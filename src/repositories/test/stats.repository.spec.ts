@@ -42,7 +42,7 @@ describe('StatsRepository', () => {
                     userId: 'user-id',
                     date: { gte: startDate, lte: endDate },
                 },
-                include: { category: true, card: true },
+                include: { category: true, card: true, refundCategory: true },
                 orderBy: { date: 'desc' },
             })
             expect(result).toEqual(mockTransactions)

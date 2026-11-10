@@ -1,5 +1,6 @@
 import { Invoice } from '@prisma/client'
 import { TransactionWithDetails } from '../protocols/transaction-repository.protocol'
+import { InvoiceBankSummaryDTO } from './pluggy-bank-sync.usecase'
 
 export interface UpdateInvoiceDTO {
     closingDate?: string // ISO date
@@ -8,6 +9,7 @@ export interface UpdateInvoiceDTO {
 
 export interface IInvoiceUseCase {
     getOrCreateInvoice(userId: string, cardId: string, year: number, month: number): Promise<Invoice>
+    getInvoiceWithBank(userId: string, cardId: string, year: number, month: number): Promise<Invoice & { bank: InvoiceBankSummaryDTO | null }>
     resolveInvoiceIdForDate(cardId: string, date: Date): Promise<string | undefined>
     updateInvoice(userId: string, cardId: string, year: number, month: number, data: UpdateInvoiceDTO): Promise<Invoice>
     moveTransactionInvoice(userId: string, transactionId: string, direction: 'next' | 'previous'): Promise<TransactionWithDetails>

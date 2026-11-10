@@ -16,6 +16,8 @@ import { FamilyService } from '../services/family.service'
 import { FamilyAccessService } from '../services/family-access.service'
 import { InvoiceService } from '../services/invoice.service'
 import { PluggyService } from '../services/pluggy.service'
+import { PluggyBankSyncService } from '../services/pluggy-bank-sync.service'
+import { RefundService } from '../services/refund.service'
 import { CategorizationService } from '../services/categorization.service'
 import { InboxService } from '../services/inbox.service'
 import { EventService } from '../services/event.service'
@@ -41,6 +43,8 @@ container.register(TOKENS.StatsService, { useClass: StatsService })
 container.register(TOKENS.FamilyAccessService, { useClass: FamilyAccessService })
 container.register(TOKENS.FamilyService, { useClass: FamilyService })
 container.register(TOKENS.InvoiceService, { useClass: InvoiceService })
+container.register(TOKENS.PluggyBankSyncService, { useClass: PluggyBankSyncService })
+container.register(TOKENS.RefundService, { useClass: RefundService })
 container.register(TOKENS.PluggyService, { useClass: PluggyService })
 container.register(TOKENS.CategorizationService, { useClass: CategorizationService })
 container.register(TOKENS.InboxService, { useClass: InboxService })

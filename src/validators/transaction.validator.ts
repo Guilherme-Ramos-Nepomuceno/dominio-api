@@ -12,6 +12,8 @@ export const transactionSchema = z.object({
     currentInstallment: z.number().int().positive().optional(),
     // Ausente ou null = lançamento sem categoria (vai pra caixa de entrada).
     categoryId: z.string().min(1).nullable().optional(),
+    // Estorno: categoria de despesa de onde ele desconta. null = no próprio "Estorno".
+    refundCategoryId: z.string().min(1).nullable().optional(),
     cardId: z.string().optional(),
     paymentMethod: z.enum(['CREDIT', 'DEBIT']).optional(),
     isCasal: z.boolean().optional(),

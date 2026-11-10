@@ -12,6 +12,7 @@ import { StatsRepository } from '../repositories/stats.repository'
 import { FamilyRepository } from '../repositories/family.repository'
 import { InvoiceRepository } from '../repositories/invoice.repository'
 import { PluggyRepository } from '../repositories/pluggy.repository'
+import { BankSyncRepository } from '../repositories/bank-sync.repository'
 import { ProductEventRepository } from '../repositories/product-event.repository'
 import { CategoryGroupRepository } from '../repositories/category-group.repository'
 import { PlanRepository } from '../repositories/plan.repository'
@@ -30,6 +31,7 @@ container.registerSingleton(TOKENS.StatsRepository, StatsRepository)
 container.registerSingleton(TOKENS.FamilyRepository, FamilyRepository)
 container.registerSingleton(TOKENS.InvoiceRepository, InvoiceRepository)
 container.registerSingleton(TOKENS.PluggyRepository, PluggyRepository)
+container.registerSingleton(TOKENS.BankSyncRepository, BankSyncRepository)
 container.registerSingleton(TOKENS.ProductEventRepository, ProductEventRepository)
 container.registerSingleton(TOKENS.CategoryGroupRepository, CategoryGroupRepository)
 container.registerSingleton(TOKENS.PlanRepository, PlanRepository)

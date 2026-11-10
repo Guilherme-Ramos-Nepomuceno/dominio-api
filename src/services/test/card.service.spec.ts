@@ -306,4 +306,31 @@ describe('CardService', () => {
             expect(mockCardRepository.delete).not.toHaveBeenCalled()
         })
     })
+
+    describe('vínculo com o banco', () => {
+        it('cartão de crédito vinculado: limite, fechamento e vencimento não são editáveis (vêm do banco)', async () => {
+            const bankSync = { cardHasBankCredit: vi.fn().mockResolvedValue(true) } as any
+            sut = new CardService(mockCardRepository, mockStatsRepository, mockTransactionRepository, mockSavingsRepository, bankSync)
+            mockCardRepository.findById.mockResolvedValue(mockCardWithSavings)
+            mockCardRepository.update.mockResolvedValue(mockCard)
+
+            await sut.update('user-id', 'card-1', { name: 'Novo nome', limit: 9999, closingDate: 1, dueDate: 2 })
+
+            expect(mockCardRepository.update).toHaveBeenCalledWith('card-1', { name: 'Novo nome' })
+        })
+
+        it('saldo da conta vinculada é o do banco, não a soma dos registros', async () => {
+            const bankSync = {
+                getCardBankData: vi.fn().mockResolvedValue(new Map([['card-1', { account: { balance: 15, syncedAt: null }, credit: null }]])),
+            } as any
+            sut = new CardService(mockCardRepository, mockStatsRepository, mockTransactionRepository, mockSavingsRepository, bankSync)
+            mockCardRepository.findAll.mockResolvedValue([{ ...mockCardWithSavings, hasCredit: false, hasDebit: true }])
+            mockStatsRepository.getAccountBalance.mockResolvedValue(-38891.03)
+
+            const [card] = await sut.findAll('user-id')
+
+            expect(card.calculatedBalance).toBe(15)
+            expect(card.bank).toEqual({ account: { balance: 15, syncedAt: null }, credit: null })
+        })
+    })
 })

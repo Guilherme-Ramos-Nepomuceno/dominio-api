@@ -84,6 +84,111 @@ describe('PluggyService.sync', () => {
         )
     })
 
+    it('compra em moeda estrangeira entra pelo valor cobrado em reais', async () => {
+        // Caso real: Latam no Chile, CLP 52.470 cobrado como R$ 282,78.
+        fetchAllTransactions.mockResolvedValueOnce([
+            {
+                id: 'tx-clp',
+                date: '2026-10-06T13:26:00.000Z',
+                description: 'LATAM.COM XP OTRAS SANTIAGO CL',
+                descriptionRaw: 'LATAM.COM XP OTRAS SANTIAGO CL',
+                amount: 52470,
+                currencyCode: 'CLP',
+                amountInAccountCurrency: 282.78,
+                type: 'DEBIT',
+                category: 'Airport and airlines',
+            },
+        ])
+        transactionRepository.findExistingExternalIds = vi.fn().mockResolvedValue([])
+        transactionRepository.findManualTransferDuplicate = vi.fn().mockResolvedValue(null)
+        pluggyRepository.findExistingPendingExternalIds = vi.fn().mockResolvedValue([])
+        pluggyRepository.upsertPendingTransaction = vi.fn().mockResolvedValue({})
+        ;(sut as any).categorizationService = { suggestMany: vi.fn().mockResolvedValue([{ suggestion: null, suggestedDescription: null }]), recordRuleHits: vi.fn() }
+
+        await sut.sync('user-1')
+
+        expect(pluggyRepository.upsertPendingTransaction).toHaveBeenCalledWith(expect.objectContaining({ externalId: 'tx-clp', amount: 282.78, type: 'EXPENSE' }))
+    })
+
+    it('"PGTO. CASH" do BB num cartão só-crédito não vira receita (espelho do pagamento da fatura)', async () => {
+        pluggyRepository.findConnectionByUserId.mockResolvedValue(connection({
+            items: [{ id: 'item-1', pluggyItemId: 'p', lastSyncedAt: null, syncFromDate: null, accountMappings: [{ id: 'map-c', pluggyAccountId: 'acc-c', cardId: 'card-c', paymentMethod: null }] }],
+        }))
+        fetchAllTransactions.mockResolvedValueOnce([
+            { id: 'echo', date: '2026-11-04T03:00:00.000Z', description: 'PGTO. CASH AG.     1234 000123400 200100', amount: -2418.26, currencyCode: 'BRL', type: 'CREDIT', category: 'Transfer - Cash', creditCardMetadata: { billForecastDate: '2026-12' } },
+        ])
+        transactionRepository.findExistingExternalIds = vi.fn().mockResolvedValue([])
+        pluggyRepository.findExistingPendingExternalIds = vi.fn().mockResolvedValue(['echo'])
+        pluggyRepository.upsertPendingTransaction = vi.fn()
+        ;(sut as any).categorizationService = { suggestMany: vi.fn().mockResolvedValue([{ suggestion: null, suggestedDescription: null }]), recordRuleHits: vi.fn() }
+
+        await sut.sync('user-1')
+
+        expect(pluggyRepository.upsertPendingTransaction).not.toHaveBeenCalled()
+        // Já estava na fila de antes da correção: sai dela.
+        expect(pluggyRepository.deletePendingByExternalIds).toHaveBeenCalledWith(['echo'])
+    })
+
+    it('entrada no cartão que não é pagamento vira Estorno na fila; depois liga estornos às compras', async () => {
+        pluggyRepository.findConnectionByUserId.mockResolvedValue(connection({
+            items: [{ id: 'item-1', pluggyItemId: 'p', lastSyncedAt: null, syncFromDate: null, accountMappings: [{ id: 'map-c', pluggyAccountId: 'acc-c', cardId: 'card-c', paymentMethod: null }] }],
+        }))
+        fetchAllTransactions.mockResolvedValueOnce([
+            { id: 'shein', date: '2026-03-06T03:00:00.000Z', description: 'SHEIN  *SOFIOLI CALCADOSao Paulo     BR', amount: -167.28, currencyCode: 'BRL', type: 'CREDIT', category: 'Shopping', creditCardMetadata: {} },
+        ])
+        transactionRepository.findExistingExternalIds = vi.fn().mockResolvedValue([])
+        transactionRepository.findManualTransferDuplicate = vi.fn().mockResolvedValue(null)
+        pluggyRepository.findExistingPendingExternalIds = vi.fn().mockResolvedValue([])
+        pluggyRepository.upsertPendingTransaction = vi.fn().mockResolvedValue({})
+        ;(sut as any).categorizationService = { suggestMany: vi.fn().mockResolvedValue([{ suggestion: null, suggestedDescription: null }]), recordRuleHits: vi.fn() }
+        const refundService = { ensureRefundCategory: vi.fn().mockResolvedValue('cat-estorno'), linkRefunds: vi.fn().mockResolvedValue(0) }
+        ;(sut as any).refundService = refundService
+
+        await sut.sync('user-1')
+
+        expect(pluggyRepository.upsertPendingTransaction).toHaveBeenCalledWith(expect.objectContaining({ externalId: 'shein', type: 'INCOME', categoryId: 'cat-estorno' }))
+        expect(refundService.linkRefunds).toHaveBeenCalledWith('user-1')
+    })
+
+    it('PIX recebido na conta não é estorno', async () => {
+        fetchAllTransactions.mockResolvedValueOnce([
+            { id: 'pix', date: '2026-11-04T03:00:00.000Z', description: 'PIX - RECEBIDO 04/11 MARIANA PENHA', amount: 200, currencyCode: 'BRL', type: 'CREDIT', category: 'Transfer - PIX' },
+        ])
+        transactionRepository.findExistingExternalIds = vi.fn().mockResolvedValue([])
+        transactionRepository.findManualTransferDuplicate = vi.fn().mockResolvedValue(null)
+        pluggyRepository.findExistingPendingExternalIds = vi.fn().mockResolvedValue([])
+        pluggyRepository.upsertPendingTransaction = vi.fn().mockResolvedValue({})
+        ;(sut as any).categorizationService = { suggestMany: vi.fn().mockResolvedValue([{ suggestion: null, suggestedDescription: null }]), recordRuleHits: vi.fn() }
+        const refundService = { ensureRefundCategory: vi.fn(), linkRefunds: vi.fn() }
+        ;(sut as any).refundService = refundService
+
+        await sut.sync('user-1')
+
+        expect(refundService.ensureRefundCategory).not.toHaveBeenCalled()
+        expect(pluggyRepository.upsertPendingTransaction).toHaveBeenCalledWith(expect.objectContaining({ externalId: 'pix', categoryId: null }))
+    })
+
+    it('sincroniza o banco (saldo/fatura) de cada conta e dá baixa nas faturas pagas no fim', async () => {
+        const bankSync = { syncAccount: vi.fn().mockResolvedValue({}), settlePaidInvoices: vi.fn().mockResolvedValue(0) }
+        ;(sut as any).bankSyncService = bankSync
+
+        await sut.sync('user-1')
+
+        expect(bankSync.syncAccount).toHaveBeenCalledWith('user-1', expect.objectContaining({ id: 'map-1', pluggyAccountId: 'acc-1', invoicesReconciledAt: null }), expect.anything())
+        expect(bankSync.settlePaidInvoices).toHaveBeenCalledWith('user-1')
+    })
+
+    it('falha falando com o banco (fatura/limite) não derruba o sync das transações', async () => {
+        ;(sut as any).bankSyncService = { syncAccount: vi.fn().mockRejectedValue(new Error('Pluggy fora')), settlePaidInvoices: vi.fn().mockRejectedValue(new Error('db')) }
+        const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+        const result = await sut.sync('user-1')
+
+        expect(result).toMatchObject({ created: 0 })
+        expect(pluggyRepository.updateItemLastSyncedAt).toHaveBeenCalled()
+        spy.mockRestore()
+    })
+
     describe('automático', () => {
         it('NO_CONNECTION quando não há conexão (sem erro)', async () => {
             pluggyRepository.findConnectionByUserId.mockResolvedValueOnce(null)

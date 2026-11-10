@@ -11,7 +11,7 @@ export class StatsRepository implements IStatsRepository {
                 userId,
                 date: { gte: startDate, lte: endDate },
             },
-            include: { category: true, card: true },
+            include: { category: true, card: true, refundCategory: true },
             orderBy: { date: 'desc' },
         })
     }
@@ -25,7 +25,7 @@ export class StatsRepository implements IStatsRepository {
                     { userId: { in: personalUserIds }, isCasal: true },
                 ],
             },
-            include: { category: true, card: true },
+            include: { category: true, card: true, refundCategory: true },
             orderBy: { date: 'desc' },
         })
     }

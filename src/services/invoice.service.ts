@@ -7,6 +7,8 @@ import { IInvoiceUseCase, UpdateInvoiceDTO } from '../types/usecases/invoice.use
 import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
 import { getBankInvoiceDefaults } from '../utils/bank-invoice-defaults'
+import { IPluggyBankSyncUseCase, InvoiceBankSummaryDTO } from '../types/usecases/pluggy-bank-sync.usecase'
+import { container } from 'tsyringe'
 
 function addMonth(year: number, month: number): { year: number; month: number } {
     month += 1
@@ -36,6 +38,30 @@ export class InvoiceService implements IInvoiceUseCase {
         @inject(TOKENS.TransactionRepository)
         private transactionRepository: ITransactionRepository,
     ) { }
+
+    // Resolvido sob demanda (não no construtor): o serviço de sync do banco
+    // depende deste aqui, injetar de volta criaria um ciclo.
+    private bankSync(): IPluggyBankSyncUseCase | null {
+        try {
+            return container.resolve<IPluggyBankSyncUseCase>(TOKENS.PluggyBankSyncService)
+        } catch {
+            return null
+        }
+    }
+
+    // Fatura + o que o banco diz dela (total, quitação) e a conta "registrado
+    // / aguardando revisão / não registrado". `bank` nulo = fatura sem vínculo.
+    async getInvoiceWithBank(userId: string, cardId: string, year: number, month: number): Promise<Invoice & { bank: InvoiceBankSummaryDTO | null }> {
+        const invoice = await this.getOrCreateInvoice(userId, cardId, year, month)
+        const bank = (await this.bankSync()?.getInvoiceBankSummary(invoice)) ?? null
+        return { ...invoice, bank }
+    }
+
+    private async assertNotBankLinked(cardId: string) {
+        if (await this.bankSync()?.cardHasBankCredit(cardId)) {
+            throw new AppError('Esse cartão está vinculado ao banco — faturas e datas vêm de lá', 400)
+        }
+    }
 
     // Cria a fatura sob demanda (na primeira vez que é referenciada), com as
     // datas calculadas a partir do padrão do cartão — se o cartão não tiver um
@@ -100,6 +126,7 @@ export class InvoiceService implements IInvoiceUseCase {
         const card = await this.cardRepository.findById(cardId)
         if (!card || card.userId !== userId) throw new AppError('Cartão não encontrado', 404)
 
+        await this.assertNotBankLinked(cardId)
         const invoice = await this.getOrCreateInvoiceForCard(card, year, month)
 
         const update: { closingDate?: Date; dueDate?: Date } = {}
@@ -119,6 +146,7 @@ export class InvoiceService implements IInvoiceUseCase {
 
         const card = await this.cardRepository.findById(transaction.cardId)
         if (!card || !card.hasCredit) throw new AppError('Essa transação não pertence a uma fatura de crédito', 400)
+        await this.assertNotBankLinked(card.id)
 
         const currentInvoiceId = transaction.invoiceId ?? await this.resolveInvoiceIdForDate(transaction.cardId, new Date(transaction.date))
         const currentInvoice = currentInvoiceId ? await this.invoiceRepository.findById(currentInvoiceId) : null

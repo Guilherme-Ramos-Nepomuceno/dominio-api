@@ -125,6 +125,10 @@ export class PluggyRepository implements IPluggyRepository {
         })
     }
 
+    async setPendingBillId(externalId: string, pluggyBillId: string) {
+        await prisma.pluggyPendingTransaction.updateMany({ where: { externalId }, data: { pluggyBillId } })
+    }
+
     async refreshManualMatchIfUndecided(externalId: string, matchedManualTransactionId: string | null) {
         await prisma.pluggyPendingTransaction.updateMany({
             where: { externalId, duplicateDecision: null },

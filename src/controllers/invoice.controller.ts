@@ -15,7 +15,7 @@ export class GetInvoiceController implements Controller {
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
             const { cardId, year, month } = request.params || {}
-            const result = await this.invoiceService.getOrCreateInvoice(request.userId!, cardId, Number(year), Number(month))
+            const result = await this.invoiceService.getInvoiceWithBank(request.userId!, cardId, Number(year), Number(month))
             return ok(result)
         } catch (error: any) {
             if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }

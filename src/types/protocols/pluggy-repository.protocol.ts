@@ -67,6 +67,7 @@ export interface IPluggyRepository {
     refreshMatchIfUndecided(externalId: string, data: { matchedInvoiceCardId: string | null; matchedInvoiceMonth: string | null }): Promise<void>
     // Mesma ideia, pro match de "essa transferência já foi lançada manualmente"
     // — só atualiza se a pessoa ainda não decidiu (duplicateDecision null).
+    setPendingBillId(externalId: string, pluggyBillId: string): Promise<void>
     refreshManualMatchIfUndecided(externalId: string, matchedManualTransactionId: string | null): Promise<void>
     // Sugestão de destino de transferência (CPF/conta) — pura metadata pro
     // seletor da revisão pré-preencher, nunca é a categoria/decisão em si, e o

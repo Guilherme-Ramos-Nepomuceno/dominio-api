@@ -1,14 +1,19 @@
+import { REFUND_CATEGORY } from './refund'
+
 // Categorias de quem começa do zero, criadas no cadastro. As despesas caem nos
 // 4 grupos do plano pelo nome (ver defaultKindForCategoryName): Essenciais,
 // Estilo de vida e Futuro (Desejos não tem categoria — é a lista de desejos).
 // Antes eram criadas pelo front na primeira tela que pedia a lista, e o plano
 // de uma conta nova podia nascer sem categoria nenhuma nos grupos.
-export const DEFAULT_CATEGORIES: Array<{ name: string; type: 'INCOME' | 'EXPENSE'; color: string; icon: string; excludedFromTotals?: boolean }> = [
+export const DEFAULT_CATEGORIES: Array<{ name: string; type: 'INCOME' | 'EXPENSE'; color: string; icon: string; excludedFromTotals?: boolean; isRefund?: boolean }> = [
     // Receitas
     { name: 'Salário', type: 'INCOME', color: '#4ade80', icon: 'Money' },
     { name: 'Freelance', type: 'INCOME', color: '#34d399', icon: 'Briefcase' },
     { name: 'Transferência', type: 'INCOME', color: '#3b82f6', icon: 'HandArrowDown', excludedFromTotals: true },
     { name: 'Saque', type: 'INCOME', color: '#3b82f6', icon: 'HandCoins' },
+    // Dinheiro voltando de uma compra: desconta do gasto da categoria da compra
+    // (ver asSpending em utils/expense-classification), não conta como receita.
+    { ...REFUND_CATEGORY, isRefund: true },
     // Essenciais
     { name: 'Moradia', type: 'EXPENSE', color: '#ef4444', icon: 'House' },
     { name: 'Mercado', type: 'EXPENSE', color: '#f97316', icon: 'ShoppingCart' },

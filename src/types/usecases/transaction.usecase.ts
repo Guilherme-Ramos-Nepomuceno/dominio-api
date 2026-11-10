@@ -18,6 +18,8 @@ export interface CreateTransactionDTO {
     // (MANUAL se tem categoria, null se não tem). Import/Pluggy informam
     // quando a categoria veio de uma sugestão automática.
     categorizedBy?: CategorizedBy | null
+    // Estorno: categoria de despesa de onde ele desconta (null = no "Estorno").
+    refundCategoryId?: string | null
     cardId?: string
     paymentMethod?: 'CREDIT' | 'DEBIT'
     isCasal?: boolean

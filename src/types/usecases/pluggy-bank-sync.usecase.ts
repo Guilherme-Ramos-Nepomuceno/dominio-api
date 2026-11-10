@@ -1,0 +1,53 @@
+import { PluggyClient } from 'pluggy-sdk'
+
+export interface BankSyncMapping {
+    id: string
+    pluggyAccountId: string
+    cardId: string
+    paymentMethod: 'CREDIT' | 'DEBIT' | null
+    invoicesReconciledAt: Date | null
+}
+
+export interface BankSyncAccountResult {
+    accountType: string
+    invoicesUpserted: number
+    transactionsMoved: number
+    amountsFixed: number
+}
+
+export interface CardBankDTO {
+    // Conta corrente/poupança vinculada: saldo real no banco.
+    account: { balance: number; syncedAt: string | null } | null
+    // Cartão de crédito vinculado: limite em uso, limite e disponível reais.
+    credit: {
+        used: number
+        limit: number | null
+        available: number | null
+        minimumPayment: number | null
+        dueDate: string | null // AAAA-MM-DD
+        syncedAt: string | null
+    } | null
+}
+
+export interface InvoiceBankSummaryDTO {
+    total: number
+    paidAmount: number
+    minimumPayment: number | null
+    paid: boolean
+    syncedAt: string | null
+    registered: number
+    awaitingReview: number
+    // banco − registrado − aguardando revisão. Positivo: compras que o app não
+    // tem (antes do início da importação, ignoradas). Negativo: registrado a
+    // mais que o banco.
+    unregistered: number
+}
+
+export interface IPluggyBankSyncUseCase {
+    syncAccount(userId: string, mapping: BankSyncMapping, client: PluggyClient, now?: Date): Promise<BankSyncAccountResult>
+    assignBillInvoices(userId: string, entries: Array<{ externalId: string; pluggyBillId: string | null }>): Promise<void>
+    settlePaidInvoices(userId: string): Promise<number>
+    getCardBankData(cardIds: string[]): Promise<Map<string, CardBankDTO>>
+    getInvoiceBankSummary(invoice: { id: string; pluggyBillId: string | null; bankTotal: unknown; bankPaidAmount: unknown; bankMinimumPayment: unknown; bankPaid: boolean; bankSyncedAt: Date | null }): Promise<InvoiceBankSummaryDTO | null>
+    cardHasBankCredit(cardId: string): Promise<boolean>
+}

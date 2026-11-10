@@ -1,5 +1,6 @@
 import { injectable, inject } from 'tsyringe'
 import { pluggyAmountInAccountCurrency } from '../utils/pluggy-amount'
+import { looksLikeCreditCardPaymentEcho } from '../utils/pluggy-payment-echo'
 import { PluggyClient } from 'pluggy-sdk'
 import { CategorizedBy } from '@prisma/client'
 import { TOKENS } from '../containers/constants'
@@ -29,6 +30,9 @@ import {
 import { INVOICE_PAYMENT_CATEGORY_NAME } from '../utils/system-categories'
 import { directSyncConfirmableIds } from '../utils/direct-sync'
 import { ISettingRepository } from '../types/protocols/setting-repository.protocol'
+import { IPluggyBankSyncUseCase } from '../types/usecases/pluggy-bank-sync.usecase'
+import { IRefundUseCase } from './refund.service'
+import { looksLikeRefundDescription } from '../utils/refund'
 
 // Reconcilia transações que mudaram de status (ex: pendente -> efetivada)
 // desde a última sincronização — mesma folga recomendada pela doc da Pluggy.
@@ -236,7 +240,44 @@ export class PluggyService implements IPluggyUseCase {
         private eventService: IEventUseCase,
         @inject(TOKENS.SettingRepository)
         private settingRepository: ISettingRepository,
+        // Saldo, limite, faturas e quitação vindos do banco. Opcional só pra
+        // não obrigar os testes antigos a montar o serviço inteiro.
+        @inject(TOKENS.PluggyBankSyncService)
+        private bankSyncService?: IPluggyBankSyncUseCase,
+        @inject(TOKENS.RefundService)
+        private refundService?: IRefundUseCase,
     ) { }
+
+    // Estorno ganha a categoria da compra estornada (de onde desconta). Nunca
+    // derruba o sync/confirmação.
+    private async linkRefundsSafe(userId: string) {
+        if (!this.refundService) return
+        try {
+            await this.refundService.linkRefunds(userId)
+        } catch (error: any) {
+            console.error('[pluggy.refund] falha ao ligar estornos às compras:', error?.message ?? error)
+        }
+    }
+
+    // Falha falando com o banco (fatura, limite) nunca derruba o sync das
+    // transações — no pior caso a tela mostra o último retrato que deu certo.
+    private async syncBankData(userId: string, mapping: { id: string; pluggyAccountId: string; cardId: string; paymentMethod: 'CREDIT' | 'DEBIT' | null; invoicesReconciledAt?: Date | null }, client: PluggyClient) {
+        if (!this.bankSyncService) return
+        try {
+            await this.bankSyncService.syncAccount(userId, { ...mapping, invoicesReconciledAt: mapping.invoicesReconciledAt ?? null }, client)
+        } catch (error: any) {
+            console.error(`[pluggy.bank-sync] falha na conta ${mapping.pluggyAccountId}:`, error?.message ?? error)
+        }
+    }
+
+    private async settleBankPaidInvoices(userId: string) {
+        if (!this.bankSyncService) return
+        try {
+            await this.bankSyncService.settlePaidInvoices(userId)
+        } catch (error: any) {
+            console.error('[pluggy.bank-sync] falha ao dar baixa nas faturas pagas:', error?.message ?? error)
+        }
+    }
 
     // Todos os ids de conta PERSONAL da família (inclui o próprio usuário) —
     // registro de identidade de transferência é por família, não só por
@@ -501,7 +542,11 @@ export class PluggyService implements IPluggyUseCase {
             identity = undefined
         }
 
-        await this.pluggyRepository.createAccountMapping(itemId, pluggyAccountId, cardId, paymentMethod, identity)
+        const mapping = await this.pluggyRepository.createAccountMapping(itemId, pluggyAccountId, cardId, paymentMethod, identity)
+
+        // Limite, fechamento e vencimento já vêm do banco na hora de vincular.
+        await this.syncBankData(userId, mapping, client)
+        await this.settleBankPaidInvoices(userId)
     }
 
     // Sempre roda sobre a conexão de `userId` — o controller passa o usuário
@@ -617,6 +662,8 @@ export class PluggyService implements IPluggyUseCase {
                   : undefined
 
             for (const mapping of item.accountMappings) {
+                await this.syncBankData(userId, mapping, client)
+
                 const transactions: any[] = await client.fetchAllTransactions(mapping.pluggyAccountId, dateFrom ? { dateFrom } : undefined)
                 if (transactions.length === 0) continue
 
@@ -666,14 +713,23 @@ export class PluggyService implements IPluggyUseCase {
                     // (caixa de "pagamento de fatura") ou, quando não veio de uma
                     // conta que a gente acompanha, pelo botão manual de pagar fatura
                     // na tela de faturas. Mostrar aqui duplicaria a mesma baixa como
-                    // se fosse uma receita de verdade.
-                    if (mapping.paymentMethod === 'CREDIT' && type === 'INCOME' && (t.category ?? '').toLowerCase().includes('credit card payment')) {
+                    // se fosse uma receita de verdade. A quitação agora vem do próprio
+                    // banco (faturas da Pluggy), então esse espelho não serve pra nada.
+                    const isCreditAccount = mapping.paymentMethod === 'CREDIT' || (mapping as { accountType?: string | null }).accountType === 'CREDIT' || !!t.creditCardMetadata
+                    if (isCreditAccount && type === 'INCOME' && looksLikeCreditCardPaymentEcho(t)) {
                         if (existingPending.has(t.id)) await this.pluggyRepository.deletePendingByExternalIds([t.id])
                         skipped++
                         continue
                     }
 
                     const isCashAdvance = looksLikeCreditCashAdvance(t, mapping.paymentMethod, type)
+
+                    // Entrada no cartão de crédito que não é o pagamento da fatura
+                    // (já descartado acima) só pode ser crédito a favor: estorno,
+                    // cashback, anuidade/IOF devolvidos. Na conta, só quando o
+                    // próprio banco escreve "estorno".
+                    const isRefundEntry = type === 'INCOME' && !isCashAdvance && (isCreditAccount || looksLikeRefundDescription(rawDescription))
+                    const refundCategoryId = isRefundEntry && this.refundService ? await this.refundService.ensureRefundCategory(userId) : undefined
 
                     // CPF/CNPJ ou número de conta de quem recebeu (despesa) ou enviou
                     // (receita) bate com uma conta já mapeada — minha ou de um
@@ -741,6 +797,8 @@ export class PluggyService implements IPluggyUseCase {
                     const matchedManualTransactionId = manualMatch?.id
 
                     if (existingPending.has(t.id)) {
+                        // A fatura do banco só aparece na compra quando a fatura fecha.
+                        if (t.creditCardMetadata?.billId) await this.pluggyRepository.setPendingBillId(t.id, t.creditCardMetadata.billId)
                         await this.pluggyRepository.refreshMatchIfUndecided(t.id, {
                             matchedInvoiceCardId: matchedInvoiceCardId ?? null,
                             matchedInvoiceMonth: matchedInvoiceMonth ?? null,
@@ -755,7 +813,7 @@ export class PluggyService implements IPluggyUseCase {
                                 ? await this.ensureTransferCategory(userId, type, !!transferMatch.memberUserId)
                                 : isCashAdvance
                                   ? await this.ensureCreditCashAdvanceCategory(userId, type)
-                                  : undefined
+                                  : refundCategoryId
                         await this.pluggyRepository.refreshTransferMatch(t.id, {
                             matchedTransferCardId: transferMatch?.cardId ?? null,
                             matchedTransferMemberId: transferMatch?.memberUserId ?? null,
@@ -772,6 +830,8 @@ export class PluggyService implements IPluggyUseCase {
                         categoryId = await this.ensureTransferCategory(userId, type, !!transferMatch.memberUserId)
                     } else if (isCashAdvance) {
                         categoryId = await this.ensureCreditCashAdvanceCategory(userId, type)
+                    } else if (refundCategoryId) {
+                        categoryId = refundCategoryId
                     }
 
                     // Origem da sugestão só quando a categoria pré-preenchida é a
@@ -787,6 +847,7 @@ export class PluggyService implements IPluggyUseCase {
                         pluggyCategory: typeof t.category === 'string' ? t.category : null,
                         suggestionSource: fromSuggestion ? suggestion!.source : null,
                         externalId: t.id,
+                        pluggyBillId: t.creditCardMetadata?.billId ?? null,
                         date: new Date(t.date),
                         amount: Math.abs(amount),
                         type,
@@ -819,6 +880,8 @@ export class PluggyService implements IPluggyUseCase {
 
         await this.autoCategorizeUnmatchedTransferPairs(userId)
         await this.suppressInvoicePaymentEchoes(userId)
+        await this.settleBankPaidInvoices(userId)
+        await this.linkRefundsSafe(userId)
 
         return { created, skipped }
     }
@@ -1127,6 +1190,19 @@ export class PluggyService implements IPluggyUseCase {
         }
 
         if (toDelete.length > 0) await this.pluggyRepository.deletePendingByIds(Array.from(new Set(toDelete)))
+
+        // Compra recém-confirmada já vai pra fatura do banco e, se essa fatura
+        // já foi paga, sai de pendente na hora.
+        if (this.bankSyncService) {
+            try {
+                const allPendingTouched = allRows.map((r) => ({ externalId: r.externalId, pluggyBillId: r.pluggyBillId ?? null }))
+                await this.bankSyncService.assignBillInvoices(userId, allPendingTouched)
+            } catch (error: any) {
+                console.error('[pluggy.bank-sync] falha ao pôr compras na fatura do banco:', error?.message ?? error)
+            }
+            await this.settleBankPaidInvoices(userId)
+        }
+        await this.linkRefundsSafe(userId)
 
         return { createdCount, settledCount, linkedCount, skippedCount, createdExternalIds, rowErrors }
     }

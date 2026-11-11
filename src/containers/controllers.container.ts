@@ -67,6 +67,8 @@ import {
     UpdatePluggyPendingController,
     ConfirmPluggyPendingController,
     GetPluggyPendingCountController,
+    CreatePluggyConnectTokenController,
+    PluggyWebhookController,
 } from '../controllers/pluggy.controller'
 
 // Auth
@@ -229,3 +231,5 @@ container.register(TOKENS.ListPluggyPendingController, { useClass: ListPluggyPen
 container.register(TOKENS.UpdatePluggyPendingController, { useClass: UpdatePluggyPendingController })
 container.register(TOKENS.ConfirmPluggyPendingController, { useClass: ConfirmPluggyPendingController })
 container.register(TOKENS.GetPluggyPendingCountController, { useClass: GetPluggyPendingCountController })
+container.register(TOKENS.CreatePluggyConnectTokenController, { useClass: CreatePluggyConnectTokenController })
+container.register(TOKENS.PluggyWebhookController, { useClass: PluggyWebhookController })

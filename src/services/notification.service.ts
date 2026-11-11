@@ -8,6 +8,12 @@ import { IPlanUseCase, WeekDTO } from '../types/usecases/plan.usecase'
 import { INotificationUseCase, IPushSender, IPushUseCase, NotificationRunResult, PushPayload } from '../types/usecases/push.usecase'
 import { normalizeNotificationPrefs } from '../utils/notification-prefs'
 import { getPeriodKeyForDate, getPlanPeriod, todayInSaoPaulo, addDays, daysInclusive, parseISODate, toISODate, TIME_ZONE } from '../utils/plan-period'
+import { IPluggyRepository } from '../types/protocols/pluggy-repository.protocol'
+
+// Aviso de lançamentos do banco: no máximo um por dia, e fora do teto semanal
+// dos avisos do plano — é informação que a pessoa pediu ao conectar o banco,
+// não um empurrão nosso.
+export const BANK_TRANSACTIONS_KIND = 'BANK_TRANSACTIONS'
 
 // No máximo isso por pessoa por semana (contando todos os tipos) — aviso
 // demais vira ruído e a pessoa desliga tudo.
@@ -50,13 +56,19 @@ export class NotificationService implements INotificationUseCase {
         @inject(TOKENS.UserRepository) private userRepository: IUserRepository,
         @inject(TOKENS.PlanRepository) private planRepository: IPlanRepository,
         @inject(TOKENS.PlanService) private planService: IPlanUseCase,
+        // Opcional só pra não obrigar os testes antigos a montar a Pluggy.
+        @inject(TOKENS.PluggyRepository) private pluggyRepository?: IPluggyRepository,
     ) { }
+
+    private isQuietHour(now: Date): boolean {
+        const hour = Number(hourFormatter.format(now))
+        return hour < SEND_FROM_HOUR || hour >= SEND_UNTIL_HOUR
+    }
 
     async run(now: Date = new Date()): Promise<NotificationRunResult> {
         if (!this.sender.isConfigured()) return { configured: false, quietHours: false, usersEvaluated: 0, sent: 0 }
 
-        const hour = Number(hourFormatter.format(now))
-        if (hour < SEND_FROM_HOUR || hour >= SEND_UNTIL_HOUR) return { configured: true, quietHours: true, usersEvaluated: 0, sent: 0 }
+        if (this.isQuietHour(now)) return { configured: true, quietHours: true, usersEvaluated: 0, sent: 0 }
 
         const userIds = await this.pushRepository.findUserIdsWithSubscriptions()
         let usersEvaluated = 0
@@ -69,6 +81,7 @@ export class NotificationService implements INotificationUseCase {
                 if (!user || user.accountType !== 'PERSONAL') continue
                 usersEvaluated++
                 sent += await this.evaluateUser(userId, now)
+                if (await this.notifyBankTransactions(userId, now)) sent++
             } catch (error: any) {
                 // Um usuário com dado inesperado não pode travar o job inteiro.
                 console.error(`[notifications] falha avaliando usuário ${userId}:`, error?.message ?? error)
@@ -133,7 +146,7 @@ export class NotificationService implements INotificationUseCase {
         // Teto semanal: conta tudo que já foi enviado desde o início da semana
         // de calendário configurada.
         const weekStart = addDays(today, -((today.getDay() - firstDayOfWeek + 7) % 7))
-        let sentThisWeek = await this.pushRepository.countLogsSince(userId, weekStart)
+        let sentThisWeek = await this.pushRepository.countLogsSince(userId, weekStart, [BANK_TRANSACTIONS_KIND])
         let sent = 0
 
         for (const candidate of candidates) {
@@ -152,5 +165,48 @@ export class NotificationService implements INotificationUseCase {
             sentThisWeek++
         }
         return sent
+    }
+
+    // O sync do webhook marca a conexão (`bankNotifyPendingSince`) quando traz
+    // pendência nova. Aqui avisa e limpa a marca — ou só limpa, se a pessoa já
+    // revisou tudo pelo app (nada criado desde a marca continua pendente) ou
+    // desligou esse aviso. Fora do horário, a marca fica pro job das 8h.
+    async notifyBankTransactions(userId: string, now: Date = new Date()): Promise<boolean> {
+        if (!this.pluggyRepository || !this.sender.isConfigured()) return false
+        const connection = await this.pluggyRepository.findConnectionByUserId(userId)
+        const since = connection?.bankNotifyPendingSince
+        if (!connection || !since) return false
+
+        const settings = await this.settingRepository.findByUserId(userId)
+        if (!normalizeNotificationPrefs(settings?.notificationPrefs).bankTransactions) {
+            await this.pluggyRepository.clearBankNotifyPending(connection.id)
+            return false
+        }
+
+        const count = await this.pluggyRepository.countPendingCreatedSince(userId, since)
+        if (count === 0) {
+            await this.pluggyRepository.clearBankNotifyPending(connection.id)
+            return false
+        }
+        if (this.isQuietHour(now)) return false
+
+        // Um por dia: se já avisou hoje, a marca fica e o aviso sai amanhã
+        // (se ainda houver o que revisar).
+        const periodKey = toISODate(todayInSaoPaulo(now))
+        const registered = await this.pushRepository.tryCreateLog(userId, BANK_TRANSACTIONS_KIND, periodKey, now)
+        if (!registered) return false
+
+        const payload: PushPayload = {
+            title: 'Extrato do banco',
+            body: count === 1 ? '1 lançamento novo do banco para revisar' : `${count} lançamentos novos do banco para revisar`,
+            url: '/bank-sync',
+        }
+        const delivered = await this.pushService.sendToUser(userId, payload, now)
+        if (delivered === 0) {
+            await this.pushRepository.deleteLog(userId, BANK_TRANSACTIONS_KIND, periodKey)
+            return false
+        }
+        await this.pluggyRepository.clearBankNotifyPending(connection.id)
+        return true
     }
 }

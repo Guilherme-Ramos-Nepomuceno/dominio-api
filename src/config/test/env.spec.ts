@@ -20,6 +20,18 @@ describe('envSchema', () => {
         })
     })
 
+    describe('API_PUBLIC_URL', () => {
+        it('ausente ou vazia fica undefined (webhook da Pluggy desligado)', () => {
+            expect(envSchema.parse(validEnv).API_PUBLIC_URL).toBeUndefined()
+            expect(envSchema.parse({ ...validEnv, API_PUBLIC_URL: '  ' }).API_PUBLIC_URL).toBeUndefined()
+        })
+
+        it('aceita URL e recusa texto que não é URL', () => {
+            expect(envSchema.parse({ ...validEnv, API_PUBLIC_URL: 'https://api.dominio.app' }).API_PUBLIC_URL).toBe('https://api.dominio.app')
+            expect(() => envSchema.parse({ ...validEnv, API_PUBLIC_URL: 'dominio-api' })).toThrow()
+        })
+    })
+
     describe('ADMIN_EMAILS', () => {
         it('defaults to an empty list', () => {
             expect(envSchema.parse(validEnv).ADMIN_EMAILS).toEqual([])

@@ -27,6 +27,7 @@ export const updateSettingSchema = z.object({
         weekStart: z.boolean().optional(),
         weekly80: z.boolean().optional(),
         monthPlan: z.boolean().optional(),
+        bankTransactions: z.boolean().optional(),
     }).optional(),
     categoryGoals: z.array(z.object({
         categoryId: z.string().min(1),

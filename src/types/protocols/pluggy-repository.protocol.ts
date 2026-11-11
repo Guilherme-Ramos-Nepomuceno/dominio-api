@@ -33,6 +33,11 @@ export interface IPluggyRepository {
     // Solta só a trava que essa execução pegou (mesmo `startedAt`).
     releaseSyncLock(connectionId: string, startedAt: Date): Promise<void>
     upsertConnection(userId: string, clientIdCiphertext: string, clientSecretCiphertext: string): Promise<PluggyConnection>
+    findConnectionById(id: string): Promise<PluggyConnectionWithItems | null>
+    setWebhook(connectionId: string, webhookId: string | null, webhookSecretHash: string | null): Promise<void>
+    markBankNotifyPending(connectionId: string, since: Date): Promise<void>
+    clearBankNotifyPending(connectionId: string): Promise<void>
+    countPendingCreatedSince(userId: string, since: Date): Promise<number>
 
     createItem(connectionId: string, pluggyItemId: string, syncFromDate?: Date): Promise<PluggyItem>
     findItemById(id: string): Promise<PluggyItem | null>

@@ -334,9 +334,14 @@ const listPluggyPendingController = container.resolve(TOKENS.ListPluggyPendingCo
 const updatePluggyPendingController = container.resolve(TOKENS.UpdatePluggyPendingController) as Controller
 const confirmPluggyPendingController = container.resolve(TOKENS.ConfirmPluggyPendingController) as Controller
 const getPluggyPendingCountController = container.resolve(TOKENS.GetPluggyPendingCountController) as Controller
+const createPluggyConnectTokenController = container.resolve(TOKENS.CreatePluggyConnectTokenController) as Controller
+const pluggyWebhookController = container.resolve(TOKENS.PluggyWebhookController) as Controller
 
 routes.get('/pluggy/connection', auth, route(getPluggyConnectionController))
 routes.post('/pluggy/connection', auth, route(saveCredentialsController))
+routes.post('/pluggy/connect-token', auth, route(createPluggyConnectTokenController))
+// Chamado pela Pluggy (sem login) — autenticado pelo segredo no header; ver PluggyWebhookController.
+routes.post('/webhooks/pluggy/:connectionId', route(pluggyWebhookController))
 routes.post('/pluggy/items', auth, route(addPluggyItemController))
 routes.patch('/pluggy/items/:itemId', auth, route(updatePluggyItemController))
 routes.get('/pluggy/items/:itemId/accounts', auth, route(listPluggyAccountsController))

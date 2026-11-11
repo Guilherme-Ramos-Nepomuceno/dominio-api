@@ -43,6 +43,10 @@ export const envSchema = z.object({
     // Segredo do job de notificações (header x-cron-secret em
     // POST /internal/notifications/run). Sem ele, a rota responde 503.
     CRON_SECRET: optionalString,
+    // Endereço público desta API (ex: https://dominio-api.onrender.com), usado
+    // pra registrar o webhook da Pluggy de cada conexão. Sem ele, não registra
+    // webhook nenhum: a sincronização segue só ao abrir o app.
+    API_PUBLIC_URL: optionalString.pipe(z.string().url().optional()),
 })
 
 export const env = envSchema.parse(process.env)

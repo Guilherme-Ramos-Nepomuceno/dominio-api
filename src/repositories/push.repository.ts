@@ -35,8 +35,10 @@ export class PushRepository implements IPushRepository {
         await prisma.pushSubscription.updateMany({ where: { id }, data: { lastUsedAt: at } })
     }
 
-    async countLogsSince(userId: string, since: Date): Promise<number> {
-        return prisma.notificationLog.count({ where: { userId, sentAt: { gte: since } } })
+    async countLogsSince(userId: string, since: Date, excludeKinds: string[] = []): Promise<number> {
+        return prisma.notificationLog.count({
+            where: { userId, sentAt: { gte: since }, ...(excludeKinds.length > 0 ? { kind: { notIn: excludeKinds } } : {}) },
+        })
     }
 
     async tryCreateLog(userId: string, kind: string, periodKey: string, at: Date): Promise<boolean> {

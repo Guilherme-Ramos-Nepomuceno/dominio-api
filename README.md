@@ -133,15 +133,16 @@ devolve `{ publicKey: null }`) e nada mais muda. Para ligar:
    vai pro front, mas ele pode buscá-la em `GET /push/public-key`).
 2. Defina `VAPID_SUBJECT=mailto:...` e um `CRON_SECRET` longo e aleatório
    (ex: `openssl rand -base64 32`).
-3. No Render, crie um **Cron Job** (não um Background Worker) com schedule
-   `0 * * * *` (de hora em hora, UTC) e o comando:
+3. O agendamento roda no GitHub Actions
+   (`.github/workflows/notifications-cron.yml`), de hora em hora, sem custo.
+   Cadastre a mesma `CRON_SECRET` em *Settings › Secrets and variables ›
+   Actions* do repositório. Para rodar na hora, use "Run workflow" na aba
+   Actions. Ele só faz:
 
    ```bash
-   curl -fsS -X POST "https://<sua-api>.onrender.com/internal/notifications/run" \
+   curl -fsS -X POST "https://dominio-api.onrender.com/internal/notifications/run" \
         -H "x-cron-secret: $CRON_SECRET"
    ```
-
-   com a mesma `CRON_SECRET` nas variáveis de ambiente do Cron Job.
 
 O job é idempotente (cada aviso é registrado em `NotificationLog` por
 pessoa + tipo + semana/mês antes de enviar), só envia entre 8h e 21h de

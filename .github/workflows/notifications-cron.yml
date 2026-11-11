@@ -1,0 +1,27 @@
+name: Job de notificações
+
+# Dispara de hora em hora o job de avisos push da API (ver README, seção
+# "Notificações push"). Substitui o Cron Job pago do Render. O GitHub pode
+# atrasar alguns minutos; o job é idempotente e só envia entre 8h e 21h.
+on:
+  schedule:
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: notifications-cron
+  cancel-in-progress: false
+
+jobs:
+  run:
+    name: POST /internal/notifications/run
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Chama o job (com retry, a API pode estar acordando)
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl -fsS --retry 3 --retry-delay 20 --retry-all-errors --max-time 90 \
+            -X POST "https://dominio-api.onrender.com/internal/notifications/run" \
+            -H "x-cron-secret: $CRON_SECRET"

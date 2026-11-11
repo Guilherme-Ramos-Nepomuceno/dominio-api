@@ -30,11 +30,43 @@ export class PluggyRepository implements IPluggyRepository {
         })
     }
 
+    // Credencial nova = outra aplicação na Pluggy: o webhook antigo (se havia)
+    // pertence à aplicação anterior, então a referência a ele é zerada.
     async upsertConnection(userId: string, clientIdCiphertext: string, clientSecretCiphertext: string) {
         return prisma.pluggyConnection.upsert({
             where: { userId },
             create: { userId, clientIdCiphertext, clientSecretCiphertext },
-            update: { clientIdCiphertext, clientSecretCiphertext },
+            update: { clientIdCiphertext, clientSecretCiphertext, webhookId: null, webhookSecretHash: null },
+        })
+    }
+
+    async findConnectionById(id: string) {
+        return prisma.pluggyConnection.findUnique({
+            where: { id },
+            include: { items: { include: { accountMappings: true } } },
+        })
+    }
+
+    async setWebhook(connectionId: string, webhookId: string | null, webhookSecretHash: string | null) {
+        await prisma.pluggyConnection.update({ where: { id: connectionId }, data: { webhookId, webhookSecretHash } })
+    }
+
+    // Guarda o momento mais antigo ainda não avisado — dois syncs seguidos
+    // antes do push não podem "esconder" as pendências do primeiro.
+    async markBankNotifyPending(connectionId: string, since: Date) {
+        await prisma.pluggyConnection.updateMany({
+            where: { id: connectionId, bankNotifyPendingSince: null },
+            data: { bankNotifyPendingSince: since },
+        })
+    }
+
+    async clearBankNotifyPending(connectionId: string) {
+        await prisma.pluggyConnection.update({ where: { id: connectionId }, data: { bankNotifyPendingSince: null } })
+    }
+
+    async countPendingCreatedSince(userId: string, since: Date) {
+        return prisma.pluggyPendingTransaction.count({
+            where: { accountMapping: { item: { connection: { userId } } }, createdAt: { gte: since } },
         })
     }
 

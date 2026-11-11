@@ -38,7 +38,7 @@ describe('SettingService', () => {
             const result = await sut.get('user-id')
 
             expect(mockSettingRepository.findByUserId).toHaveBeenCalledWith('user-id')
-            expect(result).toEqual({ ...mockSetting, notificationPrefs: { weekStart: true, weekly80: true, monthPlan: true } })
+            expect(result).toEqual({ ...mockSetting, notificationPrefs: { weekStart: true, weekly80: true, monthPlan: true, bankTransactions: true } })
         })
 
         it('should create and return default settings if they do not exist', async () => {
@@ -49,7 +49,7 @@ describe('SettingService', () => {
 
             expect(mockSettingRepository.findByUserId).toHaveBeenCalledWith('user-id')
             expect(mockSettingRepository.upsert).toHaveBeenCalledWith('user-id', {})
-            expect(result).toEqual({ ...mockSetting, notificationPrefs: { weekStart: true, weekly80: true, monthPlan: true } })
+            expect(result).toEqual({ ...mockSetting, notificationPrefs: { weekStart: true, weekly80: true, monthPlan: true, bankTransactions: true } })
         })
     })
 
@@ -80,11 +80,11 @@ describe('SettingService', () => {
             const result = await sut.upsert('couple-id', { monthStartDay: 5, notificationPrefs: { weekly80: false } }, 'person-id')
 
             expect(mockSettingRepository.upsert).toHaveBeenCalledWith('person-id', {
-                notificationPrefs: { weekStart: true, weekly80: false, monthPlan: false },
+                notificationPrefs: { weekStart: true, weekly80: false, monthPlan: false, bankTransactions: true },
             })
             expect(mockSettingRepository.upsert).toHaveBeenCalledWith('couple-id', { monthStartDay: 5 })
             expect(result.monthStartDay).toBe(5)
-            expect(result.notificationPrefs).toEqual({ weekStart: true, weekly80: true, monthPlan: false })
+            expect(result.notificationPrefs).toEqual({ weekStart: true, weekly80: true, monthPlan: false, bankTransactions: true })
         })
 
         it('GET na conta do casal devolve as preferências da pessoa', async () => {
@@ -95,7 +95,7 @@ describe('SettingService', () => {
             )
             const result = await sut.get('couple-id', 'person-id')
             expect(result.userId).toBe('couple-id')
-            expect(result.notificationPrefs).toEqual({ weekStart: false, weekly80: true, monthPlan: true })
+            expect(result.notificationPrefs).toEqual({ weekStart: false, weekly80: true, monthPlan: true, bankTransactions: true })
         })
 
         it('mescla notificationPrefs parcial com o que já está salvo', async () => {
@@ -105,9 +105,9 @@ describe('SettingService', () => {
             const result = await sut.upsert('user-id', { notificationPrefs: { weekly80: false } })
 
             expect(mockSettingRepository.upsert).toHaveBeenCalledWith('user-id', {
-                notificationPrefs: { weekStart: false, weekly80: false, monthPlan: true },
+                notificationPrefs: { weekStart: false, weekly80: false, monthPlan: true, bankTransactions: true },
             })
-            expect(result.notificationPrefs).toEqual({ weekStart: false, weekly80: false, monthPlan: true })
+            expect(result.notificationPrefs).toEqual({ weekStart: false, weekly80: false, monthPlan: true, bankTransactions: true })
         })
     })
 })

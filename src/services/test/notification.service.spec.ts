@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { NotificationService, MAX_NOTIFICATIONS_PER_WEEK } from '../notification.service'
+import { NotificationService, MAX_NOTIFICATIONS_PER_WEEK, BANK_TRANSACTIONS_KIND } from '../notification.service'
 import { PushService } from '../push.service'
 
 // Domingo 01/11/2026, 10h em Brasília (13h UTC).
@@ -134,7 +134,8 @@ describe('NotificationService', () => {
         pushRepo.countLogsSince.mockResolvedValueOnce(MAX_NOTIFICATIONS_PER_WEEK - 1)
         const result = await sut.run(SUNDAY_10H)
         expect(result.sent).toBe(1)
-        expect(pushRepo.countLogsSince).toHaveBeenCalledWith('user-id', new Date(2026, 10, 1))
+        // O aviso do banco não conta no teto dos avisos do plano.
+        expect(pushRepo.countLogsSince).toHaveBeenCalledWith('user-id', new Date(2026, 10, 1), [BANK_TRANSACTIONS_KIND])
     })
 
     it('nada entregue: libera o registro pra tentar de novo', async () => {
@@ -166,5 +167,102 @@ describe('NotificationService', () => {
         expect(result.usersEvaluated).toBe(2)
         expect(result.sent).toBe(2)
         spy.mockRestore()
+    })
+})
+
+describe('NotificationService.notifyBankTransactions', () => {
+    let pushRepo: any
+    let pushService: any
+    let sender: any
+    let settingRepo: any
+    let pluggyRepo: any
+    let sut: NotificationService
+
+    const SINCE = new Date('2026-11-01T06:00:00Z')
+    // 03h em Brasília (06h UTC) — fora do horário de envio.
+    const SUNDAY_3H = new Date('2026-11-01T06:00:00Z')
+
+    beforeEach(() => {
+        pushRepo = {
+            findUserIdsWithSubscriptions: vi.fn().mockResolvedValue(['user-id']),
+            countLogsSince: vi.fn().mockResolvedValue(0),
+            tryCreateLog: vi.fn().mockResolvedValue(true),
+            deleteLog: vi.fn(),
+        }
+        pushService = { sendToUser: vi.fn().mockResolvedValue(1) }
+        sender = { isConfigured: vi.fn().mockReturnValue(true) }
+        settingRepo = { findByUserId: vi.fn().mockResolvedValue({ monthStartDay: 1, firstDayOfWeek: 0, notificationPrefs: null }) }
+        pluggyRepo = {
+            findConnectionByUserId: vi.fn().mockResolvedValue({ id: 'conn-1', bankNotifyPendingSince: SINCE }),
+            countPendingCreatedSince: vi.fn().mockResolvedValue(4),
+            clearBankNotifyPending: vi.fn(),
+        }
+        sut = new NotificationService(pushRepo, pushService, sender, settingRepo, {} as any, {} as any, {} as any, pluggyRepo)
+    })
+
+    it('avisa quantos lançamentos novos esperam revisão, um por dia, e limpa a marca', async () => {
+        expect(await sut.notifyBankTransactions('user-id', SUNDAY_10H)).toBe(true)
+        expect(pluggyRepo.countPendingCreatedSince).toHaveBeenCalledWith('user-id', SINCE)
+        expect(pushRepo.tryCreateLog).toHaveBeenCalledWith('user-id', BANK_TRANSACTIONS_KIND, '2026-11-01', SUNDAY_10H)
+        expect(pushService.sendToUser).toHaveBeenCalledWith(
+            'user-id',
+            { title: 'Extrato do banco', body: '4 lançamentos novos do banco para revisar', url: '/bank-sync' },
+            SUNDAY_10H,
+        )
+        expect(pluggyRepo.clearBankNotifyPending).toHaveBeenCalledWith('conn-1')
+    })
+
+    it('singular para um lançamento', async () => {
+        pluggyRepo.countPendingCreatedSince.mockResolvedValue(1)
+        await sut.notifyBankTransactions('user-id', SUNDAY_10H)
+        expect(pushService.sendToUser.mock.calls[0][1].body).toBe('1 lançamento novo do banco para revisar')
+    })
+
+    it('sem marca (nada novo do webhook) → não faz nada', async () => {
+        pluggyRepo.findConnectionByUserId.mockResolvedValue({ id: 'conn-1', bankNotifyPendingSince: null })
+        expect(await sut.notifyBankTransactions('user-id', SUNDAY_10H)).toBe(false)
+        expect(pushService.sendToUser).not.toHaveBeenCalled()
+    })
+
+    it('de madrugada: não envia e mantém a marca pro job das 8h', async () => {
+        expect(await sut.notifyBankTransactions('user-id', SUNDAY_3H)).toBe(false)
+        expect(pushService.sendToUser).not.toHaveBeenCalled()
+        expect(pluggyRepo.clearBankNotifyPending).not.toHaveBeenCalled()
+    })
+
+    it('já revisou tudo pelo app → limpa a marca sem avisar', async () => {
+        pluggyRepo.countPendingCreatedSince.mockResolvedValue(0)
+        expect(await sut.notifyBankTransactions('user-id', SUNDAY_10H)).toBe(false)
+        expect(pushService.sendToUser).not.toHaveBeenCalled()
+        expect(pluggyRepo.clearBankNotifyPending).toHaveBeenCalledWith('conn-1')
+    })
+
+    it('aviso desligado nas preferências → limpa a marca sem avisar', async () => {
+        settingRepo.findByUserId.mockResolvedValue({ notificationPrefs: { bankTransactions: false } })
+        expect(await sut.notifyBankTransactions('user-id', SUNDAY_10H)).toBe(false)
+        expect(pushService.sendToUser).not.toHaveBeenCalled()
+        expect(pluggyRepo.clearBankNotifyPending).toHaveBeenCalledWith('conn-1')
+    })
+
+    it('já avisou hoje → não repete e a marca fica pra amanhã', async () => {
+        pushRepo.tryCreateLog.mockResolvedValue(false)
+        expect(await sut.notifyBankTransactions('user-id', SUNDAY_10H)).toBe(false)
+        expect(pushService.sendToUser).not.toHaveBeenCalled()
+        expect(pluggyRepo.clearBankNotifyPending).not.toHaveBeenCalled()
+    })
+
+    it('nada entregue → libera o registro do dia e mantém a marca', async () => {
+        pushService.sendToUser.mockResolvedValue(0)
+        expect(await sut.notifyBankTransactions('user-id', SUNDAY_10H)).toBe(false)
+        expect(pushRepo.deleteLog).toHaveBeenCalledWith('user-id', BANK_TRANSACTIONS_KIND, '2026-11-01')
+        expect(pluggyRepo.clearBankNotifyPending).not.toHaveBeenCalled()
+    })
+
+    it('o job de hora em hora entrega o aviso que chegou fora do horário', async () => {
+        settingRepo.findByUserId.mockResolvedValue({ monthStartDay: 1, firstDayOfWeek: 0, notificationPrefs: { weekStart: false, weekly80: false, monthPlan: false } })
+        ;(sut as any).userRepository = { findById: vi.fn().mockResolvedValue({ id: 'user-id', accountType: 'PERSONAL' }) }
+        const result = await sut.run(SUNDAY_10H)
+        expect(result.sent).toBe(1)
+        expect(pushService.sendToUser.mock.calls[0][1].url).toBe('/bank-sync')
     })
 })

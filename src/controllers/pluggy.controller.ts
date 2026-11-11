@@ -4,6 +4,8 @@ import { TOKENS } from '../containers/constants'
 import { Controller, HttpRequest, HttpResponse, ok, noContent, serverError } from '../presentation/protocols'
 import { AppError } from '../errors/AppError'
 import { ValidationException } from '../types/validation-exception'
+import { IPluggyWebhookUseCase } from '../services/pluggy-webhook.service'
+import { PLUGGY_WEBHOOK_SECRET_HEADER } from '../utils/pluggy-webhook'
 import { saveCredentialsSchema, addItemSchema, updateItemSchema, mapAccountSchema, updatePendingSchema, confirmPendingSchema } from '../validators/pluggy.validator'
 
 function handleError(error: any): HttpResponse {
@@ -181,6 +183,40 @@ export class ConfirmPluggyPendingController implements Controller {
 
             const result = await this.pluggyService.confirmPending(request.userId!, parsed.data.ids)
             return ok(result)
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}
+
+@injectable()
+export class CreatePluggyConnectTokenController implements Controller {
+    constructor(@inject(TOKENS.PluggyService) private pluggyService: IPluggyUseCase) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            return ok(await this.pluggyService.createConnectToken(request.baseUserId ?? request.userId!))
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}
+
+// Rota pública (sem login): quem chama é a Pluggy. Autenticada pelo segredo
+// no header que registramos junto com o webhook. Responde na hora e
+// sincroniza em segundo plano — a Pluggy espera 2xx em até 10s.
+@injectable()
+export class PluggyWebhookController implements Controller {
+    constructor(@inject(TOKENS.PluggyWebhookService) private webhookService: IPluggyWebhookUseCase) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const connectionId = request.params?.connectionId
+            if (!connectionId) return { statusCode: 404, body: { message: 'Conexão não encontrada' } }
+            const receipt = await this.webhookService.receive(connectionId, request.headers?.[PLUGGY_WEBHOOK_SECRET_HEADER], request.body)
+            if (receipt.statusCode === 404) return { statusCode: 404, body: { message: 'Conexão não encontrada' } }
+            if (receipt.statusCode === 401) return { statusCode: 401, body: { message: 'Segredo do webhook inválido' } }
+            return { statusCode: receipt.statusCode, body: { received: true } }
         } catch (error: any) {
             return handleError(error)
         }

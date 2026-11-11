@@ -37,6 +37,7 @@ export const TOKENS = {
     InvoiceService: 'InvoiceService',
     PluggyService: 'PluggyService',
     PluggyBankSyncService: 'PluggyBankSyncService',
+    PluggyWebhookService: 'PluggyWebhookService',
     RefundService: 'RefundService',
     CategorizationService: 'CategorizationService',
     InboxService: 'InboxService',
@@ -208,6 +209,8 @@ export const TOKENS = {
     UpdatePluggyPendingController: 'UpdatePluggyPendingController',
     ConfirmPluggyPendingController: 'ConfirmPluggyPendingController',
     GetPluggyPendingCountController: 'GetPluggyPendingCountController',
+    CreatePluggyConnectTokenController: 'CreatePluggyConnectTokenController',
+    PluggyWebhookController: 'PluggyWebhookController',
 
     // Middlewares
     AuthMiddleware: 'AuthMiddleware',

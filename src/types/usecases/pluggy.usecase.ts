@@ -18,6 +18,9 @@ export interface PluggyItemStatusDTO {
 export interface PluggyConnectionStatusDTO {
     connected: boolean
     items: PluggyItemStatusDTO[]
+    // Webhook registrado na Pluggy: o app sincroniza (e avisa) sozinho quando
+    // o banco atualiza, sem esperar a pessoa abrir.
+    webhookActive: boolean
 }
 
 // Formato mínimo que a Pluggy devolve por conta (só o que usamos aqui pra
@@ -128,7 +131,12 @@ export interface IPluggyUseCase {
     mapAccount(userId: string, itemId: string, pluggyAccountId: string, cardId: string, paymentMethod?: 'CREDIT' | 'DEBIT'): Promise<void>
     // `auto`: sync disparado sozinho pelo front (ex: ao abrir o app) — nunca
     // falha com erro, só devolve `skipped` com o motivo.
-    sync(userId: string, options?: { auto?: boolean }): Promise<SyncResultDTO | SyncSkippedDTO>
+    // `source: 'webhook'`: a Pluggy avisou que o banco atualizou — também
+    // nunca lança, mas ignora o intervalo mínimo do automático (é dado novo).
+    sync(userId: string, options?: { auto?: boolean; source?: 'webhook' }): Promise<SyncResultDTO | SyncSkippedDTO>
+    // Token de 30 min pro widget Pluggy Connect, gerado com as credenciais da
+    // própria pessoa (no plano gratuito, só o widget pode criar item).
+    createConnectToken(userId: string): Promise<{ accessToken: string }>
     listPending(userId: string): Promise<PluggyPendingRowDTO[]>
     updatePending(userId: string, pendingId: string, updates: { description?: string; categoryId?: string | null; include?: boolean; invoicePaymentDecision?: 'YES' | 'NO' | null; duplicateDecision?: 'YES' | 'NO' | null }): Promise<PluggyPendingRowDTO>
     confirmPending(userId: string, pendingIds: string[]): Promise<ConfirmPendingResultDTO>

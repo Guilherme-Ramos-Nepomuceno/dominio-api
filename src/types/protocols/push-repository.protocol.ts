@@ -10,7 +10,7 @@ export interface IPushRepository {
     findUserIdsWithSubscriptions(): Promise<string[]>
     touchSubscription(id: string, at: Date): Promise<void>
 
-    countLogsSince(userId: string, since: Date): Promise<number>
+    countLogsSince(userId: string, since: Date, excludeKinds?: string[]): Promise<number>
     // Registra o envio; false se esse aviso já foi registrado (idempotência).
     tryCreateLog(userId: string, kind: string, periodKey: string, at: Date): Promise<boolean>
     deleteLog(userId: string, kind: string, periodKey: string): Promise<void>

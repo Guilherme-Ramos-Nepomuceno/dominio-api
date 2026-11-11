@@ -36,4 +36,8 @@ export interface NotificationRunResult {
 
 export interface INotificationUseCase {
     run(now?: Date): Promise<NotificationRunResult>
+    // Push "lançamentos novos do banco para revisar" — chamado logo depois
+    // do sync do webhook e de novo a cada rodada do job (pra quem chegou fora
+    // do horário). true se enviou.
+    notifyBankTransactions(userId: string, now?: Date): Promise<boolean>
 }

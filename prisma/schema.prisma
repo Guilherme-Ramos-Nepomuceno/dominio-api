@@ -432,6 +432,16 @@ model PluggyConnection {
   // abandonada (processo morto no meio) e ignorado.
   syncStartedAt DateTime?
 
+  // Webhook `item/updated` criado na aplicação Pluggy DA PESSOA (com as
+  // credenciais dela — custo zero pra nós). O segredo vai num header que a
+  // Pluggy repete em cada chamada; aqui fica só o hash (sha256) dele.
+  webhookId         String?
+  webhookSecretHash String?
+
+  // Um sync vindo do webhook trouxe pendências novas e o push ainda não saiu
+  // (ex: chegou de madrugada). O job de notificações avisa depois e limpa.
+  bankNotifyPendingSince DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }

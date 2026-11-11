@@ -33,6 +33,8 @@ import { ISettingRepository } from '../types/protocols/setting-repository.protoc
 import { IPluggyBankSyncUseCase } from '../types/usecases/pluggy-bank-sync.usecase'
 import { IRefundUseCase } from './refund.service'
 import { looksLikeRefundDescription } from '../utils/refund'
+import { env } from '../config/env'
+import { PLUGGY_WEBHOOK_SECRET_HEADER, generateWebhookSecret, hashWebhookSecret, pluggyWebhookUrl } from '../utils/pluggy-webhook'
 
 // Reconcilia transações que mudaram de status (ex: pendente -> efetivada)
 // desde a última sincronização — mesma folga recomendada pela doc da Pluggy.
@@ -404,9 +406,40 @@ export class PluggyService implements IPluggyUseCase {
         return { connection, client: new PluggyClient({ clientId, clientSecret }) }
     }
 
+    // Registra (uma vez por conexão) o webhook `item/updated` na aplicação
+    // Pluggy da pessoa. Sem API_PUBLIC_URL (ex: dev local) não faz nada. Uma
+    // falha aqui nunca derruba quem chamou — no pior caso o app continua
+    // sincronizando só ao abrir, como antes, e tenta de novo no próximo sync.
+    private async ensureWebhook(connection: { id: string; webhookId?: string | null }, client: PluggyClient): Promise<void> {
+        if (!env.API_PUBLIC_URL || connection.webhookId) return
+        try {
+            const secret = generateWebhookSecret()
+            const webhook = await client.createWebhook('item/updated', pluggyWebhookUrl(env.API_PUBLIC_URL, connection.id), {
+                [PLUGGY_WEBHOOK_SECRET_HEADER]: secret,
+            })
+            await this.pluggyRepository.setWebhook(connection.id, webhook.id, hashWebhookSecret(secret))
+            connection.webhookId = webhook.id
+        } catch (error: any) {
+            console.error('[pluggy.webhook] falha ao registrar webhook:', error?.message ?? error)
+        }
+    }
+
+    async createConnectToken(userId: string): Promise<{ accessToken: string }> {
+        const { connection, client } = await this.clientFor(userId)
+        await this.ensureWebhook(connection, client)
+        try {
+            // avoidDuplicates: conectar de novo o mesmo banco devolve o item que
+            // já existe em vez de criar outro (aí o addItem responde 409).
+            const { accessToken } = await client.createConnectToken(undefined, { clientUserId: userId, avoidDuplicates: true })
+            return { accessToken }
+        } catch {
+            throw new AppError('A Pluggy não liberou a conexão agora — confira suas credenciais e tente de novo', 502)
+        }
+    }
+
     async getConnectionStatus(userId: string): Promise<PluggyConnectionStatusDTO> {
         const connection = await this.pluggyRepository.findConnectionByUserId(userId)
-        if (!connection) return { connected: false, items: [] }
+        if (!connection) return { connected: false, items: [], webhookActive: false }
 
         const items: PluggyItemStatusDTO[] = connection.items.map((item) => ({
             id: item.id,
@@ -421,24 +454,38 @@ export class PluggyService implements IPluggyUseCase {
             })),
         }))
 
-        return { connected: true, items }
+        return { connected: true, items, webhookActive: !!connection.webhookId }
     }
 
     async saveCredentials(userId: string, clientId: string, clientSecret: string): Promise<void> {
         // Valida a credencial contra a própria Pluggy antes de gravar — evita
         // guardar um par clientId/clientSecret digitado errado sem perceber.
+        const client = new PluggyClient({ clientId, clientSecret })
         try {
-            await new PluggyClient({ clientId, clientSecret }).fetchConnectors()
+            await client.fetchConnectors()
         } catch {
             throw new AppError('clientId/clientSecret inválidos — confira no dashboard.pluggy.ai', 400)
         }
 
-        await this.pluggyRepository.upsertConnection(userId, encrypt(clientId), encrypt(clientSecret))
+        // Trocando de credencial: o webhook antigo fica na aplicação anterior —
+        // apaga lá (com a credencial antiga) pra ela não seguir chamando a API.
+        const previous = await this.pluggyRepository.findConnectionByUserId(userId)
+        if (previous?.webhookId) {
+            try {
+                const oldClient = new PluggyClient({ clientId: decrypt(previous.clientIdCiphertext), clientSecret: decrypt(previous.clientSecretCiphertext) })
+                await oldClient.deleteWebhook(previous.webhookId)
+            } catch (error: any) {
+                console.error('[pluggy.webhook] falha ao apagar webhook da credencial anterior:', error?.message ?? error)
+            }
+        }
+
+        const connection = await this.pluggyRepository.upsertConnection(userId, encrypt(clientId), encrypt(clientSecret))
+        await this.ensureWebhook({ id: connection.id, webhookId: null }, client)
     }
 
     async addItem(userId: string, pluggyItemId: string, syncFromDate?: string): Promise<PluggyItemStatusDTO> {
         const existing = await this.pluggyRepository.findItemByPluggyItemId(pluggyItemId)
-        if (existing) throw new AppError('Esse item já está conectado', 409)
+        if (existing) throw new AppError('Esse banco já está conectado no app', 409)
 
         const { connection, client } = await this.clientFor(userId)
         try {
@@ -448,6 +495,7 @@ export class PluggyService implements IPluggyUseCase {
         }
 
         const item = await this.pluggyRepository.createItem(connection.id, pluggyItemId, syncFromDate ? new Date(syncFromDate) : undefined)
+        await this.ensureWebhook(connection, client)
         return {
             id: item.id,
             pluggyItemId: item.pluggyItemId,
@@ -552,17 +600,21 @@ export class PluggyService implements IPluggyUseCase {
     // Sempre roda sobre a conexão de `userId` — o controller passa o usuário
     // que fez login, nunca a conta do casal do header (a conexão Pluggy é de
     // uma pessoa).
-    async sync(userId: string, options: { auto?: boolean } = {}): Promise<SyncResultDTO | SyncSkippedDTO> {
+    async sync(userId: string, options: { auto?: boolean; source?: 'webhook' } = {}): Promise<SyncResultDTO | SyncSkippedDTO> {
         const auto = options.auto === true
+        const fromWebhook = options.source === 'webhook'
+        // Nenhum dos dois é a pessoa esperando na tela: erro vira evento, não exceção.
+        const background = auto || fromWebhook
         const now = new Date()
+        const props: Record<string, string | boolean> = fromWebhook ? { auto, source: 'webhook' } : { auto }
         const skip = async (reason: SyncSkippedDTO['reason']): Promise<SyncSkippedDTO> => {
-            if (reason !== 'NO_CONNECTION') await this.eventService.trackSafe(userId, 'pluggy_sync_skipped', { auto, reason })
+            if (reason !== 'NO_CONNECTION') await this.eventService.trackSafe(userId, 'pluggy_sync_skipped', { ...props, reason })
             return { skipped: true, reason, created: 0 }
         }
 
         const connection = await this.pluggyRepository.findConnectionByUserId(userId)
         const hasMappedItem = !!connection?.items.some((item) => item.accountMappings.length > 0)
-        if (auto && (!connection || !hasMappedItem)) return skip('NO_CONNECTION')
+        if (background && (!connection || !hasMappedItem)) return skip('NO_CONNECTION')
         if (!connection) throw new AppError('Conecte sua conta Pluggy antes de continuar', 404)
 
         if (auto) {
@@ -580,16 +632,19 @@ export class PluggyService implements IPluggyUseCase {
                 clientId: decrypt(connection.clientIdCiphertext),
                 clientSecret: decrypt(connection.clientSecretCiphertext),
             })
+            // Conexões criadas antes do webhook existir ganham o seu aqui.
+            await this.ensureWebhook(connection, client)
             const result = await this.runSync(userId, connection, client)
             const autoConfirmedCount = await this.confirmDirectSync(userId)
-            await this.eventService.trackSafe(userId, 'pluggy_sync_completed', { auto, created: result.created, autoConfirmed: autoConfirmedCount })
+            await this.eventService.trackSafe(userId, 'pluggy_sync_completed', { ...props, created: result.created, autoConfirmed: autoConfirmedCount })
             return { created: result.created, skipped: false, skippedCount: result.skipped, autoConfirmedCount }
         } catch (error) {
-            await this.eventService.trackSafe(userId, 'pluggy_sync_failed', { auto })
-            // Automático roda no login — uma falha da Pluggy não pode virar erro
-            // na cara da pessoa; fica registrada no evento acima.
-            if (auto) {
-                console.error('[pluggy.sync] sync automático falhou:', (error as any)?.message ?? error)
+            await this.eventService.trackSafe(userId, 'pluggy_sync_failed', props)
+            // Automático roda no login (e o do webhook, sem ninguém olhando) —
+            // uma falha da Pluggy não pode virar erro na cara da pessoa; fica
+            // registrada no evento acima.
+            if (background) {
+                console.error(`[pluggy.sync] sync ${fromWebhook ? 'do webhook' : 'automático'} falhou:`, (error as any)?.message ?? error)
                 return { skipped: true, reason: 'FAILED', created: 0 }
             }
             throw error

@@ -9,6 +9,12 @@ import { Controller } from '../presentation/protocols'
 
 const routes = Router()
 
+// Health check sem banco nem login: o monitor externo chama a cada ~10 min
+// pra API não dormir no Render free (ver ADR-026). Barato de propósito.
+routes.get('/health', (_req, res) => {
+    res.json({ status: 'ok' })
+})
+
 // Adapters
 const route = expressRouteAdapter
 const auth = expressMiddlewareAdapter(container.resolve(TOKENS.AuthMiddleware) as any)
@@ -112,8 +118,9 @@ routes.get('/plans/:year/:month/closing-summary', auth, route(getClosingSummaryC
 routes.post('/plans/:year/:month/close', auth, route(closePlanController))
 routes.post('/plans/:year/:month/week/leftover', auth, route(saveWeekLeftoverController))
 
-// Web push — inscrição da pessoa logada (baseUserId) + job interno do cron
-// (sem login, protegido pelo header x-cron-secret; ver README).
+// Web push — inscrição da pessoa logada (baseUserId) + disparo manual do job
+// de notificações (sem login, protegido pelo header x-cron-secret; o job em si
+// roda sozinho dentro do processo, ver src/jobs/notifications-scheduler.ts).
 const getPushPublicKeyController = container.resolve(TOKENS.GetPushPublicKeyController) as Controller
 const subscribePushController = container.resolve(TOKENS.SubscribePushController) as Controller
 const unsubscribePushController = container.resolve(TOKENS.UnsubscribePushController) as Controller

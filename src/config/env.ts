@@ -43,6 +43,13 @@ export const envSchema = z.object({
     // Segredo do job de notificações (header x-cron-secret em
     // POST /internal/notifications/run). Sem ele, a rota responde 503.
     CRON_SECRET: optionalString,
+    // Liga o job de notificações dentro do processo (de hora em hora, ver
+    // src/jobs/notifications-scheduler.ts). Desligado por padrão pra não
+    // disparar push do dev local; em produção, NOTIFICATIONS_JOB_ENABLED=true.
+    NOTIFICATIONS_JOB_ENABLED: z
+        .enum(['true', 'false', ''])
+        .optional()
+        .transform((v) => v === 'true'),
     // Endereço público desta API (ex: https://dominio-api.onrender.com), usado
     // pra registrar o webhook da Pluggy de cada conexão. Sem ele, não registra
     // webhook nenhum: a sincronização segue só ao abrir o app.

@@ -77,7 +77,8 @@ Crie um arquivo `.env` na raiz baseado no exemplo abaixo:
 | `ADMIN_EMAILS` | E-mails com acesso ao painel de admin (`/admin/*`), separados por vírgula | N | vazio (ninguém) |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Par de chaves do Web Push (`npm run vapid:generate` imprime um par novo) | N | vazio (push desligado) |
 | `VAPID_SUBJECT` | Contato exigido pelos serviços de push, ex: `mailto:voce@exemplo.com` | N | vazio (push desligado) |
-| `CRON_SECRET` | Segredo do job de notificações (header `x-cron-secret`) | N | vazio (rota responde 503) |
+| `NOTIFICATIONS_JOB_ENABLED` | `true` liga o job de notificações dentro do processo (de hora em hora) | N | desligado |
+| `CRON_SECRET` | Segredo da rota manual do job (header `x-cron-secret`) | N | vazio (rota responde 503) |
 
 ---
 
@@ -131,13 +132,17 @@ devolve `{ publicKey: null }`) e nada mais muda. Para ligar:
 1. `npm run vapid:generate` — só imprime um par novo; copie para
    `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` no serviço da API (a pública também
    vai pro front, mas ele pode buscá-la em `GET /push/public-key`).
-2. Defina `VAPID_SUBJECT=mailto:...` e um `CRON_SECRET` longo e aleatório
-   (ex: `openssl rand -base64 32`).
-3. O agendamento roda no GitHub Actions
-   (`.github/workflows/notifications-cron.yml`), de hora em hora, sem custo.
-   Cadastre a mesma `CRON_SECRET` em *Settings › Secrets and variables ›
-   Actions* do repositório. Para rodar na hora, use "Run workflow" na aba
-   Actions. Ele só faz:
+2. Defina `VAPID_SUBJECT=mailto:...` e `NOTIFICATIONS_JOB_ENABLED=true`.
+3. O job roda **dentro do processo da API** (`src/jobs/notifications-scheduler.ts`):
+   uma vez ~30s depois de subir e de hora em hora no minuto :05. Cada rodada
+   loga uma linha `[notifications.job] ...` (dá pra conferir nos logs do Render).
+4. **Manter a API acordada** (Render free dorme após 15 min sem tráfego, e aí
+   o timer para junto): configure um monitor gratuito (UptimeRobot,
+   cron-job.org…) chamando `GET https://dominio-api.onrender.com/health` a cada
+   10 min. Isso também garante que o webhook da Pluggy encontre a API acordada
+   (ela espera só 10s). Ver [ADR-026](docs/adr/026-job-de-notificacoes-na-api-e-api-acordada.md).
+5. Opcional, pra rodar na hora: defina um `CRON_SECRET` longo e aleatório
+   (ex: `openssl rand -base64 32`) e chame:
 
    ```bash
    curl -fsS -X POST "https://dominio-api.onrender.com/internal/notifications/run" \

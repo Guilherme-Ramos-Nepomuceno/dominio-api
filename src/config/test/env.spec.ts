@@ -32,6 +32,19 @@ describe('envSchema', () => {
         })
     })
 
+    describe('NOTIFICATIONS_JOB_ENABLED', () => {
+        it('desligado quando ausente, vazio ou "false"', () => {
+            expect(envSchema.parse(validEnv).NOTIFICATIONS_JOB_ENABLED).toBe(false)
+            expect(envSchema.parse({ ...validEnv, NOTIFICATIONS_JOB_ENABLED: '' }).NOTIFICATIONS_JOB_ENABLED).toBe(false)
+            expect(envSchema.parse({ ...validEnv, NOTIFICATIONS_JOB_ENABLED: 'false' }).NOTIFICATIONS_JOB_ENABLED).toBe(false)
+        })
+
+        it('ligado só com "true"; valor estranho falha no boot em vez de ficar ambíguo', () => {
+            expect(envSchema.parse({ ...validEnv, NOTIFICATIONS_JOB_ENABLED: 'true' }).NOTIFICATIONS_JOB_ENABLED).toBe(true)
+            expect(() => envSchema.parse({ ...validEnv, NOTIFICATIONS_JOB_ENABLED: 'sim' })).toThrow()
+        })
+    })
+
     describe('ADMIN_EMAILS', () => {
         it('defaults to an empty list', () => {
             expect(envSchema.parse(validEnv).ADMIN_EMAILS).toEqual([])

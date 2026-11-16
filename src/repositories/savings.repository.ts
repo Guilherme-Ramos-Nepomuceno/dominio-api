@@ -3,19 +3,22 @@ import { prisma } from '../config/prisma'
 import { Prisma } from '@prisma/client'
 import { ISavingsRepository } from '../types/protocols/savings-repository.protocol'
 
+// Investimentos do banco ligados: com algum, o saldo da reserva vem do banco.
+const SAVINGS_INCLUDE = { card: true, pluggyInvestments: { select: { id: true, name: true } } } as const
+
 @injectable()
 export class SavingsRepository implements ISavingsRepository {
     async create(data: Prisma.SavingsGoalUncheckedCreateInput) {
         return prisma.savingsGoal.create({
             data,
-            include: { card: true },
+            include: SAVINGS_INCLUDE,
         })
     }
 
     async findAll(userId: string) {
         return prisma.savingsGoal.findMany({
             where: { userId },
-            include: { card: true },
+            include: SAVINGS_INCLUDE,
             orderBy: { createdAt: 'desc' },
         })
     }
@@ -30,7 +33,7 @@ export class SavingsRepository implements ISavingsRepository {
                     { userId: { in: personalUserIds }, isCasal: true },
                 ],
             },
-            include: { card: true },
+            include: SAVINGS_INCLUDE,
             orderBy: { createdAt: 'desc' },
         })
     }
@@ -38,7 +41,7 @@ export class SavingsRepository implements ISavingsRepository {
     async findById(id: string) {
         return prisma.savingsGoal.findUnique({
             where: { id },
-            include: { card: true },
+            include: SAVINGS_INCLUDE,
         })
     }
 
@@ -46,7 +49,7 @@ export class SavingsRepository implements ISavingsRepository {
         return prisma.savingsGoal.update({
             where: { id },
             data,
-            include: { card: true },
+            include: SAVINGS_INCLUDE,
         })
     }
 

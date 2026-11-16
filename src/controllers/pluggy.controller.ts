@@ -6,7 +6,8 @@ import { AppError } from '../errors/AppError'
 import { ValidationException } from '../types/validation-exception'
 import { IPluggyWebhookUseCase } from '../services/pluggy-webhook.service'
 import { PLUGGY_WEBHOOK_SECRET_HEADER } from '../utils/pluggy-webhook'
-import { saveCredentialsSchema, addItemSchema, updateItemSchema, mapAccountSchema, updatePendingSchema, confirmPendingSchema } from '../validators/pluggy.validator'
+import { saveCredentialsSchema, addItemSchema, updateItemSchema, mapAccountSchema, updatePendingSchema, confirmPendingSchema, connectTokenSchema, linkInvestmentSchema } from '../validators/pluggy.validator'
+import { IPluggyInvestmentUseCase } from '../types/usecases/pluggy-investment.usecase'
 
 function handleError(error: any): HttpResponse {
     if (error instanceof ValidationException) throw error
@@ -195,7 +196,57 @@ export class CreatePluggyConnectTokenController implements Controller {
 
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
-            return ok(await this.pluggyService.createConnectToken(request.baseUserId ?? request.userId!))
+            const parsed = connectTokenSchema.safeParse(request.body ?? undefined)
+            if (!parsed.success) throw new ValidationException(parsed.error.issues)
+            return ok(await this.pluggyService.createConnectToken(request.baseUserId ?? request.userId!, parsed.data?.itemId))
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}
+
+// Desconecta um banco: apaga na Pluggy da pessoa e aqui.
+@injectable()
+export class RemovePluggyItemController implements Controller {
+    constructor(@inject(TOKENS.PluggyService) private pluggyService: IPluggyUseCase) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const itemId = request.params?.itemId
+            if (!itemId) throw new AppError('itemId não informado', 400)
+            await this.pluggyService.removeItem(request.baseUserId ?? request.userId!, itemId)
+            return noContent()
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}
+
+@injectable()
+export class ListPluggyInvestmentsController implements Controller {
+    constructor(@inject(TOKENS.PluggyInvestmentService) private investmentService: IPluggyInvestmentUseCase) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            return ok(await this.investmentService.list(request.baseUserId ?? request.userId!))
+        } catch (error: any) {
+            return handleError(error)
+        }
+    }
+}
+
+// Liga (ou desliga, com null) um investimento do banco a uma reserva.
+@injectable()
+export class LinkPluggyInvestmentController implements Controller {
+    constructor(@inject(TOKENS.PluggyInvestmentService) private investmentService: IPluggyInvestmentUseCase) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const id = request.params?.id
+            if (!id) throw new AppError('id não informado', 400)
+            const parsed = linkInvestmentSchema.safeParse(request.body)
+            if (!parsed.success) throw new ValidationException(parsed.error.issues)
+            return ok(await this.investmentService.linkToSavingsGoal(request.baseUserId ?? request.userId!, id, parsed.data.savingsGoalId))
         } catch (error: any) {
             return handleError(error)
         }

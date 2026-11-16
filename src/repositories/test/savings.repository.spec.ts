@@ -35,7 +35,7 @@ describe('SavingsRepository', () => {
 
             expect(prisma.savingsGoal.create).toHaveBeenCalledWith({
                 data,
-                include: { card: true },
+                include: { card: true, pluggyInvestments: { select: { id: true, name: true } } },
             })
             expect(result).toEqual(mockSavings)
         })
@@ -51,7 +51,7 @@ describe('SavingsRepository', () => {
 
             expect(prisma.savingsGoal.findMany).toHaveBeenCalledWith({
                 where: { userId: 'user-id' },
-                include: { card: true },
+                include: { card: true, pluggyInvestments: { select: { id: true, name: true } } },
                 orderBy: { createdAt: 'desc' },
             })
             expect(result).toEqual(mockSavings)
@@ -73,7 +73,7 @@ describe('SavingsRepository', () => {
                         { userId: { in: ['partner-a', 'partner-b'] }, isCasal: true },
                     ],
                 },
-                include: { card: true },
+                include: { card: true, pluggyInvestments: { select: { id: true, name: true } } },
                 orderBy: { createdAt: 'desc' },
             })
             expect(result).toEqual(mockSavings)
@@ -90,7 +90,7 @@ describe('SavingsRepository', () => {
 
             expect(prisma.savingsGoal.findUnique).toHaveBeenCalledWith({
                 where: { id: 'savings-1' },
-                include: { card: true },
+                include: { card: true, pluggyInvestments: { select: { id: true, name: true } } },
             })
             expect(result).toEqual(mockSavings)
         })
@@ -108,7 +108,7 @@ describe('SavingsRepository', () => {
             expect(prisma.savingsGoal.update).toHaveBeenCalledWith({
                 where: { id: 'savings-1' },
                 data,
-                include: { card: true },
+                include: { card: true, pluggyInvestments: { select: { id: true, name: true } } },
             })
             expect(result).toEqual(mockSavings)
         })

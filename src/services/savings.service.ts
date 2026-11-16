@@ -66,7 +66,13 @@ export class SavingsService implements ISavingsUseCase {
     }
 
     async update(userId: string, id: string, data: Partial<CreateSavingsDTO>): Promise<SavingsWithCard> {
-        await this.findById(userId, id)
+        const existing = await this.findById(userId, id)
+        // Reserva ligada a investimento do banco: o saldo é o do banco, e o
+        // próximo sync sobrescreveria qualquer valor digitado aqui.
+        const bankLinked = (existing.pluggyInvestments?.length ?? 0) > 0
+        if (bankLinked && data.currentAmount !== undefined && data.currentAmount !== Number(existing.currentAmount)) {
+            throw new AppError('O saldo dessa reserva vem do banco. Desligue o investimento na tela de banco para editar à mão.', 400)
+        }
         if (data.cardId) await this.assertDebitCapableCard(userId, data.cardId)
         return this.savingsRepository.update(id, data)
     }

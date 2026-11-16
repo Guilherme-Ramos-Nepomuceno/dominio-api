@@ -135,7 +135,7 @@ describe('NotificationService', () => {
         const result = await sut.run(SUNDAY_10H)
         expect(result.sent).toBe(1)
         // O aviso do banco não conta no teto dos avisos do plano.
-        expect(pushRepo.countLogsSince).toHaveBeenCalledWith('user-id', new Date(2026, 10, 1), [BANK_TRANSACTIONS_KIND])
+        expect(pushRepo.countLogsSince).toHaveBeenCalledWith('user-id', new Date(2026, 10, 1), [BANK_TRANSACTIONS_KIND, 'BANK_CONNECTION', 'BANK_CONSENT'])
     })
 
     it('nada entregue: libera o registro pra tentar de novo', async () => {
@@ -196,6 +196,7 @@ describe('NotificationService.notifyBankTransactions', () => {
             findConnectionByUserId: vi.fn().mockResolvedValue({ id: 'conn-1', bankNotifyPendingSince: SINCE }),
             countPendingCreatedSince: vi.fn().mockResolvedValue(4),
             clearBankNotifyPending: vi.fn(),
+            findItemsWithCardsByUserId: vi.fn().mockResolvedValue([]),
         }
         sut = new NotificationService(pushRepo, pushService, sender, settingRepo, {} as any, {} as any, {} as any, pluggyRepo)
     })
@@ -264,5 +265,81 @@ describe('NotificationService.notifyBankTransactions', () => {
         const result = await sut.run(SUNDAY_10H)
         expect(result.sent).toBe(1)
         expect(pushService.sendToUser.mock.calls[0][1].url).toBe('/bank-sync')
+    })
+})
+
+describe('NotificationService.notifyBankHealth', () => {
+    let pushRepo: any
+    let pushService: any
+    let sender: any
+    let settingRepo: any
+    let pluggyRepo: any
+    let sut: NotificationService
+
+    const DAY = 24 * 60 * 60 * 1000
+    const item = (overrides: Record<string, any> = {}) => ({
+        id: 'item-1',
+        bankStatus: 'UPDATED',
+        bankErrorCode: null,
+        consentExpiresAt: new Date(SUNDAY_10H.getTime() + 300 * DAY),
+        bankUpdatedAt: new Date(SUNDAY_10H.getTime() - DAY / 2),
+        accountMappings: [{ id: 'map-1', card: { name: 'Nubank', bankName: 'nubank' } }],
+        ...overrides,
+    })
+
+    beforeEach(() => {
+        pushRepo = { tryCreateLog: vi.fn().mockResolvedValue(true), deleteLog: vi.fn() }
+        pushService = { sendToUser: vi.fn().mockResolvedValue(1) }
+        sender = { isConfigured: vi.fn().mockReturnValue(true) }
+        settingRepo = { findByUserId: vi.fn().mockResolvedValue({ notificationPrefs: null }) }
+        pluggyRepo = { findItemsWithCardsByUserId: vi.fn().mockResolvedValue([item()]) }
+        sut = new NotificationService(pushRepo, pushService, sender, settingRepo, {} as any, {} as any, {} as any, pluggyRepo)
+    })
+
+    it('conexão saudável não avisa', async () => {
+        expect(await sut.notifyBankHealth('user-id', SUNDAY_10H)).toBe(0)
+        expect(pushService.sendToUser).not.toHaveBeenCalled()
+    })
+
+    it('conexão que caiu avisa com o nome do cartão e leva pra tela de banco', async () => {
+        pluggyRepo.findItemsWithCardsByUserId.mockResolvedValue([item({ bankStatus: 'LOGIN_ERROR' })])
+        expect(await sut.notifyBankHealth('user-id', SUNDAY_10H)).toBe(1)
+        expect(pushRepo.tryCreateLog).toHaveBeenCalledWith('user-id', 'BANK_CONNECTION', expect.stringContaining('item-1:RECONNECT:'), SUNDAY_10H)
+        const [, payload] = pushService.sendToUser.mock.calls[0]
+        expect(payload.url).toBe('/bank-sync')
+        expect(payload.body).toContain('com Nubank')
+    })
+
+    it('autorização perto de vencer avisa uma vez por estágio', async () => {
+        pluggyRepo.findItemsWithCardsByUserId.mockResolvedValue([item({ consentExpiresAt: new Date(SUNDAY_10H.getTime() + 10 * DAY) })])
+        expect(await sut.notifyBankHealth('user-id', SUNDAY_10H)).toBe(1)
+        expect(pushRepo.tryCreateLog.mock.calls[0][1]).toBe('BANK_CONSENT')
+        pushRepo.tryCreateLog.mockResolvedValue(false)
+        expect(await sut.notifyBankHealth('user-id', SUNDAY_10H)).toBe(0)
+    })
+
+    it('banco sem conta ligada não gera aviso', async () => {
+        pluggyRepo.findItemsWithCardsByUserId.mockResolvedValue([item({ bankStatus: 'LOGIN_ERROR', accountMappings: [] })])
+        expect(await sut.notifyBankHealth('user-id', SUNDAY_10H)).toBe(0)
+    })
+
+    it('preferência desligada, fora do horário ou sem VAPID: nada', async () => {
+        pluggyRepo.findItemsWithCardsByUserId.mockResolvedValue([item({ bankStatus: 'LOGIN_ERROR' })])
+        settingRepo.findByUserId.mockResolvedValue({ notificationPrefs: { bankConnection: false } })
+        expect(await sut.notifyBankHealth('user-id', SUNDAY_10H)).toBe(0)
+
+        settingRepo.findByUserId.mockResolvedValue({ notificationPrefs: null })
+        expect(await sut.notifyBankHealth('user-id', new Date('2026-11-01T06:00:00Z'))).toBe(0)
+
+        sender.isConfigured.mockReturnValue(false)
+        expect(await sut.notifyBankHealth('user-id', SUNDAY_10H)).toBe(0)
+        expect(pushService.sendToUser).not.toHaveBeenCalled()
+    })
+
+    it('push que não chegou libera o registro pra tentar de novo', async () => {
+        pluggyRepo.findItemsWithCardsByUserId.mockResolvedValue([item({ bankStatus: 'LOGIN_ERROR' })])
+        pushService.sendToUser.mockResolvedValue(0)
+        expect(await sut.notifyBankHealth('user-id', SUNDAY_10H)).toBe(0)
+        expect(pushRepo.deleteLog).toHaveBeenCalledWith('user-id', 'BANK_CONNECTION', expect.stringContaining('item-1:RECONNECT:'))
     })
 })

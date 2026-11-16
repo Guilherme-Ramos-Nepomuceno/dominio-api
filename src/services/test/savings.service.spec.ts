@@ -198,6 +198,21 @@ describe('SavingsService', () => {
             expect(mockSavingsRepository.update).toHaveBeenCalledWith('savings-1', { name: 'New Name' })
             expect(result.name).toBe('New Name')
         })
+
+        it('reserva ligada a investimento do banco não aceita saldo digitado (o sync sobrescreveria)', async () => {
+            const linked = { ...mockSavingsWithCard, pluggyInvestments: [{ id: 'pi-1', name: 'LCI' }] }
+            mockSavingsRepository.findById.mockResolvedValueOnce(linked)
+            await expect(sut.update('user-id', 'savings-1', { currentAmount: Number(linked.currentAmount) + 10 })).rejects.toMatchObject({ statusCode: 400 })
+            expect(mockSavingsRepository.update).not.toHaveBeenCalled()
+        })
+
+        it('reserva ligada ainda aceita trocar nome/meta (e o mesmo saldo que já tem)', async () => {
+            const linked = { ...mockSavingsWithCard, pluggyInvestments: [{ id: 'pi-1', name: 'LCI' }] }
+            mockSavingsRepository.findById.mockResolvedValueOnce(linked)
+            mockSavingsRepository.update.mockResolvedValueOnce(linked)
+            await sut.update('user-id', 'savings-1', { name: 'Viagem', currentAmount: Number(linked.currentAmount) })
+            expect(mockSavingsRepository.update).toHaveBeenCalled()
+        })
     })
 
     describe('delete', () => {

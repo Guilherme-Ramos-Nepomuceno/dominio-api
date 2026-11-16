@@ -5,7 +5,18 @@ export interface PluggyAccountMappingDTO {
     paymentMethod?: 'CREDIT' | 'DEBIT'
 }
 
-export interface PluggyItemStatusDTO {
+// Saúde da conexão (ver utils/pluggy-item-health.ts). `health` é o resumo
+// pra tela; os outros campos são o que a Pluggy disse por último.
+export interface PluggyItemHealthDTO {
+    health: 'OK' | 'ATTENTION' | 'RECONNECT' | 'DELETED' | 'UNKNOWN'
+    healthReason: string | null
+    bankStatus: string | null
+    consentExpiresAt: string | null
+    consentDaysLeft: number | null
+    bankUpdatedAt: string | null
+}
+
+export interface PluggyItemStatusDTO extends Partial<PluggyItemHealthDTO> {
     id: string
     pluggyItemId: string
     lastSyncedAt: string | null
@@ -139,7 +150,20 @@ export interface IPluggyUseCase {
     sync(userId: string, options?: { auto?: boolean; source?: 'webhook' }): Promise<SyncResultDTO | SyncSkippedDTO>
     // Token de 30 min pro widget Pluggy Connect, gerado com as credenciais da
     // própria pessoa (no plano gratuito, só o widget pode criar item).
-    createConnectToken(userId: string): Promise<{ accessToken: string }>
+    // Com `itemId` (id nosso), o token abre o widget em modo de atualização
+    // daquele banco: é a reconexão quando a autorização cai ou vence.
+    createConnectToken(userId: string, itemId?: string): Promise<{ accessToken: string }>
+    // Desconecta de verdade: apaga o item na Pluggy da pessoa (para de ler os
+    // dados) e aqui (contas ligadas, pendências e investimentos). Transações
+    // já confirmadas ficam.
+    removeItem(userId: string, itemId: string): Promise<void>
+    // Webhooks: consulta o item de novo na Pluggy e guarda a saúde dele.
+    refreshItemHealth(userId: string, pluggyItemId: string): Promise<void>
+    markItemDeleted(userId: string, pluggyItemId: string): Promise<void>
+    // Webhooks `transactions/deleted` e `transactions/updated`: o banco
+    // cancelou ou corrigiu lançamentos. Só mexe no que ainda está na revisão.
+    handleBankTransactionsDeleted(userId: string, pluggyItemId: string, transactionIds: string[]): Promise<number>
+    handleBankTransactionsUpdated(userId: string, pluggyItemId: string, transactionIds: string[]): Promise<number>
     listPending(userId: string): Promise<PluggyPendingRowDTO[]>
     updatePending(userId: string, pendingId: string, updates: { description?: string; categoryId?: string | null; include?: boolean; invoicePaymentDecision?: 'YES' | 'NO' | null; duplicateDecision?: 'YES' | 'NO' | null }): Promise<PluggyPendingRowDTO>
     confirmPending(userId: string, pendingIds: string[]): Promise<ConfirmPendingResultDTO>

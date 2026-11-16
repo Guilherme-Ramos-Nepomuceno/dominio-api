@@ -9,6 +9,9 @@ const sdk = {
     fetchConnectors: vi.fn(),
     fetchItem: vi.fn(),
     fetchAllTransactions: vi.fn(),
+    updateWebhook: vi.fn(),
+    deleteItem: vi.fn(),
+    fetchTransaction: vi.fn(),
 }
 const constructed: Array<{ clientId: string; clientSecret: string }> = []
 
@@ -63,6 +66,8 @@ describe('PluggyService — connect token e webhook', () => {
         sdk.fetchConnectors.mockResolvedValue({ results: [] })
         sdk.fetchItem.mockResolvedValue({ id: 'p-item-2' })
         sdk.fetchAllTransactions.mockResolvedValue([])
+        sdk.updateWebhook.mockResolvedValue({ id: 'wh-1', event: 'all' })
+        sdk.deleteItem.mockResolvedValue(undefined)
         pluggyRepository = {
             findConnectionByUserId: vi.fn().mockResolvedValue(connection()),
             upsertConnection: vi.fn().mockResolvedValue({ id: 'conn-1' }),
@@ -76,6 +81,8 @@ describe('PluggyService — connect token e webhook', () => {
             updateItemLastSyncedAt: vi.fn(),
             deletePendingByExternalIds: vi.fn(),
             updatePending: vi.fn(),
+            updateItemHealth: vi.fn().mockResolvedValue(undefined),
+            setWebhookEvent: vi.fn().mockResolvedValue(undefined),
         }
         eventService = { trackSafe: vi.fn() }
         sut = new PluggyService(
@@ -105,20 +112,47 @@ describe('PluggyService — connect token e webhook', () => {
         await expect(sut.createConnectToken('user-1')).rejects.toMatchObject({ statusCode: 404 })
     })
 
-    it('registra o webhook item/updated uma vez, com segredo no header e só o hash no banco', async () => {
+    it('registra o webhook (evento all) uma vez, com segredo no header e só o hash no banco', async () => {
         await sut.createConnectToken('user-1')
 
-        expect(sdk.createWebhook).toHaveBeenCalledWith('item/updated', 'https://api.test/webhooks/pluggy/conn-1', {
+        expect(sdk.createWebhook).toHaveBeenCalledWith('all', 'https://api.test/webhooks/pluggy/conn-1', {
             [PLUGGY_WEBHOOK_SECRET_HEADER]: expect.any(String),
         })
         const secret = sdk.createWebhook.mock.calls[0][2][PLUGGY_WEBHOOK_SECRET_HEADER]
-        expect(pluggyRepository.setWebhook).toHaveBeenCalledWith('conn-1', 'wh-new', hashWebhookSecret(secret))
+        expect(pluggyRepository.setWebhook).toHaveBeenCalledWith('conn-1', 'wh-new', hashWebhookSecret(secret), 'all')
     })
 
-    it('já tem webhook → não cria outro', async () => {
-        pluggyRepository.findConnectionByUserId.mockResolvedValue(connection({ webhookId: 'wh-1' }))
+    it('já tem webhook all → não cria nem altera', async () => {
+        pluggyRepository.findConnectionByUserId.mockResolvedValue(connection({ webhookId: 'wh-1', webhookEvent: 'all' }))
         await sut.createConnectToken('user-1')
         expect(sdk.createWebhook).not.toHaveBeenCalled()
+        expect(sdk.updateWebhook).not.toHaveBeenCalled()
+    })
+
+    it('webhook antigo (só item/updated) → troca o evento no mesmo webhook, mantendo URL e segredo', async () => {
+        pluggyRepository.findConnectionByUserId.mockResolvedValue(connection({ webhookId: 'wh-1', webhookEvent: null }))
+        await sut.createConnectToken('user-1')
+        expect(sdk.updateWebhook).toHaveBeenCalledWith('wh-1', { event: 'all' })
+        expect(pluggyRepository.setWebhookEvent).toHaveBeenCalledWith('conn-1', 'all')
+        expect(sdk.createWebhook).not.toHaveBeenCalled()
+    })
+
+    it('webhook antigo que sumiu da Pluggy (404) → registra um novo', async () => {
+        pluggyRepository.findConnectionByUserId.mockResolvedValue(connection({ webhookId: 'wh-1', webhookEvent: null }))
+        sdk.updateWebhook.mockRejectedValue({ code: 404, message: 'not found' })
+        await sut.createConnectToken('user-1')
+        expect(sdk.createWebhook).toHaveBeenCalledTimes(1)
+        expect(pluggyRepository.setWebhook).toHaveBeenCalledWith('conn-1', 'wh-new', expect.any(String), 'all')
+    })
+
+    it('connect token de reconexão abre o widget no item que já existe', async () => {
+        await sut.createConnectToken('user-1', 'item-1')
+        expect(sdk.createConnectToken).toHaveBeenCalledWith('p-item-1', { clientUserId: 'user-1', avoidDuplicates: true })
+    })
+
+    it('reconectar item que não é da pessoa → 404', async () => {
+        await expect(sut.createConnectToken('user-1', 'item-de-outro')).rejects.toMatchObject({ statusCode: 404 })
+        expect(sdk.createConnectToken).not.toHaveBeenCalled()
     })
 
     it('sem API_PUBLIC_URL (dev local) → não registra webhook', async () => {
@@ -150,7 +184,7 @@ describe('PluggyService — connect token e webhook', () => {
         expect(sdk.deleteWebhook).toHaveBeenCalledWith('wh-old')
         expect(pluggyRepository.upsertConnection).toHaveBeenCalledWith('user-1', 'enc:new-id', 'enc:new-secret')
         expect(sdk.createWebhook).toHaveBeenCalledTimes(1)
-        expect(pluggyRepository.setWebhook).toHaveBeenCalledWith('conn-1', 'wh-new', expect.any(String))
+        expect(pluggyRepository.setWebhook).toHaveBeenCalledWith('conn-1', 'wh-new', expect.any(String), 'all')
     })
 
     it('credencial inválida não grava nada nem mexe em webhook', async () => {
@@ -194,5 +228,161 @@ describe('PluggyService — connect token e webhook', () => {
         expect((await sut.getConnectionStatus('user-1')).webhookActive).toBe(false)
         pluggyRepository.findConnectionByUserId.mockResolvedValue(connection({ webhookId: 'wh-1' }))
         expect((await sut.getConnectionStatus('user-1')).webhookActive).toBe(true)
+    })
+})
+
+describe('PluggyService — saúde da conexão, remover banco e transações do webhook', () => {
+    let pluggyRepository: any
+    let sut: PluggyService
+
+    const itemWithHealth = (overrides: Record<string, any> = {}) => ({
+        id: 'item-1',
+        pluggyItemId: 'p-item-1',
+        lastSyncedAt: new Date(),
+        syncFromDate: null,
+        bankStatus: null,
+        bankErrorCode: null,
+        consentExpiresAt: null,
+        bankUpdatedAt: null,
+        accountMappings: [{ id: 'map-1', pluggyAccountId: 'acc-1', cardId: 'card-1', paymentMethod: 'DEBIT' }],
+        ...overrides,
+    })
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        envMock.env.API_PUBLIC_URL = undefined
+        sdk.fetchAllTransactions.mockResolvedValue([])
+        sdk.deleteItem.mockResolvedValue(undefined)
+        sdk.fetchItem.mockResolvedValue({
+            id: 'p-item-1',
+            status: 'UPDATED',
+            executionStatus: 'SUCCESS',
+            error: null,
+            consentExpiresAt: '2027-09-17T19:37:27.619Z',
+            lastUpdatedAt: '2026-11-14T00:10:21.522Z',
+        })
+        pluggyRepository = {
+            findConnectionByUserId: vi.fn().mockResolvedValue(connection({ items: [itemWithHealth()] })),
+            tryAcquireSyncLock: vi.fn().mockResolvedValue(true),
+            releaseSyncLock: vi.fn(),
+            findPendingByUserId: vi.fn().mockResolvedValue([]),
+            findIdentityRegistry: vi.fn().mockResolvedValue([]),
+            updateItemLastSyncedAt: vi.fn(),
+            deletePendingByExternalIds: vi.fn(),
+            updatePending: vi.fn(),
+            updateItemHealth: vi.fn().mockResolvedValue(undefined),
+            deleteItem: vi.fn().mockResolvedValue({}),
+            deletePendingByExternalIdsForItem: vi.fn().mockResolvedValue({ count: 2 }),
+            findPendingByExternalIdsForItem: vi.fn().mockResolvedValue([]),
+            deletePendingByIds: vi.fn().mockResolvedValue({ count: 1 }),
+        }
+        sut = new PluggyService(
+            pluggyRepository,
+            {} as any,
+            { findAll: vi.fn().mockResolvedValue([]) } as any,
+            {} as any,
+            {} as any,
+            { findAll: vi.fn().mockResolvedValue([]), create: vi.fn().mockImplementation(async (d: any) => ({ id: `cat-${d.type}`, ...d })), update: vi.fn() } as any,
+            { findById: vi.fn().mockResolvedValue({ id: 'user-1', familyId: null }) } as any,
+            {} as any,
+            { suggestMany: vi.fn().mockResolvedValue([]) } as any,
+            { trackSafe: vi.fn() } as any,
+            { findByUserId: vi.fn().mockResolvedValue(null) } as any,
+        )
+    })
+
+    it('sync guarda o que a Pluggy diz do item (status, autorização, última atualização)', async () => {
+        await sut.sync('user-1')
+        expect(pluggyRepository.updateItemHealth).toHaveBeenCalledWith('item-1', {
+            bankStatus: 'UPDATED',
+            bankExecutionStatus: 'SUCCESS',
+            bankErrorCode: null,
+            consentExpiresAt: new Date('2027-09-17T19:37:27.619Z'),
+            bankUpdatedAt: new Date('2026-11-14T00:10:21.522Z'),
+            healthCheckedAt: expect.any(Date),
+        })
+    })
+
+    it('item que sumiu da Pluggy vira DELETED e não derruba o sync (pula as transações dele)', async () => {
+        sdk.fetchItem.mockRejectedValue({ code: 404, message: 'Item not found' })
+        const result = await sut.sync('user-1')
+        expect(result).toMatchObject({ skipped: false })
+        expect(pluggyRepository.updateItemHealth).toHaveBeenCalledWith('item-1', expect.objectContaining({ bankStatus: 'DELETED' }))
+        expect(sdk.fetchAllTransactions).not.toHaveBeenCalled()
+    })
+
+    it('falha passageira ao consultar o item não muda a saúde guardada', async () => {
+        sdk.fetchItem.mockRejectedValue(new Error('timeout'))
+        const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+        await sut.sync('user-1')
+        expect(pluggyRepository.updateItemHealth).not.toHaveBeenCalled()
+        expect(sdk.fetchAllTransactions).toHaveBeenCalled()
+        spy.mockRestore()
+    })
+
+    it('status devolve a saúde de cada banco já resumida pra tela', async () => {
+        pluggyRepository.findConnectionByUserId.mockResolvedValue(
+            connection({ items: [itemWithHealth({ bankStatus: 'LOGIN_ERROR', consentExpiresAt: new Date(Date.now() + 40 * 86400000) })] }),
+        )
+        const status = await sut.getConnectionStatus('user-1')
+        expect(status.items[0]).toMatchObject({ health: 'RECONNECT', bankStatus: 'LOGIN_ERROR', consentDaysLeft: 40 })
+    })
+
+    it('remover banco apaga na Pluggy e depois aqui', async () => {
+        await sut.removeItem('user-1', 'item-1')
+        expect(sdk.deleteItem).toHaveBeenCalledWith('p-item-1')
+        expect(pluggyRepository.deleteItem).toHaveBeenCalledWith('item-1')
+        expect(sdk.deleteItem.mock.invocationCallOrder[0]).toBeLessThan(pluggyRepository.deleteItem.mock.invocationCallOrder[0])
+    })
+
+    it('remover banco que já não existe na Pluggy (404) remove aqui mesmo assim', async () => {
+        sdk.deleteItem.mockRejectedValue({ code: 404 })
+        await sut.removeItem('user-1', 'item-1')
+        expect(pluggyRepository.deleteItem).toHaveBeenCalledWith('item-1')
+    })
+
+    it('Pluggy fora ao remover → 502 e nada muda aqui', async () => {
+        sdk.deleteItem.mockRejectedValue(new Error('503'))
+        await expect(sut.removeItem('user-1', 'item-1')).rejects.toMatchObject({ statusCode: 502 })
+        expect(pluggyRepository.deleteItem).not.toHaveBeenCalled()
+    })
+
+    it('remover item que não é da pessoa → 404', async () => {
+        await expect(sut.removeItem('user-1', 'item-x')).rejects.toMatchObject({ statusCode: 404 })
+        expect(sdk.deleteItem).not.toHaveBeenCalled()
+    })
+
+    it('transações apagadas no banco saem da revisão daquele item', async () => {
+        const count = await sut.handleBankTransactionsDeleted('user-1', 'p-item-1', ['t1', 't2'])
+        expect(count).toBe(2)
+        expect(pluggyRepository.deletePendingByExternalIdsForItem).toHaveBeenCalledWith('p-item-1', ['t1', 't2'])
+    })
+
+    it('transações apagadas de um item que não é da pessoa são ignoradas', async () => {
+        expect(await sut.handleBankTransactionsDeleted('user-1', 'p-item-x', ['t1'])).toBe(0)
+        expect(pluggyRepository.deletePendingByExternalIdsForItem).not.toHaveBeenCalled()
+    })
+
+    it('transação corrigida no banco atualiza valor/data/descrição do banco, sem tocar no nome escolhido', async () => {
+        pluggyRepository.findPendingByExternalIdsForItem.mockResolvedValue([
+            { id: 'pend-1', externalId: 't1', originalDescription: 'PIX ANTIGO', description: 'Mercado' },
+        ])
+        sdk.fetchTransaction.mockResolvedValue({ id: 't1', date: '2026-11-13T00:00:00.000Z', amount: -42.5, type: 'DEBIT', description: 'PIX MERCADO' })
+        const count = await sut.handleBankTransactionsUpdated('user-1', 'p-item-1', ['t1', 't-nao-pendente'])
+        expect(count).toBe(1)
+        expect(pluggyRepository.findPendingByExternalIdsForItem).toHaveBeenCalledWith('p-item-1', ['t1', 't-nao-pendente'])
+        expect(pluggyRepository.updatePending).toHaveBeenCalledWith('pend-1', {
+            date: new Date('2026-11-13T00:00:00.000Z'),
+            amount: 42.5,
+            type: 'EXPENSE',
+            originalDescription: 'PIX MERCADO',
+        })
+    })
+
+    it('transação corrigida que já sumiu do banco sai da revisão', async () => {
+        pluggyRepository.findPendingByExternalIdsForItem.mockResolvedValue([{ id: 'pend-1', externalId: 't1', originalDescription: 'X' }])
+        sdk.fetchTransaction.mockRejectedValue({ code: 404 })
+        await sut.handleBankTransactionsUpdated('user-1', 'p-item-1', ['t1'])
+        expect(pluggyRepository.deletePendingByIds).toHaveBeenCalledWith(['pend-1'])
     })
 })

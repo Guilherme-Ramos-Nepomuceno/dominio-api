@@ -16,9 +16,21 @@ export interface IPluggyWebhookUseCase {
     receive(connectionId: string, secret: unknown, payload: unknown): Promise<PluggyWebhookReceipt>
 }
 
-// Recebe o `item/updated` que a Pluggy manda (da aplicação Pluggy DA PESSOA)
-// quando um banco atualizou — no MeuPluggy, a cada ~24h. Sincroniza na hora e
-// avisa por push se chegou algo pra revisar. Ver ADR-025.
+// Eventos em que a conexão pode ter mudado de estado (caiu, pediu ação,
+// voltou): consulta o item de novo e avisa se precisar reconectar.
+const HEALTH_EVENTS = new Set(['item/error', 'item/waiting_user_action', 'item/waiting_user_input', 'item/login_succeeded'])
+
+type WebhookBody = { event?: unknown; itemId?: unknown; transactionIds?: unknown }
+
+// Recebe os avisos da aplicação Pluggy DA PESSOA (webhook com evento `all`,
+// ver ADR-025 e ADR-026):
+// - item/updated: o banco atualizou (no MeuPluggy, a cada ~24h) → sincroniza
+//   e avisa por push se chegou algo pra revisar;
+// - item/error e afins: a conexão mudou de estado → guarda e avisa se caiu;
+// - item/deleted: o banco foi removido no MeuPluggy → marca como desconectado;
+// - transactions/deleted|updated: o banco cancelou/corrigiu lançamentos →
+//   tira ou corrige o que ainda está na revisão.
+// O resto (transactions/created, connector/status_updated...) é ignorado.
 @injectable()
 export class PluggyWebhookService implements IPluggyWebhookUseCase {
     constructor(
@@ -33,23 +45,54 @@ export class PluggyWebhookService implements IPluggyWebhookUseCase {
         if (!connection) return { statusCode: 404 }
         if (!webhookSecretMatches(secret, connection.webhookSecretHash)) return { statusCode: 401 }
 
-        const body = (payload && typeof payload === 'object' ? payload : {}) as { event?: unknown; itemId?: unknown }
-        if (body.event !== 'item/updated' || typeof body.itemId !== 'string') return { statusCode: 200 }
-        // Item que a pessoa não ligou no app (ou já removeu): nada a sincronizar.
-        if (!connection.items.some((item) => item.pluggyItemId === body.itemId)) return { statusCode: 200 }
+        const body = (payload && typeof payload === 'object' ? payload : {}) as WebhookBody
+        const event = typeof body.event === 'string' ? body.event : ''
+        const itemId = typeof body.itemId === 'string' ? body.itemId : null
+        // Item que a pessoa não ligou no app (ou já removeu): nada a fazer.
+        if (!itemId || !connection.items.some((item) => item.pluggyItemId === itemId)) return { statusCode: 200 }
 
-        const processing = this.process(connection.id, connection.userId).catch((error: any) => {
-            console.error('[pluggy.webhook] falha processando aviso:', error?.message ?? error)
+        const work = this.workFor(event, connection.id, connection.userId, itemId, body)
+        if (!work) return { statusCode: 200 }
+
+        const processing = work().catch((error: any) => {
+            console.error(`[pluggy.webhook] falha processando ${event}:`, error?.message ?? error)
         })
         return { statusCode: 202, processing }
     }
 
-    private async process(connectionId: string, userId: string): Promise<void> {
+    private workFor(event: string, connectionId: string, userId: string, itemId: string, body: WebhookBody): (() => Promise<void>) | null {
+        if (event === 'item/updated') return () => this.processUpdated(connectionId, userId)
+        if (HEALTH_EVENTS.has(event)) {
+            return async () => {
+                await this.pluggyService.refreshItemHealth(userId, itemId)
+                await this.notificationService.notifyBankHealth(userId, new Date())
+            }
+        }
+        if (event === 'item/deleted') {
+            return async () => {
+                await this.pluggyService.markItemDeleted(userId, itemId)
+                await this.notificationService.notifyBankHealth(userId, new Date())
+            }
+        }
+        if (event === 'transactions/deleted' || event === 'transactions/updated') {
+            const ids = Array.isArray(body.transactionIds) ? body.transactionIds.filter((id): id is string => typeof id === 'string') : []
+            if (ids.length === 0) return null
+            return event === 'transactions/deleted'
+                ? async () => { await this.pluggyService.handleBankTransactionsDeleted(userId, itemId, ids) }
+                : async () => { await this.pluggyService.handleBankTransactionsUpdated(userId, itemId, ids) }
+        }
+        return null
+    }
+
+    private async processUpdated(connectionId: string, userId: string): Promise<void> {
         const startedAt = new Date()
         const result = await this.pluggyService.sync(userId, { source: 'webhook' })
         if (!result.skipped && result.created > 0) {
             await this.pluggyRepository.markBankNotifyPending(connectionId, startedAt)
         }
         await this.notificationService.notifyBankTransactions(userId, new Date())
+        // O sync acabou de conferir a saúde dos itens (inclusive autorização
+        // perto de vencer).
+        await this.notificationService.notifyBankHealth(userId, new Date())
     }
 }

@@ -1,7 +1,7 @@
 import { injectable } from 'tsyringe'
 import { prisma } from '../config/prisma'
 import { Prisma, PaymentMethod } from '@prisma/client'
-import { IPluggyRepository } from '../types/protocols/pluggy-repository.protocol'
+import { IPluggyRepository, PluggyItemHealthData, PluggyInvestmentData } from '../types/protocols/pluggy-repository.protocol'
 
 @injectable()
 export class PluggyRepository implements IPluggyRepository {
@@ -36,7 +36,7 @@ export class PluggyRepository implements IPluggyRepository {
         return prisma.pluggyConnection.upsert({
             where: { userId },
             create: { userId, clientIdCiphertext, clientSecretCiphertext },
-            update: { clientIdCiphertext, clientSecretCiphertext, webhookId: null, webhookSecretHash: null },
+            update: { clientIdCiphertext, clientSecretCiphertext, webhookId: null, webhookSecretHash: null, webhookEvent: null },
         })
     }
 
@@ -47,8 +47,12 @@ export class PluggyRepository implements IPluggyRepository {
         })
     }
 
-    async setWebhook(connectionId: string, webhookId: string | null, webhookSecretHash: string | null) {
-        await prisma.pluggyConnection.update({ where: { id: connectionId }, data: { webhookId, webhookSecretHash } })
+    async setWebhook(connectionId: string, webhookId: string | null, webhookSecretHash: string | null, webhookEvent: string | null = null) {
+        await prisma.pluggyConnection.update({ where: { id: connectionId }, data: { webhookId, webhookSecretHash, webhookEvent } })
+    }
+
+    async setWebhookEvent(connectionId: string, webhookEvent: string) {
+        await prisma.pluggyConnection.update({ where: { id: connectionId }, data: { webhookEvent } })
     }
 
     // Guarda o momento mais antigo ainda não avisado — dois syncs seguidos
@@ -92,6 +96,64 @@ export class PluggyRepository implements IPluggyRepository {
 
     async deleteItem(id: string) {
         return prisma.pluggyItem.delete({ where: { id } })
+    }
+
+    async updateItemHealth(id: string, data: PluggyItemHealthData) {
+        await prisma.pluggyItem.update({ where: { id }, data })
+    }
+
+    async findItemsWithCardsByUserId(userId: string) {
+        return prisma.pluggyItem.findMany({
+            where: { connection: { userId } },
+            include: { accountMappings: { include: { card: { select: { name: true, bankName: true } } } } },
+            orderBy: { createdAt: 'asc' },
+        })
+    }
+
+    async upsertInvestment(itemId: string, data: PluggyInvestmentData) {
+        return prisma.pluggyInvestment.upsert({
+            where: { pluggyInvestmentId: data.pluggyInvestmentId },
+            create: { itemId, ...data },
+            update: { ...data },
+        })
+    }
+
+    async findInvestmentsByUserId(userId: string) {
+        return prisma.pluggyInvestment.findMany({
+            where: { item: { connection: { userId } } },
+            orderBy: [{ balance: 'desc' }, { name: 'asc' }],
+        })
+    }
+
+    async findInvestmentForUser(userId: string, id: string) {
+        return prisma.pluggyInvestment.findFirst({ where: { id, item: { connection: { userId } } } })
+    }
+
+    async setInvestmentSavingsGoal(id: string, savingsGoalId: string | null) {
+        return prisma.pluggyInvestment.update({ where: { id }, data: { savingsGoalId } })
+    }
+
+    async sumInvestmentBalanceByGoal(savingsGoalIds: string[]) {
+        const totals = new Map<string, number>()
+        if (savingsGoalIds.length === 0) return totals
+        const rows = await prisma.pluggyInvestment.groupBy({
+            by: ['savingsGoalId'],
+            where: { savingsGoalId: { in: savingsGoalIds } },
+            _sum: { balance: true },
+        })
+        for (const row of rows) {
+            if (row.savingsGoalId) totals.set(row.savingsGoalId, Number(row._sum.balance ?? 0))
+        }
+        return totals
+    }
+
+    async findLinkedSavingsGoalIds(userId: string) {
+        const rows = await prisma.pluggyInvestment.findMany({
+            where: { item: { connection: { userId } }, savingsGoalId: { not: null } },
+            select: { savingsGoalId: true },
+            distinct: ['savingsGoalId'],
+        })
+        return rows.map((r) => r.savingsGoalId).filter((id): id is string => !!id)
     }
 
     async deletePendingBefore(itemId: string, before: Date) {
@@ -197,6 +259,20 @@ export class PluggyRepository implements IPluggyRepository {
     async deletePendingByExternalIds(externalIds: string[]) {
         if (externalIds.length === 0) return { count: 0 }
         return prisma.pluggyPendingTransaction.deleteMany({ where: { externalId: { in: externalIds } } })
+    }
+
+    async deletePendingByExternalIdsForItem(pluggyItemId: string, externalIds: string[]) {
+        if (externalIds.length === 0) return { count: 0 }
+        return prisma.pluggyPendingTransaction.deleteMany({
+            where: { externalId: { in: externalIds }, accountMapping: { item: { pluggyItemId } } },
+        })
+    }
+
+    async findPendingByExternalIdsForItem(pluggyItemId: string, externalIds: string[]) {
+        if (externalIds.length === 0) return []
+        return prisma.pluggyPendingTransaction.findMany({
+            where: { externalId: { in: externalIds }, accountMapping: { item: { pluggyItemId } } },
+        })
     }
 
     async findPendingByUserId(userId: string) {

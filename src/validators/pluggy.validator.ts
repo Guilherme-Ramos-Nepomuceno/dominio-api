@@ -29,6 +29,14 @@ export const updatePendingSchema = z.object({
     duplicateDecision: z.enum(['YES', 'NO']).nullable().optional(),
 })
 
+export const connectTokenSchema = z.object({
+    itemId: z.string().min(1).optional(),
+}).optional()
+
+export const linkInvestmentSchema = z.object({
+    savingsGoalId: z.string().min(1).nullable(),
+})
+
 export const confirmPendingSchema = z.object({
     ids: z.array(z.string().min(1)).min(1),
 })

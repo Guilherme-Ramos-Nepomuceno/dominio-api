@@ -1,4 +1,4 @@
-import { Prisma, PluggyConnection, PluggyItem, PluggyAccountMapping, PluggyPendingTransaction, PaymentMethod } from '@prisma/client'
+import { Prisma, PluggyConnection, PluggyItem, PluggyAccountMapping, PluggyPendingTransaction, PluggyInvestment, PaymentMethod } from '@prisma/client'
 
 export type PluggyConnectionWithItems = PluggyConnection & {
     items: (PluggyItem & { accountMappings: PluggyAccountMapping[] })[]
@@ -20,6 +20,37 @@ export type PluggyIdentityEntry = {
     paymentMethod: PaymentMethod | null
 }
 
+// Item com o nome dos cartões ligados a ele — o aviso de conexão quebrada
+// precisa dizer "com qual banco".
+export type PluggyItemWithCards = PluggyItem & {
+    accountMappings: (PluggyAccountMapping & { card: { name: string; bankName: string } })[]
+}
+
+export type PluggyItemHealthData = {
+    bankStatus: string | null
+    bankExecutionStatus: string | null
+    bankErrorCode: string | null
+    consentExpiresAt: Date | null
+    bankUpdatedAt: Date | null
+    healthCheckedAt: Date
+}
+
+export type PluggyInvestmentData = {
+    pluggyInvestmentId: string
+    name: string
+    type: string
+    subtype: string | null
+    issuer: string | null
+    balance: number
+    amountOriginal: number | null
+    status: string | null
+    rate: number | null
+    rateType: string | null
+    fixedAnnualRate: number | null
+    dueDate: Date | null
+    bankUpdatedAt: Date | null
+}
+
 export type PluggyPendingWithMapping = PluggyPendingTransaction & {
     accountMapping: PluggyAccountMappingWithItem
 }
@@ -34,7 +65,8 @@ export interface IPluggyRepository {
     releaseSyncLock(connectionId: string, startedAt: Date): Promise<void>
     upsertConnection(userId: string, clientIdCiphertext: string, clientSecretCiphertext: string): Promise<PluggyConnection>
     findConnectionById(id: string): Promise<PluggyConnectionWithItems | null>
-    setWebhook(connectionId: string, webhookId: string | null, webhookSecretHash: string | null): Promise<void>
+    setWebhook(connectionId: string, webhookId: string | null, webhookSecretHash: string | null, webhookEvent?: string | null): Promise<void>
+    setWebhookEvent(connectionId: string, webhookEvent: string): Promise<void>
     markBankNotifyPending(connectionId: string, since: Date): Promise<void>
     clearBankNotifyPending(connectionId: string): Promise<void>
     countPendingCreatedSince(userId: string, since: Date): Promise<number>
@@ -45,6 +77,18 @@ export interface IPluggyRepository {
     updateItemLastSyncedAt(id: string, date: Date | null): Promise<PluggyItem>
     updateItemSyncFromDate(id: string, syncFromDate: Date | null): Promise<PluggyItem>
     deleteItem(id: string): Promise<PluggyItem>
+    updateItemHealth(id: string, data: PluggyItemHealthData): Promise<void>
+    findItemsWithCardsByUserId(userId: string): Promise<PluggyItemWithCards[]>
+
+    // Investimentos (Open Finance) — upsert por id da Pluggy; a ligação com a
+    // reserva (`savingsGoalId`) nunca é mexida pelo sync.
+    upsertInvestment(itemId: string, data: PluggyInvestmentData): Promise<PluggyInvestment>
+    findInvestmentsByUserId(userId: string): Promise<PluggyInvestment[]>
+    findInvestmentForUser(userId: string, id: string): Promise<PluggyInvestment | null>
+    setInvestmentSavingsGoal(id: string, savingsGoalId: string | null): Promise<PluggyInvestment>
+    // Soma do saldo dos investimentos ligados a cada reserva da lista.
+    sumInvestmentBalanceByGoal(savingsGoalIds: string[]): Promise<Map<string, number>>
+    findLinkedSavingsGoalIds(userId: string): Promise<string[]>
 
     // Descarta pendências já geradas por um sync anterior, datadas antes do
     // corte escolhido — complementa `syncFromDate` (que só evita gerar NOVAS
@@ -91,6 +135,10 @@ export interface IPluggyRepository {
     // pagamento de fatura do lado cartão) — mesma ideia de `deletePendingBefore`,
     // só que por externalId em vez de data de corte.
     deletePendingByExternalIds(externalIds: string[]): Promise<Prisma.BatchPayload>
+    // Mesmo que o de cima, mas só entre as pendências de um item — usado pelo
+    // webhook `transactions/deleted`, que diz o item.
+    deletePendingByExternalIdsForItem(pluggyItemId: string, externalIds: string[]): Promise<Prisma.BatchPayload>
+    findPendingByExternalIdsForItem(pluggyItemId: string, externalIds: string[]): Promise<PluggyPendingTransaction[]>
     findPendingByUserId(userId: string): Promise<PluggyPendingWithMapping[]>
     findPendingByIds(userId: string, ids: string[]): Promise<PluggyPendingWithMapping[]>
     updatePending(id: string, data: Prisma.PluggyPendingTransactionUpdateInput): Promise<PluggyPendingTransaction>

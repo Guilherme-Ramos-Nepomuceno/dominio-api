@@ -36,6 +36,9 @@ import { looksLikeRefundDescription } from '../utils/refund'
 import { env } from '../config/env'
 import { PLUGGY_WEBHOOK_SECRET_HEADER, generateWebhookSecret, hashWebhookSecret, pluggyWebhookUrl } from '../utils/pluggy-webhook'
 import { findBestPendingForPayment } from '../utils/pending-payment-match'
+import { ITEM_DELETED_STATUS, itemHealth } from '../utils/pluggy-item-health'
+import { IPluggyInvestmentUseCase } from '../types/usecases/pluggy-investment.usecase'
+import { PluggyItem } from '@prisma/client'
 
 // Reconcilia transações que mudaram de status (ex: pendente -> efetivada)
 // desde a última sincronização — mesma folga recomendada pela doc da Pluggy.
@@ -44,6 +47,26 @@ const RECONCILIATION_WINDOW_DAYS = 4
 // Sync automático (ao abrir o app) só roda se o último sync de algum item foi
 // há mais que isso — evita bater na Pluggy a cada abertura.
 const AUTO_SYNC_MIN_INTERVAL_MS = 6 * 60 * 60 * 1000
+// Um webhook só (evento `all`) cobre item/updated, item/error, item/deleted e
+// transactions/deleted|updated — um registro por conexão em vez de cinco.
+export const PLUGGY_WEBHOOK_EVENT = 'all'
+
+function isNotFound(error: any): boolean {
+    return error?.code === 404 || error?.status === 404 || error?.response?.status === 404
+}
+
+function healthFields(item: Pick<PluggyItem, 'bankStatus' | 'bankErrorCode' | 'consentExpiresAt' | 'bankUpdatedAt'>, now: Date = new Date()) {
+    const health = itemHealth(item, now)
+    return {
+        health: health.state,
+        healthReason: health.reason,
+        bankStatus: item.bankStatus,
+        consentExpiresAt: item.consentExpiresAt?.toISOString() ?? null,
+        consentDaysLeft: health.consentDaysLeft,
+        bankUpdatedAt: item.bankUpdatedAt?.toISOString() ?? null,
+    }
+}
+
 // Trava mais velha que isso é de um processo que morreu no meio (deploy,
 // timeout) — ignorada em vez de travar o sync pra sempre.
 const SYNC_LOCK_STALE_MS = 30 * 60 * 1000
@@ -253,6 +276,8 @@ export class PluggyService implements IPluggyUseCase {
         private bankSyncService?: IPluggyBankSyncUseCase,
         @inject(TOKENS.RefundService)
         private refundService?: IRefundUseCase,
+        @inject(TOKENS.PluggyInvestmentService)
+        private investmentService?: IPluggyInvestmentUseCase,
     ) { }
 
     // Estorno ganha a categoria da compra estornada (de onde desconta). Nunca
@@ -415,27 +440,162 @@ export class PluggyService implements IPluggyUseCase {
     // Pluggy da pessoa. Sem API_PUBLIC_URL (ex: dev local) não faz nada. Uma
     // falha aqui nunca derruba quem chamou — no pior caso o app continua
     // sincronizando só ao abrir, como antes, e tenta de novo no próximo sync.
-    private async ensureWebhook(connection: { id: string; webhookId?: string | null }, client: PluggyClient): Promise<void> {
-        if (!env.API_PUBLIC_URL || connection.webhookId) return
+    private async ensureWebhook(connection: { id: string; webhookId?: string | null; webhookEvent?: string | null }, client: PluggyClient): Promise<void> {
+        if (!env.API_PUBLIC_URL) return
+        if (connection.webhookId && connection.webhookEvent === PLUGGY_WEBHOOK_EVENT) return
         try {
+            // Registro antigo (só `item/updated`): troca o evento no mesmo
+            // webhook, mantendo URL e segredo. Se ele sumiu da Pluggy, cria outro.
+            if (connection.webhookId) {
+                try {
+                    await client.updateWebhook(connection.webhookId, { event: PLUGGY_WEBHOOK_EVENT })
+                    await this.pluggyRepository.setWebhookEvent(connection.id, PLUGGY_WEBHOOK_EVENT)
+                    connection.webhookEvent = PLUGGY_WEBHOOK_EVENT
+                    return
+                } catch (error: any) {
+                    if (!isNotFound(error)) throw error
+                }
+            }
             const secret = generateWebhookSecret()
-            const webhook = await client.createWebhook('item/updated', pluggyWebhookUrl(env.API_PUBLIC_URL, connection.id), {
+            const webhook = await client.createWebhook(PLUGGY_WEBHOOK_EVENT, pluggyWebhookUrl(env.API_PUBLIC_URL, connection.id), {
                 [PLUGGY_WEBHOOK_SECRET_HEADER]: secret,
             })
-            await this.pluggyRepository.setWebhook(connection.id, webhook.id, hashWebhookSecret(secret))
+            await this.pluggyRepository.setWebhook(connection.id, webhook.id, hashWebhookSecret(secret), PLUGGY_WEBHOOK_EVENT)
             connection.webhookId = webhook.id
+            connection.webhookEvent = PLUGGY_WEBHOOK_EVENT
         } catch (error: any) {
             console.error('[pluggy.webhook] falha ao registrar webhook:', error?.message ?? error)
         }
     }
 
-    async createConnectToken(userId: string): Promise<{ accessToken: string }> {
+    // Guarda o que a Pluggy diz do item agora. Item que sumiu de lá (404)
+    // vira DELETED; outra falha não muda nada (fica o último estado conhecido).
+    private async saveItemHealth(item: { id: string }, client: PluggyClient, raw?: any): Promise<string | null> {
+        const now = new Date()
+        try {
+            const pluggyItem: any = raw ?? (await client.fetchItem((item as { pluggyItemId?: string }).pluggyItemId!))
+            const bankStatus: string | null = pluggyItem?.status ?? null
+            await this.pluggyRepository.updateItemHealth(item.id, {
+                bankStatus,
+                bankExecutionStatus: pluggyItem?.executionStatus ?? null,
+                bankErrorCode: pluggyItem?.error?.code ?? null,
+                consentExpiresAt: pluggyItem?.consentExpiresAt ? new Date(pluggyItem.consentExpiresAt) : null,
+                bankUpdatedAt: pluggyItem?.lastUpdatedAt ? new Date(pluggyItem.lastUpdatedAt) : null,
+                healthCheckedAt: now,
+            })
+            return bankStatus
+        } catch (error: any) {
+            if (isNotFound(error)) {
+                await this.pluggyRepository.updateItemHealth(item.id, {
+                    bankStatus: ITEM_DELETED_STATUS,
+                    bankExecutionStatus: null,
+                    bankErrorCode: null,
+                    consentExpiresAt: null,
+                    bankUpdatedAt: null,
+                    healthCheckedAt: now,
+                })
+                return ITEM_DELETED_STATUS
+            }
+            console.error('[pluggy.health] falha ao consultar item:', error?.message ?? error)
+            return null
+        }
+    }
+
+    // Um fetchItem por banco, no começo de cada sync. Marca no objeto em
+    // memória quem sumiu da Pluggy, pro sync pular esse item em vez de cair
+    // inteiro num 404.
+    private async refreshItemsHealth(connection: PluggyConnectionWithItems, client: PluggyClient): Promise<void> {
+        for (const item of connection.items) {
+            const status = await this.saveItemHealth(item, client)
+            if (status) item.bankStatus = status
+        }
+    }
+
+    async refreshItemHealth(userId: string, pluggyItemId: string): Promise<void> {
         const { connection, client } = await this.clientFor(userId)
+        const item = connection.items.find((i) => i.pluggyItemId === pluggyItemId)
+        if (item) await this.saveItemHealth(item, client)
+    }
+
+    async markItemDeleted(userId: string, pluggyItemId: string): Promise<void> {
+        const connection = await this.requireConnection(userId)
+        const item = connection.items.find((i) => i.pluggyItemId === pluggyItemId)
+        if (!item) return
+        await this.pluggyRepository.updateItemHealth(item.id, {
+            bankStatus: ITEM_DELETED_STATUS,
+            bankExecutionStatus: null,
+            bankErrorCode: null,
+            consentExpiresAt: null,
+            bankUpdatedAt: item.bankUpdatedAt,
+            healthCheckedAt: new Date(),
+        })
+    }
+
+    async removeItem(userId: string, itemId: string): Promise<void> {
+        const { connection, client } = await this.clientFor(userId)
+        const item = connection.items.find((i) => i.id === itemId)
+        if (!item) throw new AppError('Item não encontrado', 404)
+
+        // Primeiro na Pluggy: se lá falhar, nada muda aqui e a pessoa tenta de
+        // novo. Já apagado lá (404) é o resultado que queríamos.
+        try {
+            await client.deleteItem(item.pluggyItemId)
+        } catch (error: any) {
+            if (!isNotFound(error)) {
+                throw new AppError('A Pluggy não respondeu agora — tente desconectar de novo em instantes', 502)
+            }
+        }
+        await this.pluggyRepository.deleteItem(item.id)
+        await this.eventService.trackSafe(userId, 'pluggy_item_removed', {})
+    }
+
+    async handleBankTransactionsDeleted(userId: string, pluggyItemId: string, transactionIds: string[]): Promise<number> {
+        const connection = await this.requireConnection(userId)
+        if (!connection.items.some((i) => i.pluggyItemId === pluggyItemId)) return 0
+        const result = await this.pluggyRepository.deletePendingByExternalIdsForItem(pluggyItemId, transactionIds)
+        return result.count
+    }
+
+    // Corrige data, valor, tipo e descrição do banco — nunca o nome, a
+    // categoria ou as decisões que a pessoa já deu na linha.
+    async handleBankTransactionsUpdated(userId: string, pluggyItemId: string, transactionIds: string[]): Promise<number> {
+        const { connection, client } = await this.clientFor(userId)
+        if (!connection.items.some((i) => i.pluggyItemId === pluggyItemId)) return 0
+        const pending = await this.pluggyRepository.findPendingByExternalIdsForItem(pluggyItemId, transactionIds)
+        let updated = 0
+        for (const row of pending) {
+            try {
+                const t: any = await client.fetchTransaction(row.externalId)
+                await this.pluggyRepository.updatePending(row.id, {
+                    date: new Date(t.date),
+                    amount: Math.abs(pluggyAmountInAccountCurrency(t)),
+                    type: t.type === 'DEBIT' ? 'EXPENSE' : 'INCOME',
+                    originalDescription: t.descriptionRaw ?? t.description ?? row.originalDescription,
+                })
+                updated++
+            } catch (error: any) {
+                // Sumiu entre o aviso e a consulta: some da revisão também.
+                if (isNotFound(error)) {
+                    await this.pluggyRepository.deletePendingByIds([row.id])
+                    updated++
+                    continue
+                }
+                console.error(`[pluggy.webhook] falha atualizando transação ${row.externalId}:`, error?.message ?? error)
+            }
+        }
+        return updated
+    }
+
+    async createConnectToken(userId: string, itemId?: string): Promise<{ accessToken: string }> {
+        const { connection, client } = await this.clientFor(userId)
+        const item = itemId ? connection.items.find((i) => i.id === itemId) : undefined
+        if (itemId && !item) throw new AppError('Item não encontrado', 404)
         await this.ensureWebhook(connection, client)
         try {
             // avoidDuplicates: conectar de novo o mesmo banco devolve o item que
             // já existe em vez de criar outro (aí o addItem responde 409).
-            const { accessToken } = await client.createConnectToken(undefined, { clientUserId: userId, avoidDuplicates: true })
+            // Com item: o widget abre direto nele, pra autorizar de novo.
+            const { accessToken } = await client.createConnectToken(item?.pluggyItemId, { clientUserId: userId, avoidDuplicates: true })
             return { accessToken }
         } catch {
             throw new AppError('A Pluggy não liberou a conexão agora — confira suas credenciais e tente de novo', 502)
@@ -446,11 +606,13 @@ export class PluggyService implements IPluggyUseCase {
         const connection = await this.pluggyRepository.findConnectionByUserId(userId)
         if (!connection) return { connected: false, items: [], webhookActive: false }
 
+        const now = new Date()
         const items: PluggyItemStatusDTO[] = connection.items.map((item) => ({
             id: item.id,
             pluggyItemId: item.pluggyItemId,
             lastSyncedAt: item.lastSyncedAt?.toISOString() ?? null,
             syncFromDate: item.syncFromDate?.toISOString() ?? null,
+            ...healthFields(item, now),
             accountMappings: item.accountMappings.map((m) => ({
                 id: m.id,
                 pluggyAccountId: m.pluggyAccountId,
@@ -493,13 +655,15 @@ export class PluggyService implements IPluggyUseCase {
         if (existing) throw new AppError('Esse banco já está conectado no app', 409)
 
         const { connection, client } = await this.clientFor(userId)
+        let pluggyItem: any
         try {
-            await client.fetchItem(pluggyItemId)
+            pluggyItem = await client.fetchItem(pluggyItemId)
         } catch {
             throw new AppError('Item não encontrado — confira o itemId copiado do dashboard.pluggy.ai', 400)
         }
 
         const item = await this.pluggyRepository.createItem(connection.id, pluggyItemId, syncFromDate ? new Date(syncFromDate) : undefined)
+        await this.saveItemHealth(item, client, pluggyItem)
         await this.ensureWebhook(connection, client)
         return {
             id: item.id,
@@ -639,8 +803,10 @@ export class PluggyService implements IPluggyUseCase {
             })
             // Conexões criadas antes do webhook existir ganham o seu aqui.
             await this.ensureWebhook(connection, client)
+            await this.refreshItemsHealth(connection, client)
             const result = await this.runSync(userId, connection, client)
             const autoConfirmedCount = await this.confirmDirectSync(userId)
+            await this.syncInvestmentsSafe(userId, connection, client)
             await this.eventService.trackSafe(userId, 'pluggy_sync_completed', { ...props, created: result.created, autoConfirmed: autoConfirmedCount })
             return { created: result.created, skipped: false, skippedCount: result.skipped, autoConfirmedCount }
         } catch (error) {
@@ -655,6 +821,17 @@ export class PluggyService implements IPluggyUseCase {
             throw error
         } finally {
             await this.pluggyRepository.releaseSyncLock(connection.id, now)
+        }
+    }
+
+    // Investimentos nunca derrubam o sync das transações.
+    private async syncInvestmentsSafe(userId: string, connection: PluggyConnectionWithItems, client: PluggyClient): Promise<void> {
+        if (!this.investmentService) return
+        try {
+            const items = connection.items.filter((item) => item.bankStatus !== ITEM_DELETED_STATUS)
+            await this.investmentService.syncInvestments(userId, client, items)
+        } catch (error: any) {
+            console.error('[pluggy.sync] investimentos falharam:', error?.message ?? error)
         }
     }
 
@@ -723,6 +900,9 @@ export class PluggyService implements IPluggyUseCase {
 
         for (const item of connection.items) {
             if (item.accountMappings.length === 0) continue
+            // Apagado na Pluggy: buscar transações daria 404 e derrubaria o sync
+            // dos outros bancos. A tela mostra o item como desconectado.
+            if (item.bankStatus === ITEM_DELETED_STATUS) continue
 
             // Já sincronizou antes: só busca desde a última vez (com folga de
             // reconciliação). Primeira vez: respeita o corte escolhido pra esse

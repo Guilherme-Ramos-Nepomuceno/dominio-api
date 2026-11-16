@@ -9,11 +9,15 @@ import { INotificationUseCase, IPushSender, IPushUseCase, NotificationRunResult,
 import { normalizeNotificationPrefs } from '../utils/notification-prefs'
 import { getPeriodKeyForDate, getPlanPeriod, todayInSaoPaulo, addDays, daysInclusive, parseISODate, toISODate, TIME_ZONE } from '../utils/plan-period'
 import { IPluggyRepository } from '../types/protocols/pluggy-repository.protocol'
+import { BANK_CONNECTION_KIND, BANK_CONSENT_KIND, healthNotice } from '../utils/pluggy-item-health'
 
 // Aviso de lançamentos do banco: no máximo um por dia, e fora do teto semanal
 // dos avisos do plano — é informação que a pessoa pediu ao conectar o banco,
 // não um empurrão nosso.
 export const BANK_TRANSACTIONS_KIND = 'BANK_TRANSACTIONS'
+// Avisos sobre o banco não contam no teto semanal: ou a pessoa pediu
+// (lançamentos novos), ou é a conexão dela parando (ADR-026).
+const OUTSIDE_WEEKLY_CAP_KINDS = [BANK_TRANSACTIONS_KIND, BANK_CONNECTION_KIND, BANK_CONSENT_KIND]
 
 // No máximo isso por pessoa por semana (contando todos os tipos) — aviso
 // demais vira ruído e a pessoa desliga tudo.
@@ -82,6 +86,7 @@ export class NotificationService implements INotificationUseCase {
                 usersEvaluated++
                 sent += await this.evaluateUser(userId, now)
                 if (await this.notifyBankTransactions(userId, now)) sent++
+                sent += await this.notifyBankHealth(userId, now)
             } catch (error: any) {
                 // Um usuário com dado inesperado não pode travar o job inteiro.
                 console.error(`[notifications] falha avaliando usuário ${userId}:`, error?.message ?? error)
@@ -146,7 +151,7 @@ export class NotificationService implements INotificationUseCase {
         // Teto semanal: conta tudo que já foi enviado desde o início da semana
         // de calendário configurada.
         const weekStart = addDays(today, -((today.getDay() - firstDayOfWeek + 7) % 7))
-        let sentThisWeek = await this.pushRepository.countLogsSince(userId, weekStart, [BANK_TRANSACTIONS_KIND])
+        let sentThisWeek = await this.pushRepository.countLogsSince(userId, weekStart, OUTSIDE_WEEKLY_CAP_KINDS)
         let sent = 0
 
         for (const candidate of candidates) {
@@ -208,5 +213,33 @@ export class NotificationService implements INotificationUseCase {
         }
         await this.pluggyRepository.clearBankNotifyPending(connection.id)
         return true
+    }
+
+    // Conexão quebrada: no máximo um lembrete por semana por banco.
+    // Autorização vencendo: um aviso com 30 dias e outro com 7. Só olha banco
+    // com conta ligada (um item solto, nunca usado, não vale um push).
+    async notifyBankHealth(userId: string, now: Date = new Date()): Promise<number> {
+        if (!this.pluggyRepository || !this.sender.isConfigured() || this.isQuietHour(now)) return 0
+
+        const settings = await this.settingRepository.findByUserId(userId)
+        if (!normalizeNotificationPrefs(settings?.notificationPrefs).bankConnection) return 0
+
+        const items = await this.pluggyRepository.findItemsWithCardsByUserId(userId)
+        let sent = 0
+        for (const item of items) {
+            if (item.accountMappings.length === 0) continue
+            const notice = healthNotice(item, item.accountMappings[0]?.card.name ?? null, now)
+            if (!notice) continue
+
+            const registered = await this.pushRepository.tryCreateLog(userId, notice.kind, notice.periodKey, now)
+            if (!registered) continue
+            const delivered = await this.pushService.sendToUser(userId, { title: notice.title, body: notice.body, url: '/bank-sync' }, now)
+            if (delivered === 0) {
+                await this.pushRepository.deleteLog(userId, notice.kind, notice.periodKey)
+                continue
+            }
+            sent++
+        }
+        return sent
     }
 }

@@ -70,6 +70,9 @@ import {
     GetPluggyPendingCountController,
     CreatePluggyConnectTokenController,
     PluggyWebhookController,
+    RemovePluggyItemController,
+    ListPluggyInvestmentsController,
+    LinkPluggyInvestmentController,
 } from '../controllers/pluggy.controller'
 
 // Auth
@@ -237,3 +240,6 @@ container.register(TOKENS.ConfirmPluggyPendingController, { useClass: ConfirmPlu
 container.register(TOKENS.GetPluggyPendingCountController, { useClass: GetPluggyPendingCountController })
 container.register(TOKENS.CreatePluggyConnectTokenController, { useClass: CreatePluggyConnectTokenController })
 container.register(TOKENS.PluggyWebhookController, { useClass: PluggyWebhookController })
+container.register(TOKENS.RemovePluggyItemController, { useClass: RemovePluggyItemController })
+container.register(TOKENS.ListPluggyInvestmentsController, { useClass: ListPluggyInvestmentsController })
+container.register(TOKENS.LinkPluggyInvestmentController, { useClass: LinkPluggyInvestmentController })

@@ -121,14 +121,14 @@ model User {
 }
 
 model Family {
-  id        String   @id @default(cuid())
-  name      String
+  id              String             @id @default(cuid())
+  name            String
   // Como o casal divide as contas fixas marcadas "do casal": TOGETHER (tudo
   // junto, o que sobra é dividido igual), PROPORTIONAL (cada um paga na
   // proporção da renda) ou HALF (meio a meio).
-  coupleSplitMode String @default("TOGETHER")
+  coupleSplitMode String             @default("TOGETHER")
   settlements     CoupleSettlement[]
-  createdAt DateTime @default(now())
+  createdAt       DateTime           @default(now())
 
   users   User[]
   invites FamilyInvite[]
@@ -282,12 +282,12 @@ model Category {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  transactions     Transaction[] @relation("TransactionCategory")
-  refundedTransactions Transaction[] @relation("RefundCategory")
-  monthPlanEntries MonthPlanCategory[]
-  rules            CategoryRule[]
-  pluggyMappings   PluggyCategoryMap[]
-  wishes           Wish[]
+  transactions         Transaction[]       @relation("TransactionCategory")
+  refundedTransactions Transaction[]       @relation("RefundCategory")
+  monthPlanEntries     MonthPlanCategory[]
+  rules                CategoryRule[]
+  pluggyMappings       PluggyCategoryMap[]
+  wishes               Wish[]
 
   @@index([userId])
   @@index([userId, type])
@@ -341,20 +341,20 @@ model Transaction {
   // atrito) e categorizado depois, pela caixa de entrada. onDelete Restrict
   // explícito pra manter a FK como já está no banco (a exclusão de categoria
   // com transações continua bloqueada no CategoryService).
-  categoryId    String?
-  category      Category?      @relation("TransactionCategory", fields: [categoryId], references: [id], onDelete: Restrict)
+  categoryId       String?
+  category         Category?      @relation("TransactionCategory", fields: [categoryId], references: [id], onDelete: Restrict)
   // Estorno: de qual categoria ele desconta (a da compra estornada). Nulo =
   // desconta no próprio balde "Estorno".
   refundCategoryId String?
-  refundCategory   Category?     @relation("RefundCategory", fields: [refundCategoryId], references: [id], onDelete: SetNull)
-  cardId        String?
-  card          Card?          @relation(fields: [cardId], references: [id])
-  paymentMethod PaymentMethod?
+  refundCategory   Category?      @relation("RefundCategory", fields: [refundCategoryId], references: [id], onDelete: SetNull)
+  cardId           String?
+  card             Card?          @relation(fields: [cardId], references: [id])
+  paymentMethod    PaymentMethod?
   // Fatura em que essa transação (lado crédito) efetivamente entra — atribuída
   // na criação, e ajustável depois via "mover para fatura seguinte/anterior".
   // Nula em transações antigas (de antes dessa feature) e em débito/dinheiro.
-  invoiceId     String?
-  invoice       Invoice?       @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  invoiceId        String?
+  invoice          Invoice?       @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
 
   // Pendência: lançamentos do banco que a pessoa já disse que NÃO são o
   // pagamento dela ("Não é" na tela de pendentes) — não sugere de novo.
@@ -406,6 +406,10 @@ model SavingsGoal {
   cardId String
   card   Card   @relation(fields: [cardId], references: [id])
 
+  // Investimentos do banco ligados a essa reserva — com algum, o
+  // currentAmount vira a soma do saldo deles a cada sync.
+  pluggyInvestments PluggyInvestment[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -441,6 +445,10 @@ model PluggyConnection {
   // Pluggy repete em cada chamada; aqui fica só o hash (sha256) dele.
   webhookId         String?
   webhookSecretHash String?
+  // Evento assinado no webhook. Nulo = registro antigo, só `item/updated`;
+  // o próximo sync troca para `all` (erro de conexão, item apagado e
+  // transações apagadas/alteradas chegam pelo mesmo webhook). Ver ADR-026.
+  webhookEvent      String?
 
   // Um sync vindo do webhook trouxe pendências novas e o push ainda não saiu
   // (ex: chegou de madrugada). O job de notificações avisa depois e limpa.
@@ -465,7 +473,52 @@ model PluggyItem {
   syncFromDate DateTime?
   createdAt    DateTime  @default(now())
 
+  // Saúde da conexão com o banco, como a Pluggy vê (Item.status,
+  // executionStatus, error.code, consentExpiresAt). Atualizada a cada sync e
+  // pelos webhooks de erro. `DELETED` é nosso: o item sumiu da Pluggy (a
+  // pessoa apagou no MeuPluggy). Ver utils/pluggy-item-health.ts.
+  bankStatus          String?
+  bankExecutionStatus String?
+  bankErrorCode       String?
+  consentExpiresAt    DateTime?
+  bankUpdatedAt       DateTime? // última vez que o banco atualizou de fato (Item.lastUpdatedAt)
+  healthCheckedAt     DateTime?
+
+  investments PluggyInvestment[]
+
   @@index([connectionId])
+}
+
+// Investimento visto no banco (Open Finance: CDB, LCI, Tesouro, fundos...),
+// atualizado a cada sync. Ligado a uma reserva, o saldo dela passa a ser a
+// soma do saldo desses investimentos — atualizado sozinho, com rendimento.
+model PluggyInvestment {
+  id     String     @id @default(cuid())
+  itemId String
+  item   PluggyItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  pluggyInvestmentId String    @unique
+  name               String
+  type               String // FIXED_INCOME | SECURITY | MUTUAL_FUND | EQUITY | ETF | COE | OTHER
+  subtype            String? // CDB, LCI, LCA, TREASURY...
+  issuer             String?
+  balance            Decimal   @db.Decimal(14, 2) // valor bruto atual
+  amountOriginal     Decimal?  @db.Decimal(14, 2) // quanto foi aplicado
+  status             String? // ACTIVE | PENDING | TOTAL_WITHDRAWAL
+  rate               Float? // ex: 90 (com rateType CDI = 90% do CDI)
+  rateType           String?
+  fixedAnnualRate    Float?
+  dueDate            DateTime?
+  bankUpdatedAt      DateTime?
+
+  savingsGoalId String?
+  savingsGoal   SavingsGoal? @relation(fields: [savingsGoalId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([itemId])
+  @@index([savingsGoalId])
 }
 
 model PluggyAccountMapping {

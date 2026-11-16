@@ -351,6 +351,9 @@ const confirmPluggyPendingController = container.resolve(TOKENS.ConfirmPluggyPen
 const getPluggyPendingCountController = container.resolve(TOKENS.GetPluggyPendingCountController) as Controller
 const createPluggyConnectTokenController = container.resolve(TOKENS.CreatePluggyConnectTokenController) as Controller
 const pluggyWebhookController = container.resolve(TOKENS.PluggyWebhookController) as Controller
+const removePluggyItemController = container.resolve(TOKENS.RemovePluggyItemController) as Controller
+const listPluggyInvestmentsController = container.resolve(TOKENS.ListPluggyInvestmentsController) as Controller
+const linkPluggyInvestmentController = container.resolve(TOKENS.LinkPluggyInvestmentController) as Controller
 
 routes.get('/pluggy/connection', auth, route(getPluggyConnectionController))
 routes.post('/pluggy/connection', auth, route(saveCredentialsController))
@@ -359,6 +362,9 @@ routes.post('/pluggy/connect-token', auth, route(createPluggyConnectTokenControl
 routes.post('/webhooks/pluggy/:connectionId', route(pluggyWebhookController))
 routes.post('/pluggy/items', auth, route(addPluggyItemController))
 routes.patch('/pluggy/items/:itemId', auth, route(updatePluggyItemController))
+routes.delete('/pluggy/items/:itemId', auth, route(removePluggyItemController))
+routes.get('/pluggy/investments', auth, route(listPluggyInvestmentsController))
+routes.patch('/pluggy/investments/:id', auth, route(linkPluggyInvestmentController))
 routes.get('/pluggy/items/:itemId/accounts', auth, route(listPluggyAccountsController))
 routes.post('/pluggy/items/:itemId/accounts/map', auth, route(mapPluggyAccountController))
 routes.post('/pluggy/sync', auth, route(syncPluggyController))

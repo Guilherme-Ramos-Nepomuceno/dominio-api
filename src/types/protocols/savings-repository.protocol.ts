@@ -1,6 +1,6 @@
 import { Prisma, SavingsGoal, Card } from '@prisma/client'
 
-export type SavingsWithCard = SavingsGoal & { card: Card }
+export type SavingsWithCard = SavingsGoal & { card: Card; pluggyInvestments?: { id: string; name: string }[] }
 
 export interface ISavingsRepository {
     create(data: Prisma.SavingsGoalUncheckedCreateInput): Promise<SavingsWithCard>

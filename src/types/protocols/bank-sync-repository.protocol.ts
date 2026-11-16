@@ -62,7 +62,15 @@ export interface IBankSyncRepository {
     // Total aguardando revisão (fila da Pluggy) por fatura do banco.
     sumPendingByBillId(billId: string): Promise<number>
     // Registrado numa fatura: despesas − estornos (sem transferência/pagamento
-    // de fatura, que são `excludedFromTotals`), sem canceladas.
+    // de fatura, que são `excludedFromTotals`), sem canceladas. Só o que veio
+    // do banco (com externalId): em cartão ligado ao banco, lançamento manual
+    // não entra na conta da fatura (evita somar duas vezes a mesma compra).
     sumRegisteredByInvoiceId(invoiceId: string): Promise<number>
+    // Despesas lançadas à mão (sem externalId) numa fatura — mostradas como
+    // "fora do total" em cartão ligado ao banco.
+    sumManualByInvoiceId(invoiceId: string): Promise<number>
+    // Fatura aberta (o banco ainda não mandou como fatura): o que está na
+    // fila de revisão desse cartão desde o início do ciclo.
+    sumPendingForOpenCycle(cardId: string, billId: string | null, cycleStart: Date): Promise<number>
     cardHasBankCredit(cardId: string): Promise<boolean>
 }

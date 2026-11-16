@@ -101,6 +101,9 @@ export interface PluggyPendingRowDTO {
     matchedManualTransactionId?: string
     matchedManualTransactionDescription?: string
     matchedManualTransactionDate?: string
+    // PENDING: a transação existente é uma conta das pendências e esta linha
+    // parece ser o pagamento dela — Sim dá baixa na pendência.
+    matchedManualTransactionStatus?: 'PENDING' | 'PAID'
     duplicateDecision?: 'YES' | 'NO'
 }
 

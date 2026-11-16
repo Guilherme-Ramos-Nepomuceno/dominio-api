@@ -50,4 +50,19 @@ export interface IPluggyBankSyncUseCase {
     getCardBankData(cardIds: string[]): Promise<Map<string, CardBankDTO>>
     getInvoiceBankSummary(invoice: { id: string; pluggyBillId: string | null; bankTotal: unknown; bankPaidAmount: unknown; bankMinimumPayment: unknown; bankPaid: boolean; bankSyncedAt: Date | null }): Promise<InvoiceBankSummaryDTO | null>
     cardHasBankCredit(cardId: string): Promise<boolean>
+    getOpenInvoice(cardId: string, bankLinked: boolean, now?: Date): Promise<OpenInvoiceDTO | null>
+}
+
+// Fatura aberta do cartão (a que recebe as compras de hoje) e quanto ela soma
+// até agora — é o que a pessoa vai pagar no próximo vencimento.
+export interface OpenInvoiceDTO {
+    year: number
+    month: number
+    closingDate: string // AAAA-MM-DD
+    dueDate: string // AAAA-MM-DD
+    total: number
+    registered: number
+    awaitingReview: number
+    // Cartão ligado ao banco: lançamentos manuais nessa fatura, fora do total.
+    manualExcluded: number
 }

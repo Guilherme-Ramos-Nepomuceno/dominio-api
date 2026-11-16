@@ -16,7 +16,7 @@ function normalize(text: string): string {
 // que apareceriam como substring de várias coisas sem relação.
 const MIN_MATCH_LENGTH = 4
 
-function descriptionsLooselyMatch(a: string, b: string): boolean {
+export function descriptionsLooselyMatch(a: string, b: string): boolean {
     const na = normalize(a)
     const nb = normalize(b)
     if (na.length < MIN_MATCH_LENGTH || nb.length < MIN_MATCH_LENGTH) return false

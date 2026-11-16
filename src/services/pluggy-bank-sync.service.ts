@@ -9,6 +9,7 @@ import {
     CardBankDTO,
     InvoiceBankSummaryDTO,
     IPluggyBankSyncUseCase,
+    OpenInvoiceDTO,
 } from '../types/usecases/pluggy-bank-sync.usecase'
 import { pluggyAmountInAccountCurrency } from '../utils/pluggy-amount'
 import { BankBill, assignBillMonths, bankDateToLocal, billClosingDate, billPaidAmount, latestBillDays, paidBillIds } from '../utils/pluggy-bills'
@@ -223,5 +224,33 @@ export class PluggyBankSyncService implements IPluggyBankSyncUseCase {
 
     async cardHasBankCredit(cardId: string) {
         return this.repository.cardHasBankCredit(cardId)
+    }
+
+    // Fatura aberta = a que recebe uma compra feita hoje. Ligado ao banco: só
+    // conta o que veio do banco (registrado + fila de revisão do ciclo); o que
+    // foi lançado à mão fica de fora e é informado à parte.
+    async getOpenInvoice(cardId: string, bankLinked: boolean, now: Date = new Date()): Promise<OpenInvoiceDTO | null> {
+        const invoice = await this.invoiceService.resolveInvoiceForDate(cardId, now)
+        if (!invoice) return null
+
+        const registered = round2(await this.repository.sumRegisteredByInvoiceId(invoice.id))
+        const manual = round2(await this.repository.sumManualByInvoiceId(invoice.id))
+        let awaitingReview = 0
+        if (bankLinked) {
+            const cycleStart = new Date(invoice.closingDate)
+            cycleStart.setMonth(cycleStart.getMonth() - 1)
+            awaitingReview = round2(await this.repository.sumPendingForOpenCycle(cardId, invoice.pluggyBillId, cycleStart))
+        }
+
+        return {
+            year: invoice.year,
+            month: invoice.month,
+            closingDate: localDateKey(invoice.closingDate),
+            dueDate: localDateKey(invoice.dueDate),
+            total: round2(registered + awaitingReview + (bankLinked ? 0 : manual)),
+            registered: bankLinked ? registered : round2(registered + manual),
+            awaitingReview,
+            manualExcluded: bankLinked ? manual : 0,
+        }
     }
 }

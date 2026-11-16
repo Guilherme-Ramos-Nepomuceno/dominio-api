@@ -37,7 +37,7 @@ export interface ITransactionRepository {
     findAllForCouple(coupleUserId: string, personalUserIds: string[], filters: Omit<TransactionFilters, 'userId'>): Promise<TransactionWithDetails[]>
     findById(id: string): Promise<TransactionWithDetails | null>
     // Só descrição e data de várias transações numa consulta (revisão da Pluggy).
-    findSummariesByIds(ids: string[]): Promise<Array<{ id: string; description: string; date: Date }>>
+    findSummariesByIds(ids: string[]): Promise<Array<{ id: string; description: string; date: Date; status: 'PENDING' | 'PAID' | 'CANCELLED' }>>
     findByParentId(parentId: string): Promise<TransactionWithDetails[]>
     findPendingByUserId(userId: string): Promise<TransactionWithDetails[]>
     findByCardAndMonth(cardId: string, userId: string): Promise<TransactionWithDetails[]>
@@ -107,4 +107,45 @@ export interface ITransactionRepository {
         date: Date,
         toleranceDays: number,
     ): Promise<{ id: string; description: string; date: Date } | null>
+    // "Essa pendência já foi paga?" (ver utils/pending-payment-match.ts).
+    // Contas a pagar/receber em aberto entre as datas — fora o lado crédito
+    // (fatura de cartão, que tem outra conciliação).
+    findPendingBillsForMatching(userId: string, from: Date, to: Date): Promise<PendingBillForMatching[]>
+    // Lançamentos do banco já registrados que podem ser o pagamento de uma
+    // pendência: pagos, com externalId, avulsos (não são parcela/recorrência
+    // planejada no app) e que não são transferência/pagamento de fatura.
+    findBankPaymentCandidates(userId: string, from: Date, to: Date): Promise<BankPaymentCandidate[]>
+    // Dá baixa na pendência com os dados do lançamento do banco e apaga o
+    // lançamento (que vira a própria pendência paga) — tudo ou nada.
+    settlePendingWithBankTransaction(
+        pendingId: string,
+        bankTransactionId: string,
+        data: { amount: number; date: Date; cardId: string | null; paymentMethod: 'CREDIT' | 'DEBIT' | null; externalId: string; originalDescription: string | null; categoryId?: string },
+    ): Promise<void>
+    addDismissedPaymentMatch(pendingId: string, bankTransactionId: string): Promise<void>
+}
+
+export interface PendingBillForMatching {
+    id: string
+    description: string
+    amount: number
+    date: Date
+    type: 'INCOME' | 'EXPENSE'
+    cardId: string | null
+    categoryId: string | null
+    dismissedPaymentMatchIds: string[]
+}
+
+export interface BankPaymentCandidate {
+    id: string
+    description: string
+    originalDescription: string | null
+    amount: number
+    date: Date
+    type: 'INCOME' | 'EXPENSE'
+    cardId: string | null
+    cardName: string | null
+    paymentMethod: 'CREDIT' | 'DEBIT' | null
+    externalId: string
+    categoryId: string | null
 }

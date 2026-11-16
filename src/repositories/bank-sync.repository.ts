@@ -114,9 +114,32 @@ export class BankSyncRepository implements IBankSyncRepository {
         return rows.reduce((sum, r) => sum + (r.type === 'EXPENSE' ? 1 : -1) * Number(r.amount), 0)
     }
 
+    async sumManualByInvoiceId(invoiceId: string) {
+        const result = await prisma.transaction.aggregate({
+            where: { invoiceId, status: { not: 'CANCELLED' }, type: 'EXPENSE', externalId: null },
+            _sum: { amount: true },
+        })
+        return Number(result._sum.amount ?? 0)
+    }
+
+    async sumPendingForOpenCycle(cardId: string, billId: string | null, cycleStart: Date) {
+        const rows = await prisma.pluggyPendingTransaction.findMany({
+            where: {
+                include: true,
+                accountMapping: { cardId, OR: [{ paymentMethod: 'CREDIT' }, { accountType: 'CREDIT' }] },
+                OR: [
+                    ...(billId ? [{ pluggyBillId: billId }] : []),
+                    { pluggyBillId: null, date: { gte: cycleStart } },
+                ],
+            },
+            select: { amount: true, type: true },
+        })
+        return rows.reduce((sum, r) => sum + (r.type === 'EXPENSE' ? 1 : -1) * Number(r.amount), 0)
+    }
+
     async sumRegisteredByInvoiceId(invoiceId: string) {
         const rows = await prisma.transaction.findMany({
-            where: { invoiceId, status: { not: 'CANCELLED' } },
+            where: { invoiceId, status: { not: 'CANCELLED' }, externalId: { not: null } },
             select: { amount: true, type: true, description: true, originalDescription: true, category: { select: { excludedFromTotals: true } } },
         })
         return rows.reduce((sum, r) => {

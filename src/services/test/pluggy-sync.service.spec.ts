@@ -59,7 +59,7 @@ describe('PluggyService.sync', () => {
             deletePendingByExternalIds: vi.fn(),
             updatePending: vi.fn(),
         }
-        transactionRepository = { findAll: vi.fn().mockResolvedValue([]) }
+        transactionRepository = { findAll: vi.fn().mockResolvedValue([]), findPendingBillsForMatching: vi.fn().mockResolvedValue([]) }
         categoryRepository = {
             findAll: vi.fn().mockResolvedValue([]),
             create: vi.fn().mockImplementation(async (data: any) => ({ id: `cat-${data.type}`, ...data })),
@@ -166,6 +166,46 @@ describe('PluggyService.sync', () => {
 
         expect(refundService.ensureRefundCategory).not.toHaveBeenCalled()
         expect(pluggyRepository.upsertPendingTransaction).toHaveBeenCalledWith(expect.objectContaining({ externalId: 'pix', categoryId: null }))
+    })
+
+    it('débito na conta que é o pagamento de uma pendência pergunta se é ela (Produto caixa × PREV CAIXA)', async () => {
+        fetchAllTransactions.mockResolvedValueOnce([
+            { id: 'prev', date: '2026-11-09T12:00:00.000Z', description: 'PREV CAIXA', amount: -150, currencyCode: 'BRL', type: 'DEBIT', category: 'Insurance' },
+        ])
+        transactionRepository.findExistingExternalIds = vi.fn().mockResolvedValue([])
+        transactionRepository.findManualTransferDuplicate = vi.fn().mockResolvedValue(null)
+        transactionRepository.findPendingBillsForMatching = vi.fn().mockResolvedValue([
+            { id: 'bill-caixa', description: 'Produto caixa', amount: 150, date: new Date(2026, 10, 9, 12), type: 'EXPENSE', cardId: 'card-1', categoryId: null, dismissedPaymentMatchIds: [] },
+            { id: 'bill-outro', description: 'Condomínio', amount: 150, date: new Date(2026, 10, 9, 12), type: 'EXPENSE', cardId: 'card-outro', categoryId: null, dismissedPaymentMatchIds: [] },
+        ])
+        pluggyRepository.findExistingPendingExternalIds = vi.fn().mockResolvedValue([])
+        pluggyRepository.upsertPendingTransaction = vi.fn().mockResolvedValue({})
+        ;(sut as any).categorizationService = { suggestMany: vi.fn().mockResolvedValue([{ suggestion: null, suggestedDescription: null }]), recordRuleHits: vi.fn() }
+
+        await sut.sync('user-1')
+
+        expect(pluggyRepository.upsertPendingTransaction).toHaveBeenCalledWith(expect.objectContaining({ externalId: 'prev', matchedManualTransactionId: 'bill-caixa' }))
+    })
+
+    it('compra no cartão de crédito nunca é sugerida como pagamento de pendência', async () => {
+        pluggyRepository.findConnectionByUserId.mockResolvedValue(connection({
+            items: [{ id: 'item-1', pluggyItemId: 'p', lastSyncedAt: null, syncFromDate: null, accountMappings: [{ id: 'map-c', pluggyAccountId: 'acc-c', cardId: 'card-1', paymentMethod: 'CREDIT' }] }],
+        }))
+        fetchAllTransactions.mockResolvedValueOnce([
+            { id: 'compra', date: '2026-11-09T12:00:00.000Z', description: 'PREV CAIXA', amount: 150, currencyCode: 'BRL', type: 'DEBIT', category: 'Insurance' },
+        ])
+        transactionRepository.findExistingExternalIds = vi.fn().mockResolvedValue([])
+        transactionRepository.findManualTransferDuplicate = vi.fn().mockResolvedValue(null)
+        transactionRepository.findPendingBillsForMatching = vi.fn().mockResolvedValue([
+            { id: 'bill-caixa', description: 'Produto caixa', amount: 150, date: new Date(2026, 10, 9, 12), type: 'EXPENSE', cardId: 'card-1', categoryId: null, dismissedPaymentMatchIds: [] },
+        ])
+        pluggyRepository.findExistingPendingExternalIds = vi.fn().mockResolvedValue([])
+        pluggyRepository.upsertPendingTransaction = vi.fn().mockResolvedValue({})
+        ;(sut as any).categorizationService = { suggestMany: vi.fn().mockResolvedValue([{ suggestion: null, suggestedDescription: null }]), recordRuleHits: vi.fn() }
+
+        await sut.sync('user-1')
+
+        expect(pluggyRepository.upsertPendingTransaction).toHaveBeenCalledWith(expect.objectContaining({ externalId: 'compra', matchedManualTransactionId: undefined }))
     })
 
     it('sincroniza o banco (saldo/fatura) de cada conta e dá baixa nas faturas pagas no fim', async () => {

@@ -11,6 +11,7 @@ export interface IInvoiceUseCase {
     getOrCreateInvoice(userId: string, cardId: string, year: number, month: number): Promise<Invoice>
     getInvoiceWithBank(userId: string, cardId: string, year: number, month: number): Promise<Invoice & { bank: InvoiceBankSummaryDTO | null }>
     resolveInvoiceIdForDate(cardId: string, date: Date): Promise<string | undefined>
+    resolveInvoiceForDate(cardId: string, date: Date): Promise<Invoice | undefined>
     updateInvoice(userId: string, cardId: string, year: number, month: number, data: UpdateInvoiceDTO): Promise<Invoice>
     moveTransactionInvoice(userId: string, transactionId: string, direction: 'next' | 'previous'): Promise<TransactionWithDetails>
 }

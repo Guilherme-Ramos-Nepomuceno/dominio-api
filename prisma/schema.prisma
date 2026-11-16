@@ -356,6 +356,10 @@ model Transaction {
   invoiceId     String?
   invoice       Invoice?       @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
 
+  // Pendência: lançamentos do banco que a pessoa já disse que NÃO são o
+  // pagamento dela ("Não é" na tela de pendentes) — não sugere de novo.
+  dismissedPaymentMatchIds String[] @default([])
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

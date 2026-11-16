@@ -162,6 +162,14 @@ routes.get('/transactions/inbox', auth, route(getInboxController))
 routes.get('/transactions/inbox/count', auth, route(getInboxCountController))
 routes.post('/transactions/categorize', auth, route(categorizeTransactionsController))
 
+// Pendência já paga pelo banco ("parece que você já pagou") — antes de /transactions/:id.
+const listPendingPaymentMatchesController = container.resolve(TOKENS.ListPendingPaymentMatchesController) as Controller
+const settlePendingWithPaymentController = container.resolve(TOKENS.SettlePendingWithPaymentController) as Controller
+const dismissPendingPaymentMatchController = container.resolve(TOKENS.DismissPendingPaymentMatchController) as Controller
+routes.get('/transactions/pending/payment-matches', auth, route(listPendingPaymentMatchesController))
+routes.post('/transactions/:id/settle-with-payment', auth, route(settlePendingWithPaymentController))
+routes.post('/transactions/:id/dismiss-payment-match', auth, route(dismissPendingPaymentMatchController))
+
 routes.get('/transactions', auth, route(listTransactionsController))
 routes.get('/transactions/:id', auth, route(getTransactionController))
 routes.post('/transactions', auth, route(createTransactionController))

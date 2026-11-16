@@ -1,7 +1,7 @@
 import { injectable } from 'tsyringe'
 import { prisma } from '../config/prisma'
 import { Prisma, CategorizedBy } from '@prisma/client'
-import { ITransactionRepository, TransactionFilters } from '../types/protocols/transaction-repository.protocol'
+import { ITransactionRepository, TransactionFilters, PendingBillForMatching, BankPaymentCandidate } from '../types/protocols/transaction-repository.protocol'
 
 @injectable()
 export class TransactionRepository implements ITransactionRepository {
@@ -69,7 +69,7 @@ export class TransactionRepository implements ITransactionRepository {
         if (ids.length === 0) return []
         return prisma.transaction.findMany({
             where: { id: { in: ids } },
-            select: { id: true, description: true, date: true },
+            select: { id: true, description: true, date: true, status: true },
         })
     }
 
@@ -335,6 +335,74 @@ export class TransactionRepository implements ITransactionRepository {
                 category: { excludedFromTotals: true },
             },
             select: { id: true, description: true, date: true },
+        })
+    }
+
+    async findPendingBillsForMatching(userId: string, from: Date, to: Date): Promise<PendingBillForMatching[]> {
+        const rows = await prisma.transaction.findMany({
+            where: {
+                userId,
+                status: 'PENDING',
+                date: { gte: from, lte: to },
+                invoiceId: null,
+                OR: [{ paymentMethod: null }, { paymentMethod: 'DEBIT' }],
+            },
+            select: { id: true, description: true, amount: true, date: true, type: true, cardId: true, categoryId: true, dismissedPaymentMatchIds: true, card: { select: { hasCredit: true, hasDebit: true } } },
+        })
+        return rows
+            // Cartão só-crédito: tudo nele é fatura, não conta a pagar avulsa.
+            .filter((r) => !(r.card?.hasCredit && !r.card.hasDebit))
+            .map(({ card: _card, ...r }) => ({ ...r, amount: Number(r.amount) }))
+    }
+
+    async findBankPaymentCandidates(userId: string, from: Date, to: Date): Promise<BankPaymentCandidate[]> {
+        const rows = await prisma.transaction.findMany({
+            where: {
+                userId,
+                status: 'PAID',
+                externalId: { not: null },
+                date: { gte: from, lte: to },
+                invoiceId: null,
+                parentId: null,
+                recurrence: 'NONE',
+                AND: [
+                    { OR: [{ paymentMethod: null }, { paymentMethod: 'DEBIT' }] },
+                    { OR: [{ categoryId: null }, { category: { excludedFromTotals: false } }] },
+                ],
+            },
+            select: {
+                id: true, description: true, originalDescription: true, amount: true, date: true, type: true,
+                cardId: true, paymentMethod: true, externalId: true, categoryId: true, card: { select: { name: true } },
+            },
+        })
+        return rows.map(({ card, ...r }) => ({ ...r, amount: Number(r.amount), externalId: r.externalId!, cardName: card?.name ?? null }))
+    }
+
+    async settlePendingWithBankTransaction(
+        pendingId: string,
+        bankTransactionId: string,
+        data: { amount: number; date: Date; cardId: string | null; paymentMethod: 'CREDIT' | 'DEBIT' | null; externalId: string; originalDescription: string | null; categoryId?: string },
+    ) {
+        const { categoryId, ...rest } = data
+        // Apaga antes de gravar: externalId é único por pessoa.
+        await prisma.$transaction([
+            prisma.transaction.delete({ where: { id: bankTransactionId } }),
+            prisma.transaction.update({
+                where: { id: pendingId },
+                data: {
+                    ...rest,
+                    status: 'PAID',
+                    dismissedPaymentMatchIds: [],
+                    ...(categoryId ? { categoryId, categorizedBy: 'MANUAL' as CategorizedBy, categorizedAt: new Date() } : {}),
+                },
+            }),
+        ])
+    }
+
+    async addDismissedPaymentMatch(pendingId: string, bankTransactionId: string) {
+        await prisma.transaction.update({
+            where: { id: pendingId },
+            data: { dismissedPaymentMatchIds: { push: bankTransactionId } },
         })
     }
 }

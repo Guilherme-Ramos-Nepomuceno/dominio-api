@@ -8,6 +8,7 @@ import { ListCategoriesController, GetCategoryController, CreateCategoryControll
 import { ListTransactionsController, GetTransactionController, CreateTransactionController, UpdateTransactionController, DeleteTransactionController, DeleteAllTransactionsController, MarkAsPaidController, CancelTransactionController, CancelRecurrenceController, PayFullInvoiceController, PayPartialInvoiceController, GetPendingController, TransferController, TransferToFamilyMemberController, CreateTransactionForFamilyMemberController } from '../controllers/transaction.controller'
 import { PreviewImportController, ConfirmImportController } from '../controllers/transaction-import.controller'
 import { GetInboxController, GetInboxCountController, CategorizeTransactionsController } from '../controllers/inbox.controller'
+import { ListPendingPaymentMatchesController, SettlePendingWithPaymentController, DismissPendingPaymentMatchController } from '../controllers/pending-payment-match.controller'
 import { SuggestCategoryController } from '../controllers/categorization.controller'
 import { TrackEventController } from '../controllers/event.controller'
 import { GetAdminMeController, GetAdminMetricsController, GetAdminOverviewController, ListAdminEventsController } from '../controllers/admin.controller'
@@ -113,6 +114,9 @@ container.register(TOKENS.TransferToFamilyMemberController, { useClass: Transfer
 container.register(TOKENS.CreateTransactionForFamilyMemberController, { useClass: CreateTransactionForFamilyMemberController })
 container.register(TOKENS.MoveTransactionInvoiceController, { useClass: MoveTransactionInvoiceController })
 container.register(TOKENS.GetInboxController, { useClass: GetInboxController })
+container.register(TOKENS.ListPendingPaymentMatchesController, { useClass: ListPendingPaymentMatchesController })
+container.register(TOKENS.SettlePendingWithPaymentController, { useClass: SettlePendingWithPaymentController })
+container.register(TOKENS.DismissPendingPaymentMatchController, { useClass: DismissPendingPaymentMatchController })
 container.register(TOKENS.GetInboxCountController, { useClass: GetInboxCountController })
 container.register(TOKENS.CategorizeTransactionsController, { useClass: CategorizeTransactionsController })
 container.register(TOKENS.PreviewImportController, { useClass: PreviewImportController })

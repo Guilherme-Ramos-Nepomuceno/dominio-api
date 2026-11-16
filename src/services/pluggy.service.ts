@@ -35,6 +35,7 @@ import { IRefundUseCase } from './refund.service'
 import { looksLikeRefundDescription } from '../utils/refund'
 import { env } from '../config/env'
 import { PLUGGY_WEBHOOK_SECRET_HEADER, generateWebhookSecret, hashWebhookSecret, pluggyWebhookUrl } from '../utils/pluggy-webhook'
+import { findBestPendingForPayment } from '../utils/pending-payment-match'
 
 // Reconcilia transações que mudaram de status (ex: pendente -> efetivada)
 // desde a última sincronização — mesma folga recomendada pela doc da Pluggy.
@@ -47,7 +48,7 @@ const AUTO_SYNC_MIN_INTERVAL_MS = 6 * 60 * 60 * 1000
 // timeout) — ignorada em vez de travar o sync pra sempre.
 const SYNC_LOCK_STALE_MS = 30 * 60 * 1000
 
-function toPendingRowDTO(row: PluggyPendingWithMapping, manualMatch?: { description: string; date: Date } | null): PluggyPendingRowDTO {
+function toPendingRowDTO(row: PluggyPendingWithMapping, manualMatch?: { description: string; date: Date; status?: string } | null): PluggyPendingRowDTO {
     return {
         id: row.id,
         externalId: row.externalId,
@@ -75,6 +76,9 @@ function toPendingRowDTO(row: PluggyPendingWithMapping, manualMatch?: { descript
         matchedManualTransactionId: row.matchedManualTransactionId ?? undefined,
         matchedManualTransactionDescription: manualMatch?.description,
         matchedManualTransactionDate: manualMatch?.date.toISOString(),
+        // PENDING = é o pagamento de uma conta das pendências (Sim dá baixa
+        // nela); PAID = transferência já lançada na mão (Sim só vincula).
+        matchedManualTransactionStatus: manualMatch?.status === 'PENDING' ? 'PENDING' : manualMatch ? 'PAID' : undefined,
         duplicateDecision: row.duplicateDecision ?? undefined,
     }
 }
@@ -94,6 +98,7 @@ function categorizedByForPending(
 
 const INVOICE_MATCH_TOLERANCE = 0.02
 const MANUAL_DUPLICATE_TOLERANCE_DAYS = 3
+const DAY_MS = 24 * 60 * 60 * 1000
 
 // Só dígitos — CPF/CNPJ e número de conta vêm formatados de jeitos diferentes
 // dependendo de onde a Pluggy tira o dado (conta mapeada vs. paymentData de
@@ -703,6 +708,19 @@ export class PluggyService implements IPluggyUseCase {
         const familyUserIds = await this.getFamilyMemberUserIds(userId)
         const identityRegistry = buildIdentityRegistry(await this.pluggyRepository.findIdentityRegistry(familyUserIds))
 
+        // Contas a pagar/receber em aberto — uma linha do banco pode ser o
+        // pagamento de uma delas ("Produto caixa" pago como "PREV CAIXA").
+        // Cada pendência é sugerida pra uma linha só por sync.
+        // Falhar aqui só tira a sugestão, nunca o sync.
+        const syncNow = new Date()
+        let pendingBills: Awaited<ReturnType<ITransactionRepository['findPendingBillsForMatching']>> = []
+        try {
+            pendingBills = (await this.transactionRepository.findPendingBillsForMatching(userId, new Date(syncNow.getTime() - 150 * DAY_MS), new Date(syncNow.getTime() + 45 * DAY_MS))) ?? []
+        } catch (error: any) {
+            console.error('[pluggy.sync] falha buscando pendências para conciliar:', error?.message ?? error)
+        }
+        const suggestedPendingBillIds = new Set<string>()
+
         for (const item of connection.items) {
             if (item.accountMappings.length === 0) continue
 
@@ -849,7 +867,22 @@ export class PluggyService implements IPluggyUseCase {
                         new Date(t.date),
                         MANUAL_DUPLICATE_TOLERANCE_DAYS,
                     )
-                    const matchedManualTransactionId = manualMatch?.id
+                    let matchedManualTransactionId = manualMatch?.id
+
+                    // "Isso é o pagamento de uma conta das pendências?" — só na
+                    // conta (débito), quando nada mais explicou a linha (fatura,
+                    // transferência, já lançada). Mesma regra da tela de
+                    // pendentes: mesma conta + valor + data perto do vencimento.
+                    if (!matchedManualTransactionId && !matchedInvoiceCardId && !transferMatch && !isCreditAccount && pendingBills.length > 0) {
+                        const bill = findBestPendingForPayment(
+                            { id: t.id, description: rawDescription, originalDescription: null, amount: Math.abs(amount), date: new Date(t.date), type, cardId: mapping.cardId },
+                            pendingBills.filter((b) => !suggestedPendingBillIds.has(b.id)),
+                        )
+                        if (bill) {
+                            matchedManualTransactionId = bill.id
+                            suggestedPendingBillIds.add(bill.id)
+                        }
+                    }
 
                     if (existingPending.has(t.id)) {
                         // A fatura do banco só aparece na compra quando a fatura fecha.
@@ -1034,7 +1067,7 @@ export class PluggyService implements IPluggyUseCase {
     private async attachManualMatch(row: PluggyPendingWithMapping): Promise<PluggyPendingRowDTO> {
         if (!row.matchedManualTransactionId) return toPendingRowDTO(row)
         const tx = await this.transactionRepository.findById(row.matchedManualTransactionId)
-        return toPendingRowDTO(row, tx ? { description: tx.description, date: tx.date } : null)
+        return toPendingRowDTO(row, tx ? { description: tx.description, date: tx.date, status: tx.status } : null)
     }
 
     async listPending(userId: string): Promise<PluggyPendingRowDTO[]> {
@@ -1047,7 +1080,7 @@ export class PluggyService implements IPluggyUseCase {
         return rows.map((row) => {
             if (!row.matchedManualTransactionId) return toPendingRowDTO(row)
             const tx = matches.get(row.matchedManualTransactionId)
-            return toPendingRowDTO(row, tx ? { description: tx.description, date: tx.date } : null)
+            return toPendingRowDTO(row, tx ? { description: tx.description, date: tx.date, status: tx.status } : null)
         })
     }
 
@@ -1165,20 +1198,45 @@ export class PluggyService implements IPluggyUseCase {
         // Confirmadas como "já lancei isso na mão antes": só vincula o
         // externalId na transação manual existente, sem criar nada novo — evita
         // duplicar uma movimentação que já está no saldo/histórico.
+        // Se a existente for uma conta das pendências, "Sim" é dar baixa nela
+        // com os dados do banco. Se ela já foi resolvida de outro jeito nesse
+        // meio-tempo (paga com outro lançamento, apagada), a linha entra como
+        // lançamento novo, como se a pessoa tivesse dito "não".
         const duplicateLinkRows = allRows.filter(
             (r) => r.duplicateDecision === 'YES' && r.matchedManualTransactionId && !invoicePaymentRows.includes(r),
         )
+        const fallbackRows: PluggyPendingWithMapping[] = []
         for (const row of duplicateLinkRows) {
             try {
-                await this.transactionRepository.update(row.matchedManualTransactionId!, { externalId: row.externalId })
-                linkedCount++
+                const existing = await this.transactionRepository.findById(row.matchedManualTransactionId!)
+                const alreadyLinked = !!existing?.externalId && existing.externalId !== row.externalId
+                if (!existing || existing.userId !== userId || existing.status === 'CANCELLED' || alreadyLinked) {
+                    fallbackRows.push(row)
+                    continue
+                }
+                if (existing.status === 'PENDING') {
+                    await this.transactionRepository.update(existing.id, {
+                        status: 'PAID',
+                        amount: Number(row.amount),
+                        date: row.date,
+                        cardId: row.accountMapping.cardId,
+                        paymentMethod: row.accountMapping.paymentMethod ?? null,
+                        externalId: row.externalId,
+                        originalDescription: row.originalDescription,
+                        ...(!existing.categoryId && row.categoryId ? { categoryId: row.categoryId, categorizedBy: 'MANUAL' as CategorizedBy, categorizedAt: new Date() } : {}),
+                    })
+                    settledCount++
+                } else {
+                    await this.transactionRepository.update(existing.id, { externalId: row.externalId })
+                    linkedCount++
+                }
                 toDelete.push(row.id)
             } catch (error: any) {
-                rowErrors.push({ pendingId: row.id, message: error?.message ?? 'Não foi possível vincular a transferência já existente' })
+                rowErrors.push({ pendingId: row.id, message: error?.message ?? 'Não foi possível vincular a transação já existente' })
             }
         }
 
-        const rows = allRows.filter((r) => !invoicePaymentRows.includes(r) && !duplicateLinkRows.includes(r))
+        const rows = allRows.filter((r) => !invoicePaymentRows.includes(r) && (!duplicateLinkRows.includes(r) || fallbackRows.includes(r)))
 
         const groups = new Map<string, { cardId: string; paymentMethod?: 'CREDIT' | 'DEBIT'; rows: PluggyPendingWithMapping[] }>()
         for (const row of rows) {

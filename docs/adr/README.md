@@ -34,3 +34,4 @@ ADRs não são editados: uma decisão nova substitui a antiga num ADR novo, com 
 | [023](023-backend-como-fonte-dos-dados-padrao.md) | Backend como única fonte dos dados padrão | dominio-api |
 | [024](024-migrations-somente-aditivas.md) | Migrations somente aditivas | dominio-api |
 | [025](025-conexao-pluggy-pelo-widget-e-webhook.md) | Conexão da Pluggy pelo widget e aviso por webhook | dominio-api |
+| [027](027-fatura-aberta-e-pendencias-pagas-pelo-banco.md) | Fatura aberta como "a pagar" e pendências pagas pelo banco | dominio-api |

@@ -18,6 +18,8 @@ function makeRepository() {
         sumPendingByBillId: vi.fn(async () => 0),
         sumRegisteredByInvoiceId: vi.fn(async () => 0),
         cardHasBankCredit: vi.fn(async () => true),
+        sumManualByInvoiceId: vi.fn(async () => 0),
+        sumPendingForOpenCycle: vi.fn(async () => 0),
     }
 }
 
@@ -178,5 +180,43 @@ describe('PluggyBankSyncService', () => {
         expect(data.get('c')!.account!.balance).toBe(15.5)
         expect(data.get('c')!.credit).toMatchObject({ used: 222.21, limit: 950, available: 727.79 })
         expect(data.has('nunca')).toBe(false)
+    })
+
+    describe('getOpenInvoice', () => {
+        const openInvoice = { id: 'inv-dez', year: 2026, month: 12, closingDate: new Date(2026, 11, 1), dueDate: new Date(2026, 11, 8), pluggyBillId: null }
+
+        beforeEach(() => {
+            invoiceService.resolveInvoiceForDate = vi.fn(async () => openInvoice)
+        })
+
+        it('ligado ao banco: soma o que veio do banco e a fila do ciclo; manual fica de fora', async () => {
+            repository.sumRegisteredByInvoiceId.mockResolvedValue(718.38)
+            repository.sumManualByInvoiceId.mockResolvedValue(64.28)
+            repository.sumPendingForOpenCycle.mockResolvedValue(20)
+
+            const result = await sut.getOpenInvoice('card-1', true, new Date(2026, 10, 14, 12))
+
+            expect(invoiceService.resolveInvoiceForDate).toHaveBeenCalledWith('card-1', new Date(2026, 10, 14, 12))
+            expect(repository.sumPendingForOpenCycle).toHaveBeenCalledWith('card-1', null, new Date(2026, 10, 1))
+            expect(result).toEqual({
+                year: 2026, month: 12, closingDate: '2026-12-01', dueDate: '2026-12-08',
+                total: 738.38, registered: 718.38, awaitingReview: 20, manualExcluded: 64.28,
+            })
+        })
+
+        it('cartão manual: tudo que está na fatura conta', async () => {
+            repository.sumRegisteredByInvoiceId.mockResolvedValue(0)
+            repository.sumManualByInvoiceId.mockResolvedValue(300)
+
+            const result = await sut.getOpenInvoice('card-1', false, new Date(2026, 10, 14, 12))
+
+            expect(repository.sumPendingForOpenCycle).not.toHaveBeenCalled()
+            expect(result).toMatchObject({ total: 300, registered: 300, awaitingReview: 0, manualExcluded: 0 })
+        })
+
+        it('cartão sem crédito: nada', async () => {
+            invoiceService.resolveInvoiceForDate = vi.fn(async () => undefined)
+            expect(await sut.getOpenInvoice('card-1', true)).toBeNull()
+        })
     })
 })

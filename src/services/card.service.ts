@@ -80,7 +80,13 @@ export class CardService implements ICardUseCase {
             const bank = bankByCard.get(card.id) ?? null
             if (bank?.account) calculatedBalance = bank.account.balance
 
-            processedCards.push({ ...card, spentAmount, calculatedBalance, investmentTotal, bank })
+            let openInvoice: CardResponse['openInvoice'] = null
+            if (card.hasCredit && this.bankSyncService) {
+                const bankLinked = !!bank?.credit || (await this.bankSyncService.cardHasBankCredit(card.id))
+                openInvoice = await this.bankSyncService.getOpenInvoice(card.id, bankLinked).catch(() => null)
+            }
+
+            processedCards.push({ ...card, spentAmount, calculatedBalance, investmentTotal, bank, openInvoice })
         }
 
         return processedCards

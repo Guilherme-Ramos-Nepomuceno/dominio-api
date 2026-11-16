@@ -1,6 +1,6 @@
 import { Card } from '@prisma/client'
 import { CardWithSavings } from '../protocols/card-repository.protocol'
-import { CardBankDTO } from './pluggy-bank-sync.usecase'
+import { CardBankDTO, OpenInvoiceDTO } from './pluggy-bank-sync.usecase'
 
 export interface CreateCardDTO {
     name: string
@@ -21,6 +21,8 @@ export interface CardResponse extends CardWithSavings {
     investmentTotal: number
     // Presente quando o cartão/conta está vinculado à Pluggy e já sincronizou.
     bank: CardBankDTO | null
+    // Cartão de crédito: a fatura aberta (o que vai pagar no próximo vencimento).
+    openInvoice: OpenInvoiceDTO | null
 }
 
 export interface ICardUseCase {

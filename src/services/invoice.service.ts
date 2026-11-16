@@ -105,6 +105,10 @@ export class InvoiceService implements IInvoiceUseCase {
     // considerando o fechamento REAL daquela fatura específica (que pode já ter
     // sido editado manualmente), não só o padrão do cartão.
     async resolveInvoiceIdForDate(cardId: string, date: Date): Promise<string | undefined> {
+        return (await this.resolveInvoiceForDate(cardId, date))?.id
+    }
+
+    async resolveInvoiceForDate(cardId: string, date: Date): Promise<Invoice | undefined> {
         const card = await this.cardRepository.findById(cardId)
         if (!card || !card.hasCredit) return undefined
 
@@ -117,7 +121,7 @@ export class InvoiceService implements IInvoiceUseCase {
             invoice = await this.getOrCreateInvoiceForCard(card, next.year, next.month)
         }
 
-        return invoice.id
+        return invoice
     }
 
     // Edita o fechamento/vencimento de UMA fatura específica (ex: "esse mês

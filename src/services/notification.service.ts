@@ -16,7 +16,7 @@ import { BANK_CONNECTION_KIND, BANK_CONSENT_KIND, healthNotice } from '../utils/
 // não um empurrão nosso.
 export const BANK_TRANSACTIONS_KIND = 'BANK_TRANSACTIONS'
 // Avisos sobre o banco não contam no teto semanal: ou a pessoa pediu
-// (lançamentos novos), ou é a conexão dela parando (ADR-026).
+// (lançamentos novos), ou é a conexão dela parando (ADR-028).
 const OUTSIDE_WEEKLY_CAP_KINDS = [BANK_TRANSACTIONS_KIND, BANK_CONNECTION_KIND, BANK_CONSENT_KIND]
 
 // No máximo isso por pessoa por semana (contando todos os tipos) — aviso

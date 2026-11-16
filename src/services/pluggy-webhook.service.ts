@@ -23,7 +23,7 @@ const HEALTH_EVENTS = new Set(['item/error', 'item/waiting_user_action', 'item/w
 type WebhookBody = { event?: unknown; itemId?: unknown; transactionIds?: unknown }
 
 // Recebe os avisos da aplicação Pluggy DA PESSOA (webhook com evento `all`,
-// ver ADR-025 e ADR-026):
+// ver ADR-025 e ADR-028):
 // - item/updated: o banco atualizou (no MeuPluggy, a cada ~24h) → sincroniza
 //   e avisa por push se chegou algo pra revisar;
 // - item/error e afins: a conexão mudou de estado → guarda e avisa se caiu;

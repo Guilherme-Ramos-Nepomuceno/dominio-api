@@ -1,4 +1,4 @@
-# ADR-026: Saúde da conexão, investimentos e webhook completo da Pluggy
+# ADR-028: Saúde da conexão, investimentos e webhook completo da Pluggy
 
 - **Data**: 2026-11-14
 - **Status**: Aceito

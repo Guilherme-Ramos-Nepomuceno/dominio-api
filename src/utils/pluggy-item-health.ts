@@ -1,6 +1,6 @@
 // Saúde de uma conexão com banco (Item da Pluggy), a partir do que a Pluggy
 // devolve em `fetchItem` e nos webhooks de erro. Funções puras: a tela de
-// banco mostra o estado, e o job de notificações decide se avisa (ADR-026).
+// banco mostra o estado, e o job de notificações decide se avisa (ADR-028).
 
 // Status em que só a pessoa resolve: entrar de novo no banco pelo widget.
 const RECONNECT_STATUSES = new Set(['LOGIN_ERROR', 'WAITING_USER_ACTION', 'WAITING_USER_INPUT'])

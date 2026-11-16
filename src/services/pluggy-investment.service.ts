@@ -65,7 +65,7 @@ function toDTO(row: PluggyInvestment): PluggyInvestmentDTO {
 
 // Investimentos do banco (Open Finance) e o vínculo com as reservas. O
 // MeuPluggy gratuito entrega o produto INVESTMENTS (conferido em 2026-11-14,
-// ver ADR-026).
+// ver ADR-028).
 @injectable()
 export class PluggyInvestmentService implements IPluggyInvestmentUseCase {
     constructor(

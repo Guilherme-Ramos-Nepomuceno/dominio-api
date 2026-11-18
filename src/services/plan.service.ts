@@ -282,7 +282,7 @@ export class PlanService implements IPlanUseCase {
         const spending = summarizeExpensesByCategory(ctx.periodTransactions, endOfDay(ctx.today))
         const averages = averageVariableSpend(ctx.previousPeriodsTransactions)
         const suggestedBudget = sumIncome(ctx.periodTransactions)
-        const empty: CategorySpending = { committed: 0, committedItems: [], spent: 0, spentVariable: 0 }
+        const empty: CategorySpending = { committed: 0, committedItems: [], spent: 0, spentVariable: 0, spentItems: [] }
 
         const plan = ctx.plan
         const savedEntries = new Map((plan?.categories ?? []).map((c) => [c.categoryId, c]))
@@ -346,6 +346,7 @@ export class PlanService implements IPlanUseCase {
                 icon: category.icon ?? null,
                 committed: s.committed,
                 committedItems: s.committedItems,
+                spentItems: s.spentItems,
                 plannedVariable,
                 originalPlannedVariable: decimalOrNull(saved?.originalPlannedVariable),
                 spent: s.spent,

@@ -12,6 +12,16 @@ export interface CommittedItem {
     kind: CommitmentKind
 }
 
+// Lançamento que já aconteceu (data até hoje): o que de fato saiu no mês,
+// com o status pra mostrar se está pago ou ainda pendente.
+export interface SpentItem {
+    transactionId: string
+    description: string
+    amount: number
+    date: string
+    status: string
+}
+
 export interface CategorySpending {
     // Despesas comprometidas do período inteiro (inclusive as que ainda vão
     // acontecer) — recorrentes, parcelas e contas a pagar.
@@ -21,12 +31,14 @@ export interface CategorySpending {
     spent: number
     // Só as não comprometidas, com data até hoje.
     spentVariable: number
+    // Lançamentos já acontecidos (mesma base do `spent`), por data.
+    spentItems: SpentItem[]
 }
 
 export const UNCATEGORIZED_KEY = '__uncategorized__'
 
 function emptySpending(): CategorySpending {
-    return { committed: 0, committedItems: [], spent: 0, spentVariable: 0 }
+    return { committed: 0, committedItems: [], spent: 0, spentVariable: 0, spentItems: [] }
 }
 
 // Agrupa as despesas do período por categoria (sem categoria em
@@ -57,6 +69,7 @@ export function summarizeExpensesByCategory(transactions: any[], until: Date): M
         if (happened) {
             entry.spent += amount
             if (!kind) entry.spentVariable += amount
+            entry.spentItems.push({ transactionId: t.id, description: t.description, amount: round2(amount), date: new Date(t.date).toISOString(), status: t.status })
         }
         result.set(key, entry)
     }
@@ -66,6 +79,7 @@ export function summarizeExpensesByCategory(transactions: any[], until: Date): M
         entry.spent = round2(entry.spent)
         entry.spentVariable = round2(entry.spentVariable)
         entry.committedItems.sort((a, b) => a.date.localeCompare(b.date))
+        entry.spentItems.sort((a, b) => a.date.localeCompare(b.date))
     }
     return result
 }

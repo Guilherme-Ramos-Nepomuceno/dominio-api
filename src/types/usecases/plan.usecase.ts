@@ -11,6 +11,7 @@ export interface PlanCategoryDTO {
     icon: string | null
     committed: number
     committedItems: CommittedItem[]
+    spentItems: Array<{ transactionId: string; description: string; amount: number; date: string; status: string }>
     plannedVariable: number
     originalPlannedVariable: number | null
     spent: number

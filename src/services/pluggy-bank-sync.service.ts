@@ -12,6 +12,7 @@ import {
     OpenInvoiceDTO,
 } from '../types/usecases/pluggy-bank-sync.usecase'
 import { pluggyAmountInAccountCurrency } from '../utils/pluggy-amount'
+import { projectInstallments, type ProjectedInstallment } from '../utils/card-installments'
 import { BankBill, assignBillMonths, bankDateToLocal, billClosingDate, billPaidAmount, latestBillDays, paidBillIds } from '../utils/pluggy-bills'
 
 // Depois da primeira reconciliação (histórico inteiro), cada sync revisita só
@@ -20,6 +21,9 @@ import { BankBill, assignBillMonths, bankDateToLocal, billClosingDate, billPaidA
 const RECONCILE_WINDOW_DAYS = 75
 const DAY_MS = 24 * 60 * 60 * 1000
 const MAX_BILL_PAGES = 20
+// A última parcela que chegou de cada compra está na fatura aberta ou na que
+// acabou de fechar — meio ano de folga basta pra achar todas.
+const PROJECTION_LOOKBACK_DAYS = 180
 
 const num = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : Number(v))
 const round2 = (n: number) => Math.round(n * 100) / 100
@@ -241,16 +245,32 @@ export class PluggyBankSyncService implements IPluggyBankSyncUseCase {
             cycleStart.setMonth(cycleStart.getMonth() - 1)
             awaitingReview = round2(await this.repository.sumPendingForOpenCycle(cardId, invoice.pluggyBillId, cycleStart))
         }
+        const projected = bankLinked
+            ? round2((await this.projectFor(cardId, invoice.year, invoice.month, invoice, now)).reduce((sum, p) => sum + p.amount, 0))
+            : 0
 
         return {
             year: invoice.year,
             month: invoice.month,
             closingDate: localDateKey(invoice.closingDate),
             dueDate: localDateKey(invoice.dueDate),
-            total: round2(registered + awaitingReview + (bankLinked ? 0 : manual)),
+            total: round2(registered + awaitingReview + projected + (bankLinked ? 0 : manual)),
             registered: bankLinked ? registered : round2(registered + manual),
             awaitingReview,
             manualExcluded: bankLinked ? manual : 0,
+            projected,
         }
+    }
+
+    async getProjectedInstallments(cardId: string, year: number, month: number, now: Date = new Date()): Promise<ProjectedInstallment[]> {
+        if (!(await this.repository.cardHasBankCredit(cardId))) return []
+        const open = await this.invoiceService.resolveInvoiceForDate(cardId, now)
+        if (!open) return []
+        return this.projectFor(cardId, year, month, open, now)
+    }
+
+    private async projectFor(cardId: string, year: number, month: number, open: { year: number; month: number }, now: Date) {
+        const rows = await this.repository.findBankCardRows(cardId, new Date(now.getTime() - PROJECTION_LOOKBACK_DAYS * DAY_MS))
+        return projectInstallments(rows, { year, month }, { year: open.year, month: open.month })
     }
 }

@@ -19,6 +19,7 @@ function makeRepository() {
         sumRegisteredByInvoiceId: vi.fn(async () => 0),
         cardHasBankCredit: vi.fn(async () => true),
         sumManualByInvoiceId: vi.fn(async () => 0),
+        findBankCardRows: vi.fn(async () => [] as any[]),
         sumPendingForOpenCycle: vi.fn(async () => 0),
     }
 }
@@ -200,8 +201,32 @@ describe('PluggyBankSyncService', () => {
             expect(repository.sumPendingForOpenCycle).toHaveBeenCalledWith('card-1', null, new Date(2026, 10, 1))
             expect(result).toEqual({
                 year: 2026, month: 12, closingDate: '2026-12-01', dueDate: '2026-12-08',
-                total: 738.38, registered: 718.38, awaitingReview: 20, manualExcluded: 64.28,
+                total: 738.38, registered: 718.38, awaitingReview: 20, manualExcluded: 64.28, projected: 0,
             })
+        })
+
+        it("ligado ao banco: parcela de compra antiga que o banco ainda não mandou entra no total (BB)", async () => {
+            repository.sumRegisteredByInvoiceId.mockResolvedValue(981.26)
+            repository.sumPendingForOpenCycle.mockResolvedValue(0)
+            repository.findBankCardRows.mockResolvedValue([
+                { id: "gol-1", description: "GOL LINHAS A* PARC 01/03 SAO PAULO   BR", originalDescription: "GOL LINHAS A* PARC 01/03 SAO PAULO   BR", amount: 160.97, invoiceYear: 2026, invoiceMonth: 11 },
+                { id: "amz-6", description: "AMAZONMKTPLC* PARC 06/09 SANTO ANDRE BR", originalDescription: "AMAZONMKTPLC* PARC 06/09 SANTO ANDRE BR", amount: 64.29, invoiceYear: 2026, invoiceMonth: 11 },
+            ])
+
+            const result = await sut.getOpenInvoice("card-1", true, new Date(2026, 10, 18, 12))
+
+            expect(result).toMatchObject({ projected: 225.26, total: 1206.52, registered: 981.26 })
+        })
+
+        it("previsão de parcelas na fatura do mês: só cartão ligado ao banco", async () => {
+            repository.findBankCardRows.mockResolvedValue([
+                { id: "gol-1", description: "GOL LINHAS A* PARC 01/03 SAO PAULO   BR", originalDescription: "GOL LINHAS A* PARC 01/03 SAO PAULO   BR", amount: 160.97, invoiceYear: 2026, invoiceMonth: 11 },
+            ])
+            const projected = await sut.getProjectedInstallments("card-1", 2027, 1, new Date(2026, 10, 18, 12))
+            expect(projected).toEqual([expect.objectContaining({ description: "GOL LINHAS A* PARC 03/03 SAO PAULO   BR", currentInstallment: 3, year: 2027, month: 1 })])
+
+            repository.cardHasBankCredit.mockResolvedValue(false)
+            expect(await sut.getProjectedInstallments("card-1", 2027, 1, new Date(2026, 10, 18, 12))).toEqual([])
         })
 
         it('cartão manual: tudo que está na fatura conta', async () => {
@@ -211,7 +236,8 @@ describe('PluggyBankSyncService', () => {
             const result = await sut.getOpenInvoice('card-1', false, new Date(2026, 10, 14, 12))
 
             expect(repository.sumPendingForOpenCycle).not.toHaveBeenCalled()
-            expect(result).toMatchObject({ total: 300, registered: 300, awaitingReview: 0, manualExcluded: 0 })
+            expect(result).toMatchObject({ total: 300, registered: 300, awaitingReview: 0, manualExcluded: 0, projected: 0 })
+            expect(repository.findBankCardRows).not.toHaveBeenCalled()
         })
 
         it('cartão sem crédito: nada', async () => {

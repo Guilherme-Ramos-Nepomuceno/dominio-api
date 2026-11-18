@@ -177,6 +177,14 @@ routes.get('/transactions/pending/payment-matches', auth, route(listPendingPayme
 routes.post('/transactions/:id/settle-with-payment', auth, route(settlePendingWithPaymentController))
 routes.post('/transactions/:id/dismiss-payment-match', auth, route(dismissPendingPaymentMatchController))
 
+// Cartão ligado ao banco: lançamento à mão que é a mesma compra que veio do banco.
+const listManualBankMatchesController = container.resolve(TOKENS.ListManualBankMatchesController) as Controller
+const mergeManualWithBankController = container.resolve(TOKENS.MergeManualWithBankController) as Controller
+const dismissManualBankMatchController = container.resolve(TOKENS.DismissManualBankMatchController) as Controller
+routes.get('/cards/:id/manual-bank-matches', auth, route(listManualBankMatchesController))
+routes.post('/transactions/:id/merge-with-bank', auth, route(mergeManualWithBankController))
+routes.post('/transactions/:id/dismiss-bank-match', auth, route(dismissManualBankMatchController))
+
 routes.get('/transactions', auth, route(listTransactionsController))
 routes.get('/transactions/:id', auth, route(getTransactionController))
 routes.post('/transactions', auth, route(createTransactionController))

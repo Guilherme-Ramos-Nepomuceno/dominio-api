@@ -1,4 +1,5 @@
 import { PluggyClient } from 'pluggy-sdk'
+import { ProjectedInstallment } from '../../utils/card-installments'
 
 export interface BankSyncMapping {
     id: string
@@ -51,6 +52,9 @@ export interface IPluggyBankSyncUseCase {
     getInvoiceBankSummary(invoice: { id: string; pluggyBillId: string | null; bankTotal: unknown; bankPaidAmount: unknown; bankMinimumPayment: unknown; bankPaid: boolean; bankSyncedAt: Date | null }): Promise<InvoiceBankSummaryDTO | null>
     cardHasBankCredit(cardId: string): Promise<boolean>
     getOpenInvoice(cardId: string, bankLinked: boolean, now?: Date): Promise<OpenInvoiceDTO | null>
+    // Parcelas de compras antigas que o banco ainda não mandou e que caem
+    // nessa fatura (só cartão ligado ao banco; vazio nos outros).
+    getProjectedInstallments(cardId: string, year: number, month: number, now?: Date): Promise<ProjectedInstallment[]>
 }
 
 // Fatura aberta do cartão (a que recebe as compras de hoje) e quanto ela soma
@@ -65,4 +69,6 @@ export interface OpenInvoiceDTO {
     awaitingReview: number
     // Cartão ligado ao banco: lançamentos manuais nessa fatura, fora do total.
     manualExcluded: number
+    // Parcelas previstas (o banco ainda não mandou) — já somadas no total.
+    projected: number
 }

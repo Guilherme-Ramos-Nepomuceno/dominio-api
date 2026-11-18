@@ -23,6 +23,7 @@ import { RefundService } from '../services/refund.service'
 import { CategorizationService } from '../services/categorization.service'
 import { InboxService } from '../services/inbox.service'
 import { PendingPaymentMatchService } from '../services/pending-payment-match.service'
+import { ManualBankMatchService } from '../services/manual-bank-match.service'
 import { EventService } from '../services/event.service'
 import { AdminService } from '../services/admin.service'
 import { CategoryGroupService } from '../services/category-group.service'
@@ -54,6 +55,7 @@ container.register(TOKENS.PluggyInvestmentService, { useClass: PluggyInvestmentS
 container.register(TOKENS.CategorizationService, { useClass: CategorizationService })
 container.register(TOKENS.InboxService, { useClass: InboxService })
 container.register(TOKENS.PendingPaymentMatchService, { useClass: PendingPaymentMatchService })
+container.register(TOKENS.ManualBankMatchService, { useClass: ManualBankMatchService })
 container.register(TOKENS.EventService, { useClass: EventService })
 container.register(TOKENS.AdminService, { useClass: AdminService })
 container.register(TOKENS.CategoryGroupService, { useClass: CategoryGroupService })

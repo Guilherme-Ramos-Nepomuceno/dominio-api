@@ -9,6 +9,7 @@ import { ListTransactionsController, GetTransactionController, CreateTransaction
 import { PreviewImportController, ConfirmImportController } from '../controllers/transaction-import.controller'
 import { GetInboxController, GetInboxCountController, CategorizeTransactionsController } from '../controllers/inbox.controller'
 import { ListPendingPaymentMatchesController, SettlePendingWithPaymentController, DismissPendingPaymentMatchController } from '../controllers/pending-payment-match.controller'
+import { ListManualBankMatchesController, MergeManualWithBankController, DismissManualBankMatchController } from '../controllers/manual-bank-match.controller'
 import { SuggestCategoryController } from '../controllers/categorization.controller'
 import { TrackEventController } from '../controllers/event.controller'
 import { GetAdminMeController, GetAdminMetricsController, GetAdminOverviewController, ListAdminEventsController } from '../controllers/admin.controller'
@@ -120,6 +121,9 @@ container.register(TOKENS.GetInboxController, { useClass: GetInboxController })
 container.register(TOKENS.ListPendingPaymentMatchesController, { useClass: ListPendingPaymentMatchesController })
 container.register(TOKENS.SettlePendingWithPaymentController, { useClass: SettlePendingWithPaymentController })
 container.register(TOKENS.DismissPendingPaymentMatchController, { useClass: DismissPendingPaymentMatchController })
+container.register(TOKENS.ListManualBankMatchesController, { useClass: ListManualBankMatchesController })
+container.register(TOKENS.MergeManualWithBankController, { useClass: MergeManualWithBankController })
+container.register(TOKENS.DismissManualBankMatchController, { useClass: DismissManualBankMatchController })
 container.register(TOKENS.GetInboxCountController, { useClass: GetInboxCountController })
 container.register(TOKENS.CategorizeTransactionsController, { useClass: CategorizeTransactionsController })
 container.register(TOKENS.PreviewImportController, { useClass: PreviewImportController })

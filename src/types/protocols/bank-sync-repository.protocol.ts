@@ -1,4 +1,5 @@
 import { Invoice, TransactionStatus, TransactionType } from '@prisma/client'
+import { BankCardRow, BankMatchRow, ManualCardRow } from '../../utils/card-installments'
 
 export interface BankAccountSnapshot {
     accountType: string
@@ -73,4 +74,34 @@ export interface IBankSyncRepository {
     // fila de revisão desse cartão desde o início do ciclo.
     sumPendingForOpenCycle(cardId: string, billId: string | null, cycleStart: Date): Promise<number>
     cardHasBankCredit(cardId: string): Promise<boolean>
+    // Compras do banco no cartão (com a fatura em que caíram) desde `since` —
+    // base da previsão de parcelas.
+    findBankCardRows(cardId: string, since: Date): Promise<BankCardRow[]>
+    // Despesas lançadas à mão no cartão, em faturas a partir de `since`.
+    findManualCardRows(cardId: string, since: Date): Promise<ManualCardRow[]>
+    findBankRowsByInvoiceIds(cardId: string, invoiceIds: string[]): Promise<BankMatchRow[]>
+    findMergeCandidate(id: string): Promise<MergeCandidate | null>
+    // Série lançada à mão (raiz + parcelas filhas), sem as canceladas.
+    findManualSeriesIds(userId: string, rootId: string): Promise<string[]>
+    // Compras do banco no cartão com esse valor (pra achar a série inteira).
+    findBankRowsByAmount(cardId: string, amount: number): Promise<BankMatchRow[]>
+    // Junta: as compras do banco ficam com o nome/categoria da pessoa e os
+    // lançamentos à mão somem (numa transação só).
+    mergeManualIntoBank(manualIds: string[], bankIds: string[], data: { description: string; categoryId: string | null }): Promise<void>
+    addDismissedMatch(transactionIds: string[], key: string): Promise<void>
+}
+
+export interface MergeCandidate {
+    id: string
+    userId: string
+    cardId: string | null
+    externalId: string | null
+    type: TransactionType
+    status: TransactionStatus
+    description: string
+    originalDescription: string | null
+    amount: number
+    categoryId: string | null
+    installments: number | null
+    parentId: string | null
 }

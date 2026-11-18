@@ -6,8 +6,10 @@ import {
     BankInvoiceData,
     BankMappingSummary,
     IBankSyncRepository,
+    MergeCandidate,
     ReconcilableTransaction,
 } from '../types/protocols/bank-sync-repository.protocol'
+import { BankCardRow, BankMatchRow, ManualCardRow } from '../utils/card-installments'
 
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v))
 
@@ -157,5 +159,99 @@ export class BankSyncRepository implements IBankSyncRepository {
             where: { cardId, OR: [{ paymentMethod: 'CREDIT' }, { accountType: 'CREDIT' }] },
         })
         return count > 0
+    }
+
+    async findBankCardRows(cardId: string, since: Date): Promise<BankCardRow[]> {
+        const rows = await prisma.transaction.findMany({
+            where: { cardId, externalId: { not: null }, type: 'EXPENSE', status: { not: 'CANCELLED' }, invoiceId: { not: null }, date: { gte: since } },
+            select: { id: true, description: true, originalDescription: true, amount: true, invoice: { select: { year: true, month: true } } },
+        })
+        return rows
+            .filter((r) => r.invoice)
+            .map((r) => ({
+                id: r.id,
+                description: r.description,
+                originalDescription: r.originalDescription,
+                amount: Number(r.amount),
+                invoiceYear: r.invoice!.year,
+                invoiceMonth: r.invoice!.month,
+            }))
+    }
+
+    async findManualCardRows(cardId: string, since: Date): Promise<ManualCardRow[]> {
+        const rows = await prisma.transaction.findMany({
+            where: { cardId, externalId: null, type: 'EXPENSE', status: { not: 'CANCELLED' }, invoice: { closingDate: { gte: since } } },
+            select: { id: true, description: true, amount: true, date: true, invoiceId: true, parentId: true, installments: true, currentInstallment: true, dismissedPaymentMatchIds: true },
+        })
+        return rows.map((r) => ({
+            id: r.id,
+            description: r.description,
+            amount: Number(r.amount),
+            date: r.date,
+            invoiceId: r.invoiceId!,
+            seriesRootId: r.installments && r.installments > 1 ? (r.parentId ?? r.id) : r.id,
+            dismissed: r.dismissedPaymentMatchIds,
+            currentInstallment: r.currentInstallment,
+            installments: r.installments,
+        }))
+    }
+
+    async findBankRowsByInvoiceIds(cardId: string, invoiceIds: string[]): Promise<BankMatchRow[]> {
+        if (invoiceIds.length === 0) return []
+        const rows = await prisma.transaction.findMany({
+            where: { cardId, externalId: { not: null }, type: 'EXPENSE', status: { not: 'CANCELLED' }, invoiceId: { in: invoiceIds } },
+            select: { id: true, description: true, originalDescription: true, amount: true, date: true, invoiceId: true },
+        })
+        return rows.map((r) => ({ ...r, amount: Number(r.amount), invoiceId: r.invoiceId! }))
+    }
+
+    async findMergeCandidate(id: string): Promise<MergeCandidate | null> {
+        const r = await prisma.transaction.findUnique({
+            where: { id },
+            select: {
+                id: true, userId: true, cardId: true, externalId: true, type: true, status: true, description: true,
+                originalDescription: true, amount: true, categoryId: true, installments: true, parentId: true,
+            },
+        })
+        return r ? { ...r, amount: Number(r.amount) } : null
+    }
+
+    async findManualSeriesIds(userId: string, rootId: string): Promise<string[]> {
+        const rows = await prisma.transaction.findMany({
+            where: { userId, externalId: null, status: { not: 'CANCELLED' }, OR: [{ id: rootId }, { parentId: rootId }] },
+            select: { id: true },
+        })
+        return rows.map((r) => r.id)
+    }
+
+    async findBankRowsByAmount(cardId: string, amount: number): Promise<BankMatchRow[]> {
+        const rows = await prisma.transaction.findMany({
+            where: { cardId, externalId: { not: null }, type: 'EXPENSE', status: { not: 'CANCELLED' }, amount },
+            select: { id: true, description: true, originalDescription: true, amount: true, date: true, invoiceId: true },
+        })
+        return rows.map((r) => ({ ...r, amount: Number(r.amount), invoiceId: r.invoiceId ?? '' }))
+    }
+
+    async mergeManualIntoBank(manualIds: string[], bankIds: string[], data: { description: string; categoryId: string | null }) {
+        const now = new Date()
+        await prisma.$transaction([
+            prisma.transaction.updateMany({
+                where: { id: { in: bankIds } },
+                data: {
+                    description: data.description,
+                    ...(data.categoryId ? { categoryId: data.categoryId, categorizedBy: 'MANUAL' as const, categorizedAt: now } : {}),
+                },
+            }),
+            // Filhas primeiro: apagar a raiz levaria as filhas junto (cascade),
+            // mas aqui a série inteira já está na lista.
+            prisma.transaction.deleteMany({ where: { id: { in: manualIds }, parentId: { not: null } } }),
+            prisma.transaction.deleteMany({ where: { id: { in: manualIds } } }),
+        ])
+    }
+
+    async addDismissedMatch(transactionIds: string[], key: string) {
+        await prisma.$transaction(
+            transactionIds.map((id) => prisma.transaction.update({ where: { id }, data: { dismissedPaymentMatchIds: { push: key } } })),
+        )
     }
 }

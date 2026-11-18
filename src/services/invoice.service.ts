@@ -9,6 +9,7 @@ import { AppError } from '../errors/AppError'
 import { getBankInvoiceDefaults } from '../utils/bank-invoice-defaults'
 import { IPluggyBankSyncUseCase, InvoiceBankSummaryDTO } from '../types/usecases/pluggy-bank-sync.usecase'
 import { container } from 'tsyringe'
+import { ProjectedInstallment } from '../utils/card-installments'
 
 function addMonth(year: number, month: number): { year: number; month: number } {
     month += 1
@@ -51,10 +52,13 @@ export class InvoiceService implements IInvoiceUseCase {
 
     // Fatura + o que o banco diz dela (total, quitação) e a conta "registrado
     // / aguardando revisão / não registrado". `bank` nulo = fatura sem vínculo.
-    async getInvoiceWithBank(userId: string, cardId: string, year: number, month: number): Promise<Invoice & { bank: InvoiceBankSummaryDTO | null }> {
+    async getInvoiceWithBank(userId: string, cardId: string, year: number, month: number): Promise<Invoice & { bank: InvoiceBankSummaryDTO | null; projectedInstallments: ProjectedInstallment[] }> {
         const invoice = await this.getOrCreateInvoice(userId, cardId, year, month)
-        const bank = (await this.bankSync()?.getInvoiceBankSummary(invoice)) ?? null
-        return { ...invoice, bank }
+        const bankSync = this.bankSync()
+        const bank = (await bankSync?.getInvoiceBankSummary(invoice)) ?? null
+        // Fatura que o banco já fechou tem o total dele; previsão só nas abertas.
+        const projectedInstallments = bank ? [] : ((await bankSync?.getProjectedInstallments(cardId, year, month)) ?? [])
+        return { ...invoice, bank, projectedInstallments }
     }
 
     private async assertNotBankLinked(cardId: string) {

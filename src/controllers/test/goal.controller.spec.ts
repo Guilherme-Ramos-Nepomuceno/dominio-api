@@ -139,7 +139,6 @@ describe('Goal Controllers', () => {
             expect(mockGoalService.create).toHaveBeenCalledWith('user-id', expect.objectContaining({
                 name: 'Vacation',
                 targetAmount: 5000,
-                currentAmount: 0,
                 deadline: date
             }))
         })
@@ -157,7 +156,6 @@ describe('Goal Controllers', () => {
             expect(mockGoalService.create).toHaveBeenCalledWith('user-id', expect.objectContaining({
                 name: 'Vacation',
                 targetAmount: 5000,
-                currentAmount: 0,
                 deadline: undefined
             }))
         })

@@ -4,7 +4,12 @@ import { Prisma } from '@prisma/client'
 import { ISavingsRepository } from '../types/protocols/savings-repository.protocol'
 
 // Investimentos do banco ligados: com algum, o saldo da reserva vem do banco.
-const SAVINGS_INCLUDE = { card: true, pluggyInvestments: { select: { id: true, name: true } } } as const
+// Alocações: quanto desta reserva vai para cada objetivo (a tela mostra o livre).
+const SAVINGS_INCLUDE = {
+    card: true,
+    pluggyInvestments: { select: { id: true, name: true } },
+    goalAllocations: { select: { goalId: true, amount: true, goal: { select: { id: true, name: true } } } },
+} as const
 
 @injectable()
 export class SavingsRepository implements ISavingsRepository {

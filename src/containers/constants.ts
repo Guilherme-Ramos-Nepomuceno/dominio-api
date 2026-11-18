@@ -163,6 +163,8 @@ export const TOKENS = {
     CreateGoalController: 'CreateGoalController',
     UpdateGoalController: 'UpdateGoalController',
     DeleteGoalController: 'DeleteGoalController',
+    AllocateGoalFundsController: 'AllocateGoalFundsController',
+    RemoveGoalAllocationController: 'RemoveGoalAllocationController',
 
     // Controllers - Savings
     ListSavingsController: 'ListSavingsController',

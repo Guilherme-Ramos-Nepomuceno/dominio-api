@@ -8,6 +8,7 @@ export interface CreateSavingsDTO {
     cardId: string
     icon?: string
     isCasal?: boolean
+    kind?: string
 }
 
 export interface ISavingsUseCase {

@@ -254,12 +254,17 @@ const getGoalController = container.resolve(TOKENS.GetGoalController) as Control
 const createGoalController = container.resolve(TOKENS.CreateGoalController) as Controller
 const updateGoalController = container.resolve(TOKENS.UpdateGoalController) as Controller
 const deleteGoalController = container.resolve(TOKENS.DeleteGoalController) as Controller
+const allocateGoalFundsController = container.resolve(TOKENS.AllocateGoalFundsController) as Controller
+const removeGoalAllocationController = container.resolve(TOKENS.RemoveGoalAllocationController) as Controller
 
 routes.get('/goals', auth, route(listGoalsController))
 routes.get('/goals/:id', auth, route(getGoalController))
 routes.post('/goals', auth, route(createGoalController))
 routes.put('/goals/:id', auth, route(updateGoalController))
 routes.delete('/goals/:id', auth, route(deleteGoalController))
+// Reserva separada para o objetivo (ver ADR-031). Valor 0 tira a separação.
+routes.put('/goals/:id/allocations/:savingsGoalId', auth, route(allocateGoalFundsController))
+routes.delete('/goals/:id/allocations/:savingsGoalId', auth, route(removeGoalAllocationController))
 
 // Savings
 const listSavingsController = container.resolve(TOKENS.ListSavingsController) as Controller

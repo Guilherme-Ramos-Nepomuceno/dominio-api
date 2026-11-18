@@ -7,6 +7,7 @@ import { IFamilyRepository } from '../types/protocols/family-repository.protocol
 import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
 import { SavingsGoal } from '@prisma/client'
+import { formatBRL, sumAmounts } from '../utils/goal-allocation'
 
 @injectable()
 export class SavingsService implements ISavingsUseCase {
@@ -72,6 +73,12 @@ export class SavingsService implements ISavingsUseCase {
         const bankLinked = (existing.pluggyInvestments?.length ?? 0) > 0
         if (bankLinked && data.currentAmount !== undefined && data.currentAmount !== Number(existing.currentAmount)) {
             throw new AppError('O saldo dessa reserva vem do banco. Desligue o investimento na tela de banco para editar à mão.', 400)
+        }
+        // Não deixa o saldo cair abaixo do que já está separado para objetivos:
+        // senão um objetivo contaria dinheiro que a reserva não tem mais.
+        const allocated = sumAmounts(existing.goalAllocations ?? [])
+        if (data.currentAmount !== undefined && data.currentAmount < allocated) {
+            throw new AppError(`Essa reserva tem ${formatBRL(allocated)} separado para objetivos. Tire dos objetivos antes de diminuir o saldo.`, 400)
         }
         if (data.cardId) await this.assertDebitCapableCard(userId, data.cardId)
         return this.savingsRepository.update(id, data)

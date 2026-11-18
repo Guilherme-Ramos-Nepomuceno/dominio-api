@@ -199,6 +199,24 @@ describe('SavingsService', () => {
             expect(result.name).toBe('New Name')
         })
 
+        it('não deixa o saldo cair abaixo do que está separado para objetivos', async () => {
+            const allocated = { ...mockSavingsWithCard, currentAmount: 1000 as any, goalAllocations: [{ goalId: 'g1', amount: 600 as any, goal: { id: 'g1', name: 'Viagem' } }] }
+            mockSavingsRepository.findById.mockResolvedValueOnce(allocated as any)
+
+            await expect(sut.update('user-id', 'savings-1', { currentAmount: 500 })).rejects.toMatchObject({ statusCode: 400 })
+            expect(mockSavingsRepository.update).not.toHaveBeenCalled()
+        })
+
+        it('aceita saldo igual ao separado para objetivos', async () => {
+            const allocated = { ...mockSavingsWithCard, currentAmount: 1000 as any, goalAllocations: [{ goalId: 'g1', amount: 600 as any, goal: { id: 'g1', name: 'Viagem' } }] }
+            mockSavingsRepository.findById.mockResolvedValueOnce(allocated as any)
+            mockSavingsRepository.update.mockResolvedValueOnce(allocated as any)
+
+            await sut.update('user-id', 'savings-1', { currentAmount: 600 })
+
+            expect(mockSavingsRepository.update).toHaveBeenCalledWith('savings-1', { currentAmount: 600 })
+        })
+
         it('reserva ligada a investimento do banco não aceita saldo digitado (o sync sobrescreveria)', async () => {
             const linked = { ...mockSavingsWithCard, pluggyInvestments: [{ id: 'pi-1', name: 'LCI' }] }
             mockSavingsRepository.findById.mockResolvedValueOnce(linked)

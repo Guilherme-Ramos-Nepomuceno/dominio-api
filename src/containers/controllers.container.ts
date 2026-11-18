@@ -39,7 +39,7 @@ import {
     WishToGoalController,
 } from '../controllers/wish.controller'
 import { GetInvoiceController, UpdateInvoiceController, MoveTransactionInvoiceController } from '../controllers/invoice.controller'
-import { ListGoalsController, GetGoalController, CreateGoalController, UpdateGoalController, DeleteGoalController } from '../controllers/goal.controller'
+import { ListGoalsController, GetGoalController, CreateGoalController, UpdateGoalController, DeleteGoalController, AllocateGoalFundsController, RemoveGoalAllocationController } from '../controllers/goal.controller'
 import { ListSavingsController, GetSavingsController, CreateSavingsController, UpdateSavingsController, DeleteSavingsController } from '../controllers/savings.controller'
 import { GetSettingController, UpsertSettingController, GetGuideController, UpdateGuideController } from '../controllers/setting.controller'
 import { BulkSyncController } from '../controllers/sync.controller'
@@ -187,6 +187,8 @@ container.register(TOKENS.GetGoalController, { useClass: GetGoalController })
 container.register(TOKENS.CreateGoalController, { useClass: CreateGoalController })
 container.register(TOKENS.UpdateGoalController, { useClass: UpdateGoalController })
 container.register(TOKENS.DeleteGoalController, { useClass: DeleteGoalController })
+container.register(TOKENS.AllocateGoalFundsController, { useClass: AllocateGoalFundsController })
+container.register(TOKENS.RemoveGoalAllocationController, { useClass: RemoveGoalAllocationController })
 
 // Savings
 container.register(TOKENS.ListSavingsController, { useClass: ListSavingsController })

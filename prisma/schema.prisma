@@ -386,6 +386,10 @@ model Goal {
   deadline      DateTime?
   icon          String?
 
+  // Dinheiro das reservas alocado a este objetivo. O progresso (saved) é a
+  // soma daqui; currentAmount ficou legado (não é mais gravado).
+  allocations GoalAllocation[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -402,6 +406,8 @@ model SavingsGoal {
   currentAmount Decimal @default(0) @db.Decimal(10, 2)
   icon          String  @default("PiggyBank")
   isCasal       Boolean @default(false) // Reserva compartilhada: entra inteira (com todo o histórico) na conta do casal
+  // Tipo da reserva (Emergência, Viagem...). Lista fixa validada na API: ver savings.validator.ts.
+  kind          String  @default("OUTRO")
 
   // Linked account for this reserve
   cardId String
@@ -411,11 +417,34 @@ model SavingsGoal {
   // currentAmount vira a soma do saldo deles a cada sync.
   pluggyInvestments PluggyInvestment[]
 
+  // Parte desta reserva separada para cada objetivo. A soma não passa do saldo.
+  goalAllocations GoalAllocation[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([userId])
   @@index([cardId])
+}
+
+// Quanto de uma reserva vai para um objetivo. Uma reserva pode atender vários
+// objetivos; o que sobra fica livre dentro dela.
+model GoalAllocation {
+  id String @id @default(cuid())
+
+  goalId String
+  goal   Goal   @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  savingsGoalId String
+  savingsGoal   SavingsGoal @relation(fields: [savingsGoalId], references: [id], onDelete: Cascade)
+
+  amount Decimal @db.Decimal(10, 2)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([goalId, savingsGoalId])
+  @@index([savingsGoalId])
 }
 
 // --- PLUGGY (open finance) ---

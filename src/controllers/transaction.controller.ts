@@ -14,8 +14,8 @@ export class ListTransactionsController implements Controller {
 
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
-            const { month, type, status, cardId, categoryId } = request.query || {}
-            const result = await this.transactionService.findAll(request.userId!, { month, type, status, cardId, categoryId })
+            const { month, type, status, cardId, categoryId, compact } = request.query || {}
+            const result = await this.transactionService.findAll(request.userId!, { month, type, status, cardId, categoryId, compact: compact === '1' })
             return ok(result)
         } catch (error: any) {
             if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }

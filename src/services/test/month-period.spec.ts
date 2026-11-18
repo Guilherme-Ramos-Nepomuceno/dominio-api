@@ -12,7 +12,9 @@ function makeStats(monthStartDay: number | null) {
     const statsRepository: any = {
         getTransactionsInPeriod: vi.fn().mockResolvedValue([]),
         getTransactionsInPeriodForCouple: vi.fn().mockResolvedValue([]),
-        getAllTransactionsByCard: vi.fn().mockResolvedValue([]),
+        getCardTransactionsForInvoices: vi.fn().mockResolvedValue([]),
+        sumPendingExpenseByCards: vi.fn(),
+        getAccountBalances: vi.fn(),
         getCardsByUserId: vi.fn().mockResolvedValue([]),
         getSavingsTotals: vi.fn().mockResolvedValue(0),
     }

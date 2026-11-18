@@ -7,6 +7,7 @@ vi.mock('../../config/prisma', () => ({
         transaction: {
             findMany: vi.fn(),
             aggregate: vi.fn(),
+            groupBy: vi.fn(),
         },
         card: {
             findMany: vi.fn(),
@@ -49,19 +50,61 @@ describe('StatsRepository', () => {
         })
     })
 
-    describe('getAllTransactionsByCard', () => {
-        it('should call prisma.transaction.findMany filtered by cardId', async () => {
-            const mockTransactions = [{ id: 'tx-1' }]
-            vi.mocked(prisma.transaction.findMany).mockResolvedValueOnce(mockTransactions as any)
+    describe('getCardTransactionsForInvoices', () => {
+        it('busca por (dono, cartões) os ligados às faturas + os sem fatura na janela', async () => {
+            vi.mocked(prisma.transaction.findMany).mockResolvedValueOnce([{ id: 'tx-1' }] as any)
+            const start = new Date(2026, 0, 31)
+            const end = new Date(2026, 3, 2)
 
-            const result = await sut.getAllTransactionsByCard('user-id', 'card-1')
+            const result = await sut.getCardTransactionsForInvoices(
+                [{ userId: 'a', cardIds: ['c1', 'c2'] }, { userId: 'b', cardIds: ['c3'] }, { userId: 'c', cardIds: [] }],
+                ['inv-1', 'inv-3'],
+                start,
+                end,
+            )
 
             expect(prisma.transaction.findMany).toHaveBeenCalledWith({
-                where: { userId: 'user-id', cardId: 'card-1' },
+                where: {
+                    OR: [{ userId: 'a', cardId: { in: ['c1', 'c2'] } }, { userId: 'b', cardId: { in: ['c3'] } }],
+                    AND: [{ OR: [{ invoiceId: { in: ['inv-1', 'inv-3'] } }, { invoiceId: null, date: { gte: start, lt: end } }] }],
+                },
                 include: { category: true },
-                orderBy: { date: 'asc' },
+                orderBy: [{ date: 'asc' }, { id: 'asc' }],
             })
-            expect(result).toEqual(mockTransactions)
+            expect(result).toEqual([{ id: 'tx-1' }])
+        })
+
+        it('sem cartão nenhum não consulta', async () => {
+            expect(await sut.getCardTransactionsForInvoices([{ userId: 'a', cardIds: [] }], [], new Date(), new Date())).toEqual([])
+            expect(prisma.transaction.findMany).not.toHaveBeenCalled()
+        })
+    })
+
+    describe('sumPendingExpenseByCards', () => {
+        it('soma despesas pendentes por cartão (categoria de despesa, ou sem categoria do tipo despesa)', async () => {
+            vi.mocked(prisma.transaction.groupBy).mockResolvedValueOnce([
+                { cardId: 'c1', _sum: { amount: 100 } },
+                { cardId: 'c2', _sum: { amount: null } },
+            ] as any)
+
+            const result = await sut.sumPendingExpenseByCards('user-id', ['c1', 'c2'])
+
+            expect(prisma.transaction.groupBy).toHaveBeenCalledWith({
+                by: ['cardId'],
+                where: {
+                    userId: 'user-id',
+                    cardId: { in: ['c1', 'c2'] },
+                    status: 'PENDING',
+                    OR: [{ category: { type: 'EXPENSE' } }, { categoryId: null, type: 'EXPENSE' }],
+                },
+                _sum: { amount: true },
+            })
+            expect(result).toEqual(new Map([['c1', 100], ['c2', 0]]))
+        })
+
+        it('sem cartão não consulta', async () => {
+            expect(await sut.sumPendingExpenseByCards('user-id', [])).toEqual(new Map())
+            expect(prisma.transaction.groupBy).not.toHaveBeenCalled()
         })
     })
 
@@ -105,34 +148,31 @@ describe('StatsRepository', () => {
         })
     })
 
-    describe('getAccountBalance', () => {
-        it('should return difference between income and expense', async () => {
-            vi.mocked(prisma.transaction.aggregate)
-                .mockResolvedValueOnce({ _sum: { amount: 5000 } } as any) // INCOME
-                .mockResolvedValueOnce({ _sum: { amount: 2000 } } as any) // EXPENSE
+    describe('getAccountBalances', () => {
+        it('saldo pago por conta = receitas − despesas, em 2 consultas pra todas as contas', async () => {
+            vi.mocked(prisma.transaction.groupBy)
+                .mockResolvedValueOnce([{ cardId: 'c1', _sum: { amount: 5000 } }] as any) // INCOME
+                .mockResolvedValueOnce([{ cardId: 'c1', _sum: { amount: 2000 } }, { cardId: 'c2', _sum: { amount: 30 } }] as any) // EXPENSE
 
-            const result = await sut.getAccountBalance('user-id', 'card-1')
+            const result = await sut.getAccountBalances('user-id', ['c1', 'c2', 'c3'])
 
-            expect(prisma.transaction.aggregate).toHaveBeenCalledTimes(2)
-            expect(prisma.transaction.aggregate).toHaveBeenNthCalledWith(1, {
+            expect(prisma.transaction.groupBy).toHaveBeenCalledTimes(2)
+            expect(prisma.transaction.groupBy).toHaveBeenNthCalledWith(1, {
+                by: ['cardId'],
                 where: {
                     userId: 'user-id',
-                    cardId: 'card-1',
+                    cardId: { in: ['c1', 'c2', 'c3'] },
                     status: 'PAID',
                     OR: [{ category: { type: 'INCOME' } }, { categoryId: null, type: 'INCOME' }],
                 },
                 _sum: { amount: true },
             })
-            expect(result).toBe(3000)
+            expect(result).toEqual(new Map([['c1', 3000], ['c2', -30], ['c3', 0]]))
         })
 
-        it('should return difference with 0 if null aggregates', async () => {
-            vi.mocked(prisma.transaction.aggregate)
-                .mockResolvedValueOnce({ _sum: { amount: null } } as any) // INCOME
-                .mockResolvedValueOnce({ _sum: { amount: null } } as any) // EXPENSE
-
-            const result = await sut.getAccountBalance('user-id', 'card-1')
-            expect(result).toBe(0)
+        it('sem conta não consulta', async () => {
+            expect(await sut.getAccountBalances('user-id', [])).toEqual(new Map())
+            expect(prisma.transaction.groupBy).not.toHaveBeenCalled()
         })
     })
 })

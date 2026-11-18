@@ -68,7 +68,8 @@ export interface CategoryAlertsResponse {
 }
 
 export interface IStatsUseCase {
-    getMonthData(userId: string, year: number, month: number): Promise<MonthDataResponse>
+    // `knownPersonalIds`: ids pessoais do casal já resolvidos (null = conta pessoal); omitido, o serviço resolve.
+    getMonthData(userId: string, year: number, month: number, knownPersonalIds?: string[] | null): Promise<MonthDataResponse>
     getTotalBalance(userId: string, year: number, month: number): Promise<TotalBalanceResponse>
     getCardInvoices(userId: string, year: number, month: number): Promise<CardInvoiceResponse[]>
     getCategoryBreakdown(userId: string, year: number, month: number): Promise<CategoryBreakdownResponse>

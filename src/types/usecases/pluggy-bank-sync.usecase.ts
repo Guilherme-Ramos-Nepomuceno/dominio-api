@@ -49,6 +49,8 @@ export interface IPluggyBankSyncUseCase {
     assignBillInvoices(userId: string, entries: Array<{ externalId: string; pluggyBillId: string | null }>): Promise<void>
     settlePaidInvoices(userId: string): Promise<number>
     getCardBankData(cardIds: string[]): Promise<Map<string, CardBankDTO>>
+    // Igual a getCardBankData + quais cartões têm crédito ligado ao banco, numa consulta.
+    getCardsBankInfo(cardIds: string[]): Promise<{ byCard: Map<string, CardBankDTO>; bankCreditCardIds: Set<string> }>
     getInvoiceBankSummary(invoice: { id: string; pluggyBillId: string | null; bankTotal: unknown; bankPaidAmount: unknown; bankMinimumPayment: unknown; bankPaid: boolean; bankSyncedAt: Date | null }): Promise<InvoiceBankSummaryDTO | null>
     cardHasBankCredit(cardId: string): Promise<boolean>
     getOpenInvoice(cardId: string, bankLinked: boolean, now?: Date): Promise<OpenInvoiceDTO | null>

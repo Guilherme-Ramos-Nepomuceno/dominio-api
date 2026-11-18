@@ -56,6 +56,8 @@ describe('TransactionService', () => {
             create: vi.fn(),
             findAll: vi.fn(),
             findAllForCouple: vi.fn(),
+            findAllCompact: vi.fn(),
+            findAllForCoupleCompact: vi.fn(),
             findById: vi.fn(),
             findByParentId: vi.fn(),
             findPendingByUserId: vi.fn(),
@@ -274,6 +276,32 @@ describe('TransactionService', () => {
             expect(mockTransactionRepository.findAllForCouple).toHaveBeenCalledWith('couple-id', ['partner-a', 'partner-b'], filters)
             expect(mockTransactionRepository.findAll).not.toHaveBeenCalled()
             expect(result).toEqual([mockTransaction])
+        })
+
+        it('compact: lista enxuta, com os mesmos filtros (o compact não vai pro filtro)', async () => {
+            mockTransactionRepository.findAllCompact.mockResolvedValueOnce([mockTransaction])
+
+            const result = await sut.findAll('user-id', { month: '2026-03', compact: true })
+
+            expect(mockTransactionRepository.findAllCompact).toHaveBeenCalledWith({ userId: 'user-id', month: '2026-03' })
+            expect(mockTransactionRepository.findAll).not.toHaveBeenCalled()
+            expect(result).toEqual([mockTransaction])
+        })
+
+        it('compact na conta do casal: lista enxuta com os isCasal dos parceiros', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce({ ...mockPersonalUser, id: 'couple-id', accountType: 'COUPLE', familyId: 'family-1' })
+            mockFamilyRepository.findFamilyById.mockResolvedValueOnce({
+                id: 'family-1',
+                name: 'Família',
+                createdAt: mockDate,
+                users: [{ ...mockPersonalUser, id: 'partner-a' }, { ...mockPersonalUser, id: 'couple-id', accountType: 'COUPLE' }],
+            })
+            mockTransactionRepository.findAllForCoupleCompact.mockResolvedValueOnce([mockTransaction])
+
+            await sut.findAll('couple-id', { compact: true })
+
+            expect(mockTransactionRepository.findAllForCoupleCompact).toHaveBeenCalledWith('couple-id', ['partner-a'], {})
+            expect(mockTransactionRepository.findAllForCouple).not.toHaveBeenCalled()
         })
     })
 

@@ -28,21 +28,16 @@ export class TransactionRepository implements ITransactionRepository {
         if (filters.categoryId) where.categoryId = filters.categoryId
     }
 
-    async findAll(filters: TransactionFilters) {
+    private ownWhere(filters: TransactionFilters): Prisma.TransactionWhereInput {
         const where: Prisma.TransactionWhereInput = { userId: filters.userId }
         this.applyCommonFilters(where, filters)
-
-        return prisma.transaction.findMany({
-            where,
-            include: { category: true, card: true, children: true },
-            orderBy: { date: 'desc' },
-        })
+        return where
     }
 
     // Conta do casal: mostra as transações lançadas diretamente nela, mais as
     // transações marcadas como "isCasal" nas contas pessoais dos dois parceiros —
     // já que o casal pode não ter cartão/conta conjunta para tudo.
-    async findAllForCouple(coupleUserId: string, personalUserIds: string[], filters: Omit<TransactionFilters, 'userId'>) {
+    private coupleWhere(coupleUserId: string, personalUserIds: string[], filters: Omit<TransactionFilters, 'userId'>): Prisma.TransactionWhereInput {
         const where: Prisma.TransactionWhereInput = {
             OR: [
                 { userId: coupleUserId },
@@ -50,12 +45,35 @@ export class TransactionRepository implements ITransactionRepository {
             ],
         }
         this.applyCommonFilters(where, filters)
+        return where
+    }
 
+    async findAll(filters: TransactionFilters) {
         return prisma.transaction.findMany({
-            where,
+            where: this.ownWhere(filters),
             include: { category: true, card: true, children: true },
             orderBy: { date: 'desc' },
         })
+    }
+
+    async findAllForCouple(coupleUserId: string, personalUserIds: string[], filters: Omit<TransactionFilters, 'userId'>) {
+        return prisma.transaction.findMany({
+            where: this.coupleWhere(coupleUserId, personalUserIds, filters),
+            include: { category: true, card: true, children: true },
+            orderBy: { date: 'desc' },
+        })
+    }
+
+    // Versões "enxutas": só os campos da própria transação, sem categoria,
+    // cartão e filhos. O app já carrega categorias e cartões à parte e cruza
+    // pelos ids — com tudo junto, cada item vinha com o dobro do tamanho e a
+    // lista custava 3 consultas a mais no banco.
+    async findAllCompact(filters: TransactionFilters) {
+        return prisma.transaction.findMany({ where: this.ownWhere(filters), orderBy: { date: 'desc' } })
+    }
+
+    async findAllForCoupleCompact(coupleUserId: string, personalUserIds: string[], filters: Omit<TransactionFilters, 'userId'>) {
+        return prisma.transaction.findMany({ where: this.coupleWhere(coupleUserId, personalUserIds, filters), orderBy: { date: 'desc' } })
     }
 
     async findById(id: string) {

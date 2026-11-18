@@ -25,8 +25,8 @@ export class GetFamilyMemberTransactionsController implements Controller {
             const memberId = request.params?.userId
             await this.familyAccess.assertCanRead(request.userId!, memberId)
 
-            const { month, type, status, cardId, categoryId } = request.query || {}
-            const result = await this.transactionService.findAll(memberId, { month, type, status, cardId, categoryId })
+            const { month, type, status, cardId, categoryId, compact } = request.query || {}
+            const result = await this.transactionService.findAll(memberId, { month, type, status, cardId, categoryId, compact: compact === '1' })
             return ok(result)
         } catch (error: any) {
             if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }

@@ -117,6 +117,17 @@ function decimalOrNull(value: Prisma.Decimal | null | undefined): number | null 
     return value === null || value === undefined ? null : round2(Number(value))
 }
 
+// Leituras simultâneas do MESMO plano (a tela inicial pede plano, semana e
+// conquistas ao mesmo tempo) compartilham uma única montagem do contexto, em
+// vez de cada uma refazer as mesmas ~13 consultas. Só enquanto a montagem está
+// em andamento — não é cache: terminou, a próxima leitura busca de novo. Fica
+// no módulo porque o PlanService é transiente (uma instância por controller).
+// Só as leituras usam; quem grava monta o próprio contexto.
+const contextsInFlight = new Map<string, { startedAt: number; loading: Promise<PlanContext> }>()
+// Só pega carona quem chega junto. Uma leitura antiga e lenta (banco acordando)
+// não serve a quem chegou depois — pode ter havido gravação no meio.
+const SHARE_WINDOW_MS = 500
+
 @injectable()
 export class PlanService implements IPlanUseCase {
     constructor(
@@ -152,6 +163,19 @@ export class PlanService implements IPlanUseCase {
             ? await this.statsRepository.getTransactionsInPeriodForCouple(userId, personalIds, start, end)
             : await this.statsRepository.getTransactionsInPeriod(userId, start, end)
         return transactions.map(asSpending)
+    }
+
+    loadContextShared(userId: string, year: number, month: number, now: Date = new Date()): Promise<PlanContext> {
+        const key = `${userId}:${year}:${month}:${toISODate(todayInSaoPaulo(now))}`
+        const inFlight = contextsInFlight.get(key)
+        if (inFlight && Date.now() - inFlight.startedAt <= SHARE_WINDOW_MS) return inFlight.loading
+        const entry = { startedAt: Date.now(), loading: undefined as unknown as Promise<PlanContext> }
+        entry.loading = this.loadContext(userId, year, month, now).finally(() => {
+            // Só apaga se ainda for a mesma: outra leitura pode ter tomado o lugar.
+            if (contextsInFlight.get(key) === entry) contextsInFlight.delete(key)
+        })
+        contextsInFlight.set(key, entry)
+        return entry.loading
     }
 
     async loadContext(userId: string, year: number, month: number, now: Date = new Date()): Promise<PlanContext> {
@@ -400,8 +424,14 @@ export class PlanService implements IPlanUseCase {
     }
 
     async getPlan(userId: string, year: number, month: number, now: Date = new Date()): Promise<PlanDTO> {
-        const ctx = await this.loadContext(userId, year, month, now)
+        const ctx = await this.loadContextShared(userId, year, month, now)
         return this.buildPlan(ctx)
+    }
+
+    // Depois de gravar: contexto montado do zero. Pegar carona numa leitura
+    // que começou antes da gravação devolveria o plano antigo.
+    private async getPlanAfterWrite(userId: string, year: number, month: number, now: Date): Promise<PlanDTO> {
+        return this.buildPlan(await this.loadContext(userId, year, month, now))
     }
 
     // Plano salvo, criando a partir da proposta (mesmos valores que a pessoa
@@ -476,7 +506,7 @@ export class PlanService implements IPlanUseCase {
             )
         }
 
-        return this.getPlan(userId, year, month, now)
+        return this.getPlanAfterWrite(userId, year, month, now)
     }
 
     async confirmPlan(userId: string, year: number, month: number, now: Date = new Date()): Promise<PlanDTO> {
@@ -496,7 +526,7 @@ export class PlanService implements IPlanUseCase {
         await this.planRepository.updatePlan(plan.id, update)
         await this.planRepository.fillOriginalPlannedVariable(plan.id)
 
-        return this.getPlan(userId, year, month, now)
+        return this.getPlanAfterWrite(userId, year, month, now)
     }
 
     // --- Semana (Fase 3) ---
@@ -535,7 +565,7 @@ export class PlanService implements IPlanUseCase {
     }
 
     async getWeek(userId: string, year: number, month: number, date?: string, now: Date = new Date()): Promise<WeekDTO | WeekDisabledDTO> {
-        const ctx = await this.loadContext(userId, year, month, now)
+        const ctx = await this.loadContextShared(userId, year, month, now)
         return this.buildWeek(ctx, this.resolveReference(ctx, date))
     }
 
@@ -641,7 +671,7 @@ export class PlanService implements IPlanUseCase {
     // --- Vitórias (reforço positivo) ---
 
     async getWins(userId: string, year: number, month: number, date?: string, now: Date = new Date()): Promise<WinsDTO> {
-        const ctx = await this.loadContext(userId, year, month, now)
+        const ctx = await this.loadContextShared(userId, year, month, now)
         const reference = this.resolveReference(ctx, date)
         const referenceISO = toISODate(reference)
         const todayISO = toISODate(ctx.today)
@@ -882,7 +912,7 @@ export class PlanService implements IPlanUseCase {
     }
 
     async getClosingSummary(userId: string, year: number, month: number, now: Date = new Date()): Promise<{ summary: ClosingSummaryDTO; pendingWishes: WishDTO[] }> {
-        const ctx = await this.loadContext(userId, year, month, now)
+        const ctx = await this.loadContextShared(userId, year, month, now)
         const plan = this.buildPlan(ctx)
         return {
             summary: this.summarize(plan),
@@ -964,7 +994,7 @@ export class PlanService implements IPlanUseCase {
 
         await this.planRepository.updatePlan(plan.id, { status: 'CLOSED', closedAt: now })
 
-        const closed = await this.getPlan(userId, year, month, now)
+        const closed = await this.getPlanAfterWrite(userId, year, month, now)
         return { ...closed, summary: this.summarize(closed) }
     }
 }

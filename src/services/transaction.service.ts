@@ -13,7 +13,7 @@ import { TOKENS } from '../containers/constants'
 import { IRefundUseCase } from './refund.service'
 import { AppError } from '../errors/AppError'
 import { normalizeMerchantKey } from '../utils/merchant-key'
-import { CategorizedBy } from '@prisma/client'
+import { CategorizedBy, Transaction } from '@prisma/client'
 
 // Campos derivados que TODA criação de transação precisa ter: merchantKey (a
 // partir da descrição original do banco, ou da descrição quando não houver) e
@@ -142,13 +142,18 @@ export class TransactionService implements ITransactionUseCase {
         return { ...filters, dateFrom: period.start, dateTo: period.end }
     }
 
-    async findAll(userId: string, filters: TransactionFiltersDTO): Promise<TransactionWithDetails[]> {
-        const resolved = await this.resolveMonthFilter(userId, filters)
+    async findAll(userId: string, filters: TransactionFiltersDTO): Promise<TransactionWithDetails[] | Transaction[]> {
+        const { compact, ...rest } = filters
+        const resolved = await this.resolveMonthFilter(userId, rest)
         const personalIds = await this.getPersonalSiblingIds(userId)
         if (personalIds) {
-            return this.transactionRepository.findAllForCouple(userId, personalIds, resolved)
+            return compact
+                ? this.transactionRepository.findAllForCoupleCompact(userId, personalIds, resolved)
+                : this.transactionRepository.findAllForCouple(userId, personalIds, resolved)
         }
-        return this.transactionRepository.findAll({ userId, ...resolved })
+        return compact
+            ? this.transactionRepository.findAllCompact({ userId, ...resolved })
+            : this.transactionRepository.findAll({ userId, ...resolved })
     }
 
     async findById(userId: string, id: string): Promise<TransactionWithDetails> {

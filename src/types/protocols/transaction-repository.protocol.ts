@@ -35,6 +35,9 @@ export interface ITransactionRepository {
     create(data: Prisma.TransactionUncheckedCreateInput): Promise<TransactionWithDetails>
     findAll(filters: TransactionFilters): Promise<TransactionWithDetails[]>
     findAllForCouple(coupleUserId: string, personalUserIds: string[], filters: Omit<TransactionFilters, 'userId'>): Promise<TransactionWithDetails[]>
+    // Mesmos filtros, sem categoria/cartão/filhos (lista enxuta pro app).
+    findAllCompact(filters: TransactionFilters): Promise<Transaction[]>
+    findAllForCoupleCompact(coupleUserId: string, personalUserIds: string[], filters: Omit<TransactionFilters, 'userId'>): Promise<Transaction[]>
     findById(id: string): Promise<TransactionWithDetails | null>
     // Só descrição e data de várias transações numa consulta (revisão da Pluggy).
     findSummariesByIds(ids: string[]): Promise<Array<{ id: string; description: string; date: Date; status: 'PENDING' | 'PAID' | 'CANCELLED' }>>

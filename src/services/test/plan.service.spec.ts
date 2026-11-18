@@ -843,4 +843,64 @@ describe('PlanService', () => {
             expect(summary.leftover).toBe(Math.round((6000 - 980 - 46.09) * 100) / 100)
         })
     })
+
+    describe('leituras simultâneas compartilham a montagem do contexto', () => {
+        it('plano, semana e conquistas pedidos juntos (tela inicial) montam o contexto uma vez só', async () => {
+            await Promise.all([
+                sut.getPlan('user-id', 2026, 11, NOW),
+                sut.getWeek('user-id', 2026, 11, undefined, NOW),
+                sut.getWins('user-id', 2026, 11, undefined, NOW),
+            ])
+            expect(planRepo.countPlans).toHaveBeenCalledTimes(1)
+        })
+
+        it('não é cache: leituras em sequência montam de novo', async () => {
+            await sut.getPlan('user-id', 2026, 11, NOW)
+            await sut.getPlan('user-id', 2026, 11, NOW)
+            expect(planRepo.countPlans).toHaveBeenCalledTimes(2)
+        })
+
+        it('mês ou conta diferentes não compartilham', async () => {
+            await Promise.all([
+                sut.getPlan('user-id', 2026, 11, NOW),
+                sut.getPlan('user-id', 2026, 10, NOW),
+                sut.getPlan('outra-conta', 2026, 11, NOW),
+            ])
+            expect(planRepo.countPlans).toHaveBeenCalledTimes(3)
+        })
+
+        it('quem grava devolve o plano montado do zero, sem pegar carona numa leitura em andamento', async () => {
+            planRepo.createPlan.mockResolvedValueOnce({
+                id: 'plan-1', userId: 'user-id', year: 2026, month: 11,
+                periodStart: new Date(2026, 10, 1), periodEnd: new Date(2026, 10, 30, 23, 59, 59, 999),
+                budgetAmount: new Prisma.Decimal(5000), budgetSource: 'MANUAL', status: 'DRAFT', weeklyLimitEnabled: true,
+                originalSnapshot: null, confirmedAt: null, closedAt: null, categories: [],
+            } as any)
+            await Promise.all([
+                sut.getPlan('user-id', 2026, 11, NOW),
+                sut.updatePlan('user-id', 2026, 11, { budgetAmount: 4200 }, NOW),
+            ])
+            // leitura (1) + update antes de gravar (1) + update depois de gravar (1)
+            expect(planRepo.countPlans).toHaveBeenCalledTimes(3)
+        })
+
+        it('leitura que começou há mais de 500 ms não serve a quem chegou depois', async () => {
+            let release!: () => void
+            const gate = new Promise<void>((resolve) => { release = resolve })
+            const original = settingRepo.findByUserId.getMockImplementation()!
+            settingRepo.findByUserId.mockImplementationOnce(async (...args: any[]) => { await gate; return original(...(args as [string])) })
+            const nowSpy = vi.spyOn(Date, 'now')
+            try {
+                nowSpy.mockReturnValue(1_000)
+                const slow = sut.getPlan('user-id', 2026, 11, NOW)
+                nowSpy.mockReturnValue(1_600)
+                const later = sut.getPlan('user-id', 2026, 11, NOW)
+                release()
+                await Promise.all([slow, later])
+                expect(settingRepo.findByUserId).toHaveBeenCalledTimes(2)
+            } finally {
+                nowSpy.mockRestore()
+            }
+        })
+    })
 })

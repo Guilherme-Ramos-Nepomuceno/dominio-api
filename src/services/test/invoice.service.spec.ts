@@ -68,6 +68,7 @@ describe('InvoiceService', () => {
         mockInvoiceRepository = {
             create: vi.fn(),
             findByCardAndMonth: vi.fn(),
+            findByCardsAndMonth: vi.fn().mockResolvedValue([]),
             findById: vi.fn(),
             update: vi.fn(),
         }
@@ -164,6 +165,32 @@ describe('InvoiceService', () => {
                 closingDate: new Date(2026, 2, 3), // default nubank: fecha dia 3
                 dueDate: new Date(2026, 2, 10), // default nubank: vence dia 10
             }))
+        })
+    })
+
+    describe('getOrCreateInvoicesForCards', () => {
+        const cardA = { id: 'card-a', bankName: 'Nubank', closingDate: 3, dueDate: 10 }
+        const cardB = { id: 'card-b', bankName: 'Nubank', closingDate: 3, dueDate: 10 }
+
+        it('busca as faturas existentes numa consulta só e cria só as que faltam', async () => {
+            mockInvoiceRepository.findByCardsAndMonth.mockResolvedValueOnce([{ ...mockInvoice, id: 'inv-a', cardId: 'card-a' }] as any)
+            mockInvoiceRepository.findByCardAndMonth.mockResolvedValueOnce(null)
+            mockInvoiceRepository.create.mockResolvedValueOnce({ ...mockInvoice, id: 'inv-b', cardId: 'card-b' } as any)
+
+            const result = await sut.getOrCreateInvoicesForCards([cardA, cardB], 2026, 3)
+
+            expect(mockInvoiceRepository.findByCardsAndMonth).toHaveBeenCalledWith(['card-a', 'card-b'], 2026, 3)
+            expect(mockInvoiceRepository.create).toHaveBeenCalledTimes(1)
+            expect(mockInvoiceRepository.create).toHaveBeenCalledWith(expect.objectContaining({ cardId: 'card-b', year: 2026, month: 3 }))
+            expect(result.get('card-a')!.id).toBe('inv-a')
+            expect(result.get('card-b')!.id).toBe('inv-b')
+            // O cartão já veio carregado e conferido: não busca de novo.
+            expect(mockCardRepository.findById).not.toHaveBeenCalled()
+        })
+
+        it('sem cartão não consulta', async () => {
+            expect((await sut.getOrCreateInvoicesForCards([], 2026, 3)).size).toBe(0)
+            expect(mockInvoiceRepository.findByCardsAndMonth).not.toHaveBeenCalled()
         })
     })
 

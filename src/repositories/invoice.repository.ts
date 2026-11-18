@@ -15,6 +15,12 @@ export class InvoiceRepository implements IInvoiceRepository {
         })
     }
 
+    // Faturas do mês de vários cartões numa consulta só.
+    async findByCardsAndMonth(cardIds: string[], year: number, month: number) {
+        if (cardIds.length === 0) return []
+        return prisma.invoice.findMany({ where: { cardId: { in: cardIds }, year, month } })
+    }
+
     async findById(id: string) {
         return prisma.invoice.findUnique({ where: { id } })
     }

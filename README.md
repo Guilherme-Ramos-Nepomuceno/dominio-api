@@ -155,6 +155,26 @@ Brasília, respeita as preferências (`notificationPrefs` em `PUT /settings`) e
 manda no máximo 3 avisos por pessoa por semana. Inscrições que respondem
 404/410 são apagadas. Resposta: `{ configured, quietHours, usersEvaluated, sent }`.
 
+## ⏱ Desempenho e banco (Neon)
+
+- **Logs de tempo.** Cada requisição gera uma linha `[req] GET /cards 200 312ms`
+  (sem query string nem corpo; `/health*` fica de fora). Consulta ao banco acima
+  de `SLOW_QUERY_MS` (padrão 200) gera `[slow-query] 450ms SELECT ...`, só com o
+  SQL e os placeholders, nunca os parâmetros. `SLOW_QUERY_MS=0` loga todas, o
+  que é útil localmente pra contar quantas consultas uma tela faz.
+- **Pooler do Neon.** Em produção, `DATABASE_URL` deve usar o endereço com
+  `-pooler` no host (o painel do Neon mostra com "Connection pooling" ligado),
+  com `pgbouncer=true&connection_limit=10&pool_timeout=20` no fim. As
+  **migrations** (`prisma migrate deploy`) continuam usando o endereço
+  **direto**, sem `-pooler`, porque o PgBouncer em modo transação não aguenta o
+  lock que o Migrate usa.
+- **Banco dormindo (de propósito).** O Neon desliga o banco depois de ~5 min
+  parado, e a primeira consulta seguinte espera ele religar. Decidimos deixar
+  assim pra economizar horas de compute: o monitor chama só `/health`, que não
+  encosta no banco. `GET /health/db` faz um `SELECT 1` e devolve
+  `{ status, dbMs }`, o que serve pra medir quanto o banco leva pra acordar.
+  Não aponte o monitor pra ela, senão o banco nunca dorme.
+
 ---
 
 ## 🧪 Testes

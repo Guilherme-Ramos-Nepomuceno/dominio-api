@@ -1,4 +1,4 @@
-import { TransactionStatus, CategorizedBy } from '@prisma/client'
+import { TransactionStatus, CategorizedBy, Transaction } from '@prisma/client'
 import { TransactionWithDetails } from '../protocols/transaction-repository.protocol'
 import { RuleSuggestion, RuleConflict } from './categorization.usecase'
 
@@ -35,6 +35,9 @@ export interface TransactionFiltersDTO {
     status?: TransactionStatus
     cardId?: string
     categoryId?: string
+    // Lista enxuta: só os campos da transação, sem categoria/cartão/filhos
+    // aninhados (o app cruza pelos ids). Sem isso, resposta de sempre.
+    compact?: boolean
 }
 
 export interface TransferToFamilyMemberDTO {
@@ -60,7 +63,7 @@ export interface CreateTransactionForFamilyMemberDTO {
 
 export interface ITransactionUseCase {
     create(userId: string, data: CreateTransactionDTO): Promise<TransactionWithDetails>
-    findAll(userId: string, filters: TransactionFiltersDTO): Promise<TransactionWithDetails[]>
+    findAll(userId: string, filters: TransactionFiltersDTO): Promise<TransactionWithDetails[] | Transaction[]>
     findById(userId: string, id: string): Promise<TransactionWithDetails>
     // Trocou a categoria na mão: pode vir `ruleSuggestion` (vira regra?) ou
     // `ruleConflict` (o lançamento estava numa regra — atualiza a regra?).

@@ -106,7 +106,7 @@ describe('Transaction Controllers', () => {
 
             expect(response.statusCode).toBe(200)
             expect(response.body).toEqual([mockTransaction])
-            expect(mockTransactionService.findAll).toHaveBeenCalledWith('user-id', { month: undefined, type: 'INCOME', status: undefined, cardId: undefined, categoryId: undefined })
+            expect(mockTransactionService.findAll).toHaveBeenCalledWith('user-id', { month: undefined, type: 'INCOME', status: undefined, cardId: undefined, categoryId: undefined, compact: false })
         })
 
         it('should handle undefined query', async () => {
@@ -116,7 +116,15 @@ describe('Transaction Controllers', () => {
             const response = await sut.handle(request)
 
             expect(response.statusCode).toBe(200)
-            expect(mockTransactionService.findAll).toHaveBeenCalledWith('user-id', { month: undefined, type: undefined, status: undefined, cardId: undefined, categoryId: undefined })
+            expect(mockTransactionService.findAll).toHaveBeenCalledWith('user-id', { month: undefined, type: undefined, status: undefined, cardId: undefined, categoryId: undefined, compact: false })
+        })
+
+        it('compact=1 pede a lista enxuta', async () => {
+            mockTransactionService.findAll.mockResolvedValueOnce([])
+
+            await sut.handle({ userId: 'user-id', query: { compact: '1' } })
+
+            expect(mockTransactionService.findAll).toHaveBeenCalledWith('user-id', expect.objectContaining({ compact: true }))
         })
 
         it('should return service error status code if provided', async () => {

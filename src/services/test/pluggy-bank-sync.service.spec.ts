@@ -183,6 +183,24 @@ describe('PluggyBankSyncService', () => {
         expect(data.has('nunca')).toBe(false)
     })
 
+    it('dados do banco e cartões com crédito ligado saem da mesma consulta', async () => {
+        const at = new Date(2026, 10, 9)
+        repository.findMappingSummariesByCardIds.mockResolvedValue([
+            { cardId: 'conta', paymentMethod: 'DEBIT', accountType: 'BANK', bankBalance: 10, creditLimit: null, availableCreditLimit: null, minimumPayment: null, balanceDueDate: null, bankSyncedAt: at },
+            // Mapeado como crédito mas nunca sincronizado: sem dados, mas é crédito do banco.
+            { cardId: 'nunca', paymentMethod: 'CREDIT', accountType: null, bankBalance: null, creditLimit: null, availableCreditLimit: null, minimumPayment: null, balanceDueDate: null, bankSyncedAt: null },
+            { cardId: 'cartao', paymentMethod: null, accountType: 'CREDIT', bankBalance: 50, creditLimit: 900, availableCreditLimit: 850, minimumPayment: 0, balanceDueDate: at, bankSyncedAt: at },
+        ])
+
+        const info = await sut.getCardsBankInfo(['conta', 'nunca', 'cartao'])
+
+        expect(repository.findMappingSummariesByCardIds).toHaveBeenCalledTimes(1)
+        expect([...info.bankCreditCardIds].sort()).toEqual(['cartao', 'nunca'])
+        expect(info.byCard.get('conta')!.account!.balance).toBe(10)
+        expect(info.byCard.get('cartao')!.credit).toMatchObject({ used: 50, limit: 900 })
+        expect(info.byCard.has('nunca')).toBe(false)
+    })
+
     describe('getOpenInvoice', () => {
         const openInvoice = { id: 'inv-dez', year: 2026, month: 12, closingDate: new Date(2026, 11, 1), dueDate: new Date(2026, 11, 8), pluggyBillId: null }
 

@@ -32,7 +32,9 @@ describe('StatsService', () => {
         mockStatsRepository = {
             getTransactionsInPeriod: vi.fn(),
             getTransactionsInPeriodForCouple: vi.fn(),
-            getAllTransactionsByCard: vi.fn(),
+            getCardTransactionsForInvoices: vi.fn().mockResolvedValue([]),
+            sumPendingExpenseByCards: vi.fn(),
+            getAccountBalances: vi.fn(),
             // Padrão "sem cartão nenhum" — os testes de getCardInvoices/pending
             // invoice sobrescrevem com mockResolvedValueOnce quando precisam de
             // cartões de verdade; os demais (ex: getTotalBalance) não deveriam
@@ -40,7 +42,6 @@ describe('StatsService', () => {
             getCardsByUserId: vi.fn().mockResolvedValue([]),
             getSavingsTotals: vi.fn(),
             getSavingsTotalsForCouple: vi.fn(),
-            getAccountBalance: vi.fn(),
         }
 
         mockSettingRepository = {
@@ -69,6 +70,9 @@ describe('StatsService', () => {
 
         mockInvoiceService = {
             getOrCreateInvoice: vi.fn().mockResolvedValue({ id: 'invoice-default', cardId: 'card-1', year: 2026, month: 3, closingDate: new Date(), dueDate: new Date() }),
+            getOrCreateInvoicesForCards: vi.fn().mockImplementation(async (cards: any[]) =>
+                new Map(cards.map((c) => [c.id, { id: `invoice-${c.id}`, cardId: c.id, year: 2026, month: 3, closingDate: new Date(), dueDate: new Date() }])),
+            ),
             resolveInvoiceIdForDate: vi.fn(),
             updateInvoice: vi.fn(),
             moveTransactionInvoice: vi.fn(),
@@ -76,6 +80,11 @@ describe('StatsService', () => {
 
         sut = new StatsService(mockStatsRepository, mockSettingRepository, mockUserRepository, mockFamilyRepository, mockInvoiceService)
     })
+
+    // A busca agora é uma só pra todos os cartões: cada lançamento diz de qual
+    // cartão é, e o serviço separa.
+    const mockCardTransactions = (cardId: string, rows: any[]) =>
+        mockStatsRepository.getCardTransactionsForInvoices.mockResolvedValueOnce(rows.map((t) => ({ cardId, ...t })) as any)
 
     describe('getMonthData', () => {
         it('should calculate income, expense, and balance correctly ignoring pending/cancelled and transfers', async () => {
@@ -236,6 +245,23 @@ describe('StatsService', () => {
             expect(result.totalSavings).toBe(900)
             expect(result.totalBalance).toBe(1100)
         })
+
+        it('resolve usuário e família uma vez só por requisição', async () => {
+            mockUserRepository.findById.mockResolvedValue({ ...mockPersonalUser, id: 'couple-id', accountType: 'COUPLE', familyId: 'family-1' })
+            mockFamilyRepository.findFamilyById.mockResolvedValue({
+                id: 'family-1',
+                users: [{ ...mockPersonalUser, id: 'partner-a' }],
+            } as any)
+            mockStatsRepository.getTransactionsInPeriodForCouple.mockResolvedValueOnce([])
+            mockStatsRepository.getSavingsTotalsForCouple.mockResolvedValueOnce(0)
+
+            await sut.getTotalBalance('couple-id', 2026, 3)
+
+            expect(mockUserRepository.findById).toHaveBeenCalledTimes(1)
+            expect(mockFamilyRepository.findFamilyById).toHaveBeenCalledTimes(1)
+            // O pendente das faturas usa os mesmos ids já resolvidos.
+            expect(mockStatsRepository.getCardsByUserId).toHaveBeenCalledWith('partner-a')
+        })
     })
 
     describe('getCategoryBreakdown', () => {
@@ -310,7 +336,7 @@ describe('StatsService', () => {
                 { id: 'card-1', hasCredit: true, hasDebit: false, limit: 1000 } as any
             ])
 
-            mockStatsRepository.getAllTransactionsByCard.mockResolvedValueOnce([
+            mockCardTransactions('card-1', [
                 // Own date falls in a different month — should be ignored
                 { amount: 100, category: { type: 'EXPENSE' }, date: new Date(2026, 1, 1, 12, 0, 0), installments: 1, status: 'PAID' },
                 // Matching single transaction
@@ -343,7 +369,7 @@ describe('StatsService', () => {
                 { id: 'card-no-limit', hasCredit: true, hasDebit: false, limit: null } as any
             ])
 
-            mockStatsRepository.getAllTransactionsByCard.mockResolvedValueOnce([
+            mockCardTransactions('card-no-limit', [
                 // Own due date is in a past month
                 { amount: 200, category: { type: 'EXPENSE' }, date: new Date(2025, 1, 1, 12, 0, 0), installments: 5, currentInstallment: 1, status: 'PAID' },
                 // Own due date is in a future month
@@ -363,7 +389,7 @@ describe('StatsService', () => {
                 { id: 'card-combo', hasCredit: true, hasDebit: true, limit: 1000 } as any
             ])
 
-            mockStatsRepository.getAllTransactionsByCard.mockResolvedValueOnce([
+            mockCardTransactions('card-combo', [
                 { amount: 200, category: { type: 'EXPENSE' }, date: new Date(2026, 2, 1, 12, 0, 0), installments: 1, status: 'PAID', paymentMethod: 'CREDIT' },
                 { amount: 300, category: { type: 'EXPENSE' }, date: new Date(2026, 2, 2, 12, 0, 0), installments: 1, status: 'PAID', paymentMethod: 'DEBIT' },
                 // Lançamento antigo, de antes do paymentMethod existir — não conta numa fatura combinada.
@@ -382,7 +408,7 @@ describe('StatsService', () => {
                 { id: 'card-1', hasCredit: true, hasDebit: false, limit: 1000, closingDate: 15 } as any
             ])
 
-            mockStatsRepository.getAllTransactionsByCard.mockResolvedValueOnce([
+            mockCardTransactions('card-1', [
                 // Fecha dia 15 — comprado dia 20 de fevereiro (depois do fechamento) já é fatura de março
                 { amount: 100, category: { type: 'EXPENSE' }, date: new Date(2026, 1, 20, 12, 0, 0), status: 'PENDING' },
                 // Comprado dia 10 de março, antes do fechamento de março — também é fatura de março
@@ -395,6 +421,43 @@ describe('StatsService', () => {
 
             expect(result[0].transactions).toHaveLength(2)
             expect(result[0].total).toBe(300)
+        })
+
+        it('busca faturas e lançamentos de todos os cartões numa vez só e separa por cartão', async () => {
+            mockStatsRepository.getCardsByUserId.mockResolvedValueOnce([
+                { id: 'card-a', userId: 'user-id', hasCredit: true, hasDebit: false } as any,
+                { id: 'card-b', userId: 'user-id', hasCredit: true, hasDebit: false } as any,
+                { id: 'conta', userId: 'user-id', hasCredit: false, hasDebit: true } as any,
+            ])
+            mockStatsRepository.getCardTransactionsForInvoices.mockResolvedValueOnce([
+                { cardId: 'card-a', amount: 10, category: { type: 'EXPENSE' }, date: new Date(2026, 2, 3, 12), status: 'PENDING', invoiceId: null },
+                { cardId: 'card-b', amount: 20, category: { type: 'EXPENSE' }, date: new Date(2026, 2, 4, 12), status: 'PENDING', invoiceId: 'invoice-card-b' },
+                // Já ligada a outra fatura (ex: movida pra seguinte): fica de fora.
+                { cardId: 'card-b', amount: 99, category: { type: 'EXPENSE' }, date: new Date(2026, 2, 5, 12), status: 'PENDING', invoiceId: 'outra-fatura' },
+            ] as any)
+
+            const result = await sut.getCardInvoices('user-id', 2026, 3)
+
+            expect(mockInvoiceService.getOrCreateInvoicesForCards).toHaveBeenCalledTimes(1)
+            expect(mockInvoiceService.getOrCreateInvoice).not.toHaveBeenCalled()
+            expect(mockStatsRepository.getCardTransactionsForInvoices).toHaveBeenCalledTimes(1)
+            const [scopes, invoiceIds, windowStart, windowEnd] = mockStatsRepository.getCardTransactionsForInvoices.mock.calls[0]
+            expect(scopes).toEqual([{ userId: 'user-id', cardIds: ['card-a', 'card-b'] }])
+            expect(invoiceIds).toEqual(['invoice-card-a', 'invoice-card-b'])
+            // Fatura de março: compras de fevereiro (depois do fechamento) e de
+            // março, com 1 dia de folga de cada lado.
+            expect(windowStart).toEqual(new Date(2026, 0, 31))
+            expect(windowEnd).toEqual(new Date(2026, 3, 2))
+
+            expect(result.map((r) => [r.card.id, r.total])).toEqual([['card-a', 10], ['card-b', 20]])
+        })
+
+        it('sem cartão de crédito não busca fatura nem lançamento', async () => {
+            mockStatsRepository.getCardsByUserId.mockResolvedValueOnce([{ id: 'conta', userId: 'user-id', hasCredit: false, hasDebit: true } as any])
+
+            expect(await sut.getCardInvoices('user-id', 2026, 3)).toEqual([])
+            expect(mockInvoiceService.getOrCreateInvoicesForCards).not.toHaveBeenCalled()
+            expect(mockStatsRepository.getCardTransactionsForInvoices).not.toHaveBeenCalled()
         })
     })
 })

@@ -3,7 +3,7 @@ import { Invoice } from '@prisma/client'
 import { IInvoiceRepository } from '../types/protocols/invoice-repository.protocol'
 import { ICardRepository } from '../types/protocols/card-repository.protocol'
 import { ITransactionRepository, TransactionWithDetails } from '../types/protocols/transaction-repository.protocol'
-import { IInvoiceUseCase, UpdateInvoiceDTO } from '../types/usecases/invoice.usecase'
+import { IInvoiceUseCase, UpdateInvoiceDTO, InvoiceCard } from '../types/usecases/invoice.usecase'
 import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
 import { getBankInvoiceDefaults } from '../utils/bank-invoice-defaults'
@@ -77,6 +77,17 @@ export class InvoiceService implements IInvoiceUseCase {
         if (!card.hasCredit) throw new AppError('Esse cartão não tem fatura de crédito', 400)
 
         return this.getOrCreateInvoiceForCard(card, year, month)
+    }
+
+    async getOrCreateInvoicesForCards(cards: InvoiceCard[], year: number, month: number): Promise<Map<string, Invoice>> {
+        const result = new Map<string, Invoice>()
+        if (cards.length === 0) return result
+        const existing = await this.invoiceRepository.findByCardsAndMonth(cards.map((c) => c.id), year, month)
+        for (const invoice of existing) result.set(invoice.cardId, invoice)
+        const missing = cards.filter((c) => !result.has(c.id))
+        const created = await Promise.all(missing.map((card) => this.getOrCreateInvoiceForCard(card, year, month)))
+        for (const invoice of created) result.set(invoice.cardId, invoice)
+        return result
     }
 
     private async getOrCreateInvoiceForCard(card: { id: string; bankName: string; closingDate: number | null; dueDate: number | null }, year: number, month: number): Promise<Invoice> {

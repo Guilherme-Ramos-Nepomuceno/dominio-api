@@ -1,7 +1,7 @@
 import { injectable, inject } from 'tsyringe'
 import { PluggyClient } from 'pluggy-sdk'
 import { TOKENS } from '../containers/constants'
-import { IBankSyncRepository } from '../types/protocols/bank-sync-repository.protocol'
+import { IBankSyncRepository, BankMappingSummary } from '../types/protocols/bank-sync-repository.protocol'
 import { IInvoiceUseCase } from '../types/usecases/invoice.usecase'
 import {
     BankSyncAccountResult,
@@ -180,7 +180,21 @@ export class PluggyBankSyncService implements IPluggyBankSyncUseCase {
     }
 
     async getCardBankData(cardIds: string[]) {
+        return (await this.getCardsBankInfo(cardIds)).byCard
+    }
+
+    // Dados do banco por cartão + quais cartões têm crédito ligado ao banco
+    // (mesmo critério de cardHasBankCredit), saindo da MESMA consulta — a
+    // tela de cartões fazia uma consulta extra por cartão só pra saber isso.
+    async getCardsBankInfo(cardIds: string[]): Promise<{ byCard: Map<string, CardBankDTO>; bankCreditCardIds: Set<string> }> {
         const summaries = await this.repository.findMappingSummariesByCardIds(cardIds)
+        const bankCreditCardIds = new Set(
+            summaries.filter((s) => s.paymentMethod === 'CREDIT' || s.accountType === 'CREDIT').map((s) => s.cardId),
+        )
+        return { byCard: this.toCardBankData(summaries), bankCreditCardIds }
+    }
+
+    private toCardBankData(summaries: BankMappingSummary[]) {
         const result = new Map<string, CardBankDTO>()
         for (const s of summaries) {
             if (!s.bankSyncedAt || s.accountType === null) continue
@@ -237,17 +251,20 @@ export class PluggyBankSyncService implements IPluggyBankSyncUseCase {
         const invoice = await this.invoiceService.resolveInvoiceForDate(cardId, now)
         if (!invoice) return null
 
-        const registered = round2(await this.repository.sumRegisteredByInvoiceId(invoice.id))
-        const manual = round2(await this.repository.sumManualByInvoiceId(invoice.id))
-        let awaitingReview = 0
-        if (bankLinked) {
-            const cycleStart = new Date(invoice.closingDate)
-            cycleStart.setMonth(cycleStart.getMonth() - 1)
-            awaitingReview = round2(await this.repository.sumPendingForOpenCycle(cardId, invoice.pluggyBillId, cycleStart))
-        }
-        const projected = bankLinked
-            ? round2((await this.projectFor(cardId, invoice.year, invoice.month, invoice, now)).reduce((sum, p) => sum + p.amount, 0))
-            : 0
+        // As quatro somas são independentes: em paralelo, uma ida ao banco no
+        // lugar de quatro em fila.
+        const cycleStart = new Date(invoice.closingDate)
+        cycleStart.setMonth(cycleStart.getMonth() - 1)
+        const [registeredRaw, manualRaw, awaitingRaw, projectedRows] = await Promise.all([
+            this.repository.sumRegisteredByInvoiceId(invoice.id),
+            this.repository.sumManualByInvoiceId(invoice.id),
+            bankLinked ? this.repository.sumPendingForOpenCycle(cardId, invoice.pluggyBillId, cycleStart) : Promise.resolve(0),
+            bankLinked ? this.projectFor(cardId, invoice.year, invoice.month, invoice, now) : Promise.resolve([]),
+        ])
+        const registered = round2(registeredRaw)
+        const manual = round2(manualRaw)
+        const awaitingReview = round2(awaitingRaw)
+        const projected = bankLinked ? round2(projectedRows.reduce((sum, p) => sum + p.amount, 0)) : 0
 
         return {
             year: invoice.year,

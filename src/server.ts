@@ -2,7 +2,9 @@ import 'reflect-metadata'
 import express from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
+import compression from 'compression'
 import { routes } from './routes'
+import { requestTiming } from './middlewares/request-timing.middleware'
 import { errorMiddleware } from './middlewares/error.middleware'
 import { env } from './config/env'
 import { container } from './containers'
@@ -14,7 +16,10 @@ const app = express()
 
 app.set('trust proxy', env.TRUST_PROXY)
 
+app.use(requestTiming())
 app.use(helmet())
+// gzip nas respostas (listas de transações em JSON encolhem bastante).
+app.use(compression())
 app.use(cors({ origin: env.CORS_ORIGINS }))
 app.use(express.json())
 

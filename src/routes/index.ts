@@ -6,6 +6,7 @@ import { expressRouteAdapter } from '../adapters/express-route.adapter'
 import { expressMiddlewareAdapter } from '../adapters/express-middleware.adapter'
 import { authRateLimit } from '../middlewares/rate-limit.middleware'
 import { Controller } from '../presentation/protocols'
+import { prisma } from '../config/prisma'
 
 const routes = Router()
 
@@ -13,6 +14,20 @@ const routes = Router()
 // pra API não dormir no Render free (ver ADR-026). Barato de propósito.
 routes.get('/health', (_req, res) => {
     res.json({ status: 'ok' })
+})
+
+// Igual ao /health, mas encosta no banco (SELECT 1). O Neon desliga o banco
+// depois de ~5 min parado e a primeira consulta seguinte paga o tempo de
+// religar. Apontar o monitor pra cá, em intervalo menor que esse, mantém o
+// banco acordado — ao custo de horas de compute do plano do Neon.
+routes.get('/health/db', async (_req, res) => {
+    const start = Date.now()
+    try {
+        await prisma.$queryRaw`SELECT 1`
+        res.json({ status: 'ok', dbMs: Date.now() - start })
+    } catch {
+        res.status(503).json({ status: 'db_unavailable' })
+    }
 })
 
 // Adapters

@@ -7,7 +7,7 @@ import {
     computeWishFits,
     UNCATEGORIZED_KEY,
 } from '../plan-calculator'
-import { commitmentKind } from '../expense-classification'
+import { commitmentKind, hasInstallmentMark } from '../expense-classification'
 import { defaultKindForCategoryName, normalizeName } from '../category-groups'
 
 const expense = (overrides: any = {}) => ({
@@ -32,6 +32,39 @@ describe('commitmentKind', () => {
         expect(commitmentKind({ parentId: 'p', recurrence: 'NONE' })).toBe('RECURRING')
         expect(commitmentKind({ status: 'PENDING' })).toBe('PENDING')
         expect(commitmentKind({ status: 'PAID', installments: 1 })).toBeNull()
+    })
+
+    const creditOnly = { hasCredit: true, hasDebit: false }
+    const combined = { hasCredit: true, hasDebit: true }
+
+    it('compra no crédito pendente (fatura aberta) não é comprometida: é gasto variável', () => {
+        expect(commitmentKind({ status: 'PENDING', card: creditOnly })).toBeNull()
+        expect(commitmentKind({ status: 'PENDING', card: combined, paymentMethod: 'CREDIT' })).toBeNull()
+    })
+
+    it('conta pendente fora do crédito continua comprometida', () => {
+        expect(commitmentKind({ status: 'PENDING' })).toBe('PENDING')
+        expect(commitmentKind({ status: 'PENDING', card: combined, paymentMethod: 'DEBIT' })).toBe('PENDING')
+        expect(commitmentKind({ status: 'PENDING', card: { hasCredit: false, hasDebit: true } })).toBe('PENDING')
+    })
+
+    it('parcela no crédito segue comprometida pela marca na descrição, paga ou não', () => {
+        const credit = { card: creditOnly }
+        expect(commitmentKind({ ...credit, status: 'PENDING', description: 'RenatoApareci PARC 01/03 VARZEA GRANDBR' })).toBe('INSTALLMENT')
+        expect(commitmentKind({ ...credit, status: 'PENDING', description: 'Edsondias 1/2' })).toBe('INSTALLMENT')
+        expect(commitmentKind({ ...credit, status: 'PAID', description: 'Edsondias 2/2' })).toBe('INSTALLMENT')
+        expect(commitmentKind({ ...credit, status: 'PENDING', description: 'Supermercado' })).toBeNull()
+    })
+})
+
+describe('hasInstallmentMark', () => {
+    it('reconhece PARC n/m e n/m no fim; ignora o que não parece parcela', () => {
+        expect(hasInstallmentMark('AMAZONMKTPLC* PARC 05/09 SANTO ANDRE BR')).toBe(true)
+        expect(hasInstallmentMark('Edsondias 1/2')).toBe(true)
+        expect(hasInstallmentMark('Edsondias 3/2')).toBe(false)
+        expect(hasInstallmentMark('PIX 04/11 11:06 FULANO')).toBe(false)
+        expect(hasInstallmentMark('Mercado')).toBe(false)
+        expect(hasInstallmentMark(null)).toBe(false)
     })
 })
 
@@ -77,6 +110,29 @@ describe('summarizeExpensesByCategory', () => {
         )
         expect(result.get('cat-1')).toBeUndefined()
         expect(result.get(UNCATEGORIZED_KEY)!.spent).toBe(40)
+    })
+})
+
+describe('summarizeExpensesByCategory com cartão', () => {
+    it('compra no crédito pendente conta como gasto variável, não como comprometido', () => {
+        const until = new Date(2026, 10, 15, 23, 59, 59, 999)
+        const credit = { hasCredit: true, hasDebit: false }
+        const result = summarizeExpensesByCategory(
+            [
+                expense({ id: 'mercado', amount: 80, status: 'PENDING', card: credit, date: new Date(2026, 10, 5, 12) }),
+                expense({ id: 'parcela', amount: 500, status: 'PENDING', card: credit, description: 'Edsondias 1/2', date: new Date(2026, 10, 13, 12) }),
+                expense({ id: 'boleto', amount: 150, status: 'PENDING', date: new Date(2026, 10, 7, 12) }),
+            ],
+            until,
+        )
+        const cat = result.get('cat-1')!
+        expect(cat.committedItems.map((i) => [i.transactionId, i.kind])).toEqual([
+            ['boleto', 'PENDING'],
+            ['parcela', 'INSTALLMENT'],
+        ])
+        expect(cat.committed).toBe(650)
+        expect(cat.spent).toBe(730)
+        expect(cat.spentVariable).toBe(80)
     })
 })
 

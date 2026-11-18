@@ -109,8 +109,24 @@ describe('NotificationService', () => {
         const [, firstPayload] = pushService.sendToUser.mock.calls[0]
         expect(firstPayload.body).toBe('Sua semana começou: R$ 466,67 para gastar até sábado (07/11)')
         expect(firstPayload.url).toBe('/week')
-        expect(pushService.sendToUser.mock.calls[1][1]).toEqual({ title: 'Planejamento do mês', body: 'Hora de planejar o mês', url: '/plan' })
+        expect(pushService.sendToUser.mock.calls[1][1]).toEqual({
+            title: 'Domine o mês. Fique no azul.',
+            body: 'Monte o plano do mês em poucos minutos.',
+            url: '/plan',
+        })
         expect(result.sent).toBe(2)
+    })
+
+    it('início do período com rascunho: a chamada pede para revisar o rascunho', async () => {
+        planRepo.findPlan.mockResolvedValueOnce({ status: 'DRAFT' })
+
+        await sut.run(SUNDAY_10H)
+
+        expect(pushService.sendToUser.mock.calls[1][1]).toEqual({
+            title: 'Domine o mês. Fique no azul.',
+            body: 'O rascunho do plano está pronto para revisar.',
+            url: '/plan',
+        })
     })
 
     it('80% do limite da semana', async () => {

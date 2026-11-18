@@ -26,8 +26,19 @@ export const MAX_NOTIFICATIONS_PER_WEEK = 3
 // e "sua semana começou" à meia-noite e pouco não ajuda ninguém.
 export const SEND_FROM_HOUR = 8
 export const SEND_UNTIL_HOUR = 21
-// "Hora de planejar o mês" nos primeiros dias do período.
+// Chamada para planejar o mês nos primeiros dias do período.
 const MONTH_PLAN_DAYS = 5
+
+// A chamada da marca (ADR-030 do app) vai no título; o corpo diz o que fazer:
+// revisar o rascunho que já existe ou montar o plano do zero.
+export const BRAND_CALL = 'Domine o mês. Fique no azul.'
+export function monthPlanPayload(hasDraft: boolean) {
+    return {
+        title: BRAND_CALL,
+        body: hasDraft ? 'O rascunho do plano está pronto para revisar.' : 'Monte o plano do mês em poucos minutos.',
+        url: '/plan',
+    }
+}
 const WEEKLY_ALERT_SHARE = 0.8
 
 const hourFormatter = new Intl.DateTimeFormat('en-US', { timeZone: TIME_ZONE, hour: 'numeric', hourCycle: 'h23' })
@@ -140,7 +151,7 @@ export class NotificationService implements INotificationUseCase {
                     candidates.push({
                         kind: 'MONTH_PLAN',
                         periodKey: `${key.year}-${String(key.month).padStart(2, '0')}`,
-                        payload: { title: 'Planejamento do mês', body: 'Hora de planejar o mês', url: '/plan' },
+                        payload: monthPlanPayload(plan?.status === 'DRAFT'),
                     })
                 }
             }

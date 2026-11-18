@@ -23,7 +23,7 @@ No cartão do Banco do Brasil ligado pela Pluggy, a fatura aberta de dezembro ap
 ### Parcela prevista
 
 - O cálculo fica em `utils/card-installments.ts`. Parcela é reconhecida só com a palavra "parc"/"parcela" ("PARC 06/09" em qualquer ponto da descrição). Número solto no fim pode ser data.
-- Mesma compra parcelada = mesmo comerciante (descrição sem o trecho da parcela), mesmo número de parcelas e mesmo valor.
+- Mesma compra parcelada = mesmo comerciante (descrição sem o trecho da parcela), mesmo número de parcelas e valor de parcela igual com até R$ 0,10 de diferença. O banco arredonda: R$ 482,90 em 3x vira 160,97 + 160,96 + 160,97.
 - A previsão parte da última parcela que chegou de cada compra. Se a 06/09 está na fatura de novembro, a 07/09 cai em dezembro, a 08/09 em janeiro, e assim por diante.
 - Só se prevê da fatura aberta em diante. Fatura fechada tem o que o banco cobrou de fato.
 - É calculado na leitura, sem gravar nada. Quando a parcela de verdade chega, ela vira a última e a prevista some sozinha.
@@ -43,9 +43,19 @@ No cartão do Banco do Brasil ligado pela Pluggy, a fatura aberta de dezembro ap
 - "Não é" (`POST /transactions/:id/dismiss-bank-match`) guarda a série do banco em `dismissedPaymentMatchIds` de cada parcela à mão.
 - Nada é juntado sem confirmação.
 
+### Compra que o banco manda atrasada
+
+- Com o print da fatura do BB, faltavam duas compras de 12/11: Ifd*aguia (R$ 55,21) e DL*google (R$ 35,99). Elas não estavam nem nos lançamentos nem na fila de revisão.
+- O BB entrega compras em lotes com até 5,6 dias de atraso. O lote de 17/11 às 21h17 trouxe compras de 13 a 16/11. Como o sync anterior tinha sido às 20h38 e só buscava os últimos 4 dias (`RECONCILIATION_WINDOW_DAYS`), a busca começou em 13/11 e as compras de 12/11 ficaram de fora para sempre.
+- A janela passa a ser de 10 dias.
+- Uma janela maior traria de volta o que a pessoa descartou. Por isso entra a tabela `PluggyIgnoredTransaction`, que guarda o id do banco quando a pessoa desmarca a linha na revisão ou apaga um lançamento que veio do banco. O sync pula esses ids, como pula os que já existem.
+- A migração `20261118120000_pluggy_ignored_transaction` só cria a tabela ([ADR-024](024-migrations-somente-aditivas.md)).
+
 ## Consequências
 
 - A fatura aberta no app passa a bater com a do banco antes de as parcelas chegarem, e as duas telas mostram o mesmo total.
 - Se o banco cancelar uma compra parcelada no meio, a previsão continua até a última parcela. O total fica maior que o real até a pessoa notar, porque não há um sinal da Pluggy que diga isso.
 - Duas compras iguais no mesmo comerciante, com o mesmo valor e o mesmo número de parcelas, viram uma série só e a previsão conta só uma delas. É raro.
-- `dismissedPaymentMatchIds` passa a guardar também chaves `series:…` de compras do banco. Não há coluna nova nem migração.
+- `dismissedPaymentMatchIds` passa a guardar também chaves `series:…` de compras do banco.
+- O que foi descartado antes desta mudança não tem registro. Uma linha desmarcada nos últimos 10 dias pode voltar uma vez para a revisão.
+- Depois do deploy, o primeiro sync busca a partir de 10 dias antes do último e recupera as compras perdidas desse período.

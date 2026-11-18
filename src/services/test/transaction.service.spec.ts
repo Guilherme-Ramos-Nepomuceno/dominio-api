@@ -407,6 +407,16 @@ describe('TransactionService', () => {
 
             expect(mockTransactionRepository.delete).toHaveBeenCalledWith('tx-1')
         })
+
+        it('apagar um lançamento que veio do banco guarda o id para o sync não trazer de volta', async () => {
+            mockTransactionRepository.findById.mockResolvedValueOnce({ ...mockTransaction, externalId: 'pluggy-1' })
+            mockTransactionRepository.ignoreExternalIds = vi.fn()
+
+            await sut.delete('user-id', 'tx-1')
+
+            expect(mockTransactionRepository.delete).toHaveBeenCalledWith('tx-1')
+            expect(mockTransactionRepository.ignoreExternalIds).toHaveBeenCalledWith(mockTransaction.userId, ['pluggy-1'])
+        })
     })
 
     describe('deleteAll', () => {

@@ -83,8 +83,8 @@ export interface IBankSyncRepository {
     findMergeCandidate(id: string): Promise<MergeCandidate | null>
     // Série lançada à mão (raiz + parcelas filhas), sem as canceladas.
     findManualSeriesIds(userId: string, rootId: string): Promise<string[]>
-    // Compras do banco no cartão com esse valor (pra achar a série inteira).
-    findBankRowsByAmount(cardId: string, amount: number): Promise<BankMatchRow[]>
+    // Compras do banco no cartão com valor entre min e max (pra achar a série inteira).
+    findBankRowsByAmount(cardId: string, min: number, max: number): Promise<BankMatchRow[]>
     // Junta: as compras do banco ficam com o nome/categoria da pessoa e os
     // lançamentos à mão somem (numa transação só).
     mergeManualIntoBank(manualIds: string[], bankIds: string[], data: { description: string; categoryId: string | null }): Promise<void>

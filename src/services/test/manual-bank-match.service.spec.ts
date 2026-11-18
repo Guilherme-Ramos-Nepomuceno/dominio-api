@@ -80,7 +80,7 @@ describe('ManualBankMatchService', () => {
         const result = await sut.merge(USER, 'kit-1', 'amz-5')
 
         expect(repository.findManualSeriesIds).toHaveBeenCalledWith(USER, 'kit-1')
-        expect(repository.findBankRowsByAmount).toHaveBeenCalledWith(CARD, 64.29)
+        expect(repository.findBankRowsByAmount).toHaveBeenCalledWith(CARD, expect.closeTo(64.19, 5), expect.closeTo(64.39, 5))
         expect(repository.mergeManualIntoBank).toHaveBeenCalledWith(
             ['kit-1', 'kit-2', 'kit-3', 'kit-4', 'kit-5'],
             ['amz-4', 'amz-5', 'amz-6'],

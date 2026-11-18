@@ -115,6 +115,7 @@ model User {
   categoryRules     CategoryRule[]
   pluggyCategoryMap PluggyCategoryMap[]
   weekLeftoverSaves WeekLeftoverSave[]
+  pluggyIgnoredTransactions PluggyIgnoredTransaction[]
 
   @@index([email])
   @@index([familyId])
@@ -897,6 +898,21 @@ model PluggyCategoryMap {
 
   @@unique([userId, pluggyCategory])
   @@index([categoryId])
+}
+
+// Lançamento do banco (id da Pluggy) que a pessoa descartou: desmarcou na
+// revisão ou apagou depois de importado. O sync busca alguns dias para trás
+// (o banco pode mandar uma compra com dias de atraso) e, sem isso, traria de
+// volta o que já foi descartado.
+model PluggyIgnoredTransaction {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  externalId String
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, externalId])
 }
 
 // Acertos do casal já feitos num mês ("Rafael passou R$ 580 para Marina").

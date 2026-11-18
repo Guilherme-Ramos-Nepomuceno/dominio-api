@@ -59,7 +59,7 @@ describe('PluggyService.sync', () => {
             deletePendingByExternalIds: vi.fn(),
             updatePending: vi.fn(),
         }
-        transactionRepository = { findAll: vi.fn().mockResolvedValue([]), findPendingBillsForMatching: vi.fn().mockResolvedValue([]) }
+        transactionRepository = { findAll: vi.fn().mockResolvedValue([]), findPendingBillsForMatching: vi.fn().mockResolvedValue([]), findIgnoredExternalIds: vi.fn().mockResolvedValue([]) }
         categoryRepository = {
             findAll: vi.fn().mockResolvedValue([]),
             create: vi.fn().mockImplementation(async (data: any) => ({ id: `cat-${data.type}`, ...data })),
@@ -108,6 +108,31 @@ describe('PluggyService.sync', () => {
         await sut.sync('user-1')
 
         expect(pluggyRepository.upsertPendingTransaction).toHaveBeenCalledWith(expect.objectContaining({ externalId: 'tx-clp', amount: 282.78, type: 'EXPENSE' }))
+    })
+
+    it('busca 10 dias antes do último sync (o BB manda compra com dias de atraso) e pula o que a pessoa descartou', async () => {
+        // Caso real: compras de 12/11 chegaram da Pluggy só em 17/11 às 21h17;
+        // com 4 dias de folga a busca começava em 13/11 e elas nunca entravam.
+        pluggyRepository.findConnectionByUserId.mockResolvedValue(connection({
+            items: [{ id: 'item-1', pluggyItemId: 'p', lastSyncedAt: new Date('2026-11-17T20:38:00Z'), syncFromDate: null, accountMappings: [{ id: 'map-c', pluggyAccountId: 'acc-c', cardId: 'card-bb', paymentMethod: 'CREDIT' }] }],
+        }))
+        fetchAllTransactions.mockResolvedValueOnce([
+            { id: 'tx-google', date: '2026-11-12T15:45:00.000Z', description: 'DL*GOOGLE Google', amount: 35.99, type: 'DEBIT' },
+            { id: 'tx-descartada', date: '2026-11-12T20:21:00.000Z', description: 'IFD*AGUIA FAST FOOD', amount: 55.21, type: 'DEBIT' },
+        ])
+        transactionRepository.findExistingExternalIds = vi.fn().mockResolvedValue([])
+        transactionRepository.findIgnoredExternalIds = vi.fn().mockResolvedValue(['tx-descartada'])
+        transactionRepository.findManualTransferDuplicate = vi.fn().mockResolvedValue(null)
+        pluggyRepository.findExistingPendingExternalIds = vi.fn().mockResolvedValue([])
+        pluggyRepository.upsertPendingTransaction = vi.fn().mockResolvedValue({})
+        ;(sut as any).categorizationService = { suggestMany: vi.fn().mockResolvedValue([{ suggestion: null, suggestedDescription: null }]), recordRuleHits: vi.fn() }
+
+        await sut.sync('user-1')
+
+        expect(fetchAllTransactions).toHaveBeenCalledWith('acc-c', { dateFrom: '2026-11-07' })
+        expect(transactionRepository.findIgnoredExternalIds).toHaveBeenCalledWith('user-1', ['tx-google', 'tx-descartada'])
+        expect(pluggyRepository.upsertPendingTransaction).toHaveBeenCalledTimes(1)
+        expect(pluggyRepository.upsertPendingTransaction).toHaveBeenCalledWith(expect.objectContaining({ externalId: 'tx-google' }))
     })
 
     it('"PGTO. CASH" do BB num cartão só-crédito não vira receita (espelho do pagamento da fatura)', async () => {
@@ -424,6 +449,25 @@ describe('PluggyService.confirmPending — sem categoria', () => {
             ['ext-c', 'market', 'MANUAL'],
         ])
         expect(pluggyRepository.deletePendingByIds).toHaveBeenCalledWith(['a', 'b', 'c'])
+    })
+
+    it('linha desmarcada sai da fila e fica guardada como descartada (o sync não traz de volta)', async () => {
+        const mapping = { cardId: 'card-1', paymentMethod: 'DEBIT', itemId: 'item-1' }
+        const row = (id: string, include: boolean) => ({
+            id, externalId: `ext-${id}`, date: new Date('2026-10-10'), amount: 10, type: 'EXPENSE', originalDescription: 'PADARIA',
+            description: 'Padaria', categoryId: 'food', suggestedCategoryId: 'food', include, invoicePaymentDecision: null, duplicateDecision: null, accountMapping: mapping,
+        })
+        const pluggyRepository: any = { findPendingByIds: vi.fn().mockResolvedValue([row('a', true), row('b', false)]), deletePendingByIds: vi.fn() }
+        const transactionRepository: any = { ignoreExternalIds: vi.fn() }
+        const transactionImportService: any = {
+            confirm: vi.fn().mockResolvedValue({ createdCount: 1, settledCount: 0, skippedCount: 0, createdExternalIds: ['ext-a'], rowErrors: [] }),
+        }
+        const sut = new PluggyService(pluggyRepository, {} as any, transactionRepository, transactionImportService, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any)
+
+        await sut.confirmPending('user-1', ['a', 'b'])
+
+        expect(transactionRepository.ignoreExternalIds).toHaveBeenCalledWith('user-1', ['ext-b'])
+        expect(pluggyRepository.deletePendingByIds).toHaveBeenCalledWith(expect.arrayContaining(['a', 'b']))
     })
 })
 

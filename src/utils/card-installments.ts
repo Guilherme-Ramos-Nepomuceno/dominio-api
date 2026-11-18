@@ -48,12 +48,24 @@ function pad2(n: number): string {
     return String(n).padStart(2, '0')
 }
 
-// Mesma compra parcelada = mesmo comerciante, mesmo número de parcelas e mesmo
-// valor de parcela (duas compras na mesma loja quase nunca coincidem nos três).
-export function installmentSeriesKey(text: string | null | undefined, amount: number): string | null {
+// Mesma compra parcelada = mesmo comerciante, mesmo número de parcelas e
+// valor de parcela igual a centavos — o banco arredonda: R$ 482,90 em 3x vira
+// 160,97 + 160,96 + 160,97 (GOL no BB). Duas passagens na mesma loja com
+// valores diferentes (122,37 e 115,95) são séries diferentes.
+export const SERIES_AMOUNT_TOLERANCE = 0.1
+
+export function installmentSeriesKey(text: string | null | undefined): string | null {
     const parsed = parseCardInstallment(text)
     if (!parsed) return null
-    return `${parsed.base}|${parsed.total}|${amount.toFixed(2)}`
+    return `${parsed.base}|${parsed.total}`
+}
+
+export function sameInstallmentSeries(
+    a: { text: string | null | undefined; amount: number },
+    b: { text: string | null | undefined; amount: number },
+): boolean {
+    const key = installmentSeriesKey(a.text)
+    return !!key && key === installmentSeriesKey(b.text) && Math.abs(a.amount - b.amount) <= SERIES_AMOUNT_TOLERANCE + 1e-9
 }
 
 export interface BankCardRow {
@@ -88,21 +100,24 @@ export function projectInstallments(
     const targetIndex = monthIndex(target.year, target.month)
     if (targetIndex < monthIndex(openFrom.year, openFrom.month)) return []
 
-    const latest = new Map<string, { row: BankCardRow; parsed: CardInstallment; index: number }>()
+    type Latest = { row: BankCardRow; parsed: CardInstallment; index: number; amount: number }
+    const seriesByKey = new Map<string, Latest[]>()
     for (const row of rows) {
         const text = row.originalDescription ?? row.description
         const parsed = parseCardInstallment(text)
         if (!parsed) continue
-        const key = `${parsed.base}|${parsed.total}|${row.amount.toFixed(2)}`
+        const key = `${parsed.base}|${parsed.total}`
         const index = monthIndex(row.invoiceYear, row.invoiceMonth)
-        const current = latest.get(key)
-        if (!current || parsed.current > current.parsed.current || (parsed.current === current.parsed.current && index > current.index)) {
-            latest.set(key, { row, parsed, index })
-        }
+        const list = seriesByKey.get(key) ?? []
+        const current = list.find((s) => Math.abs(s.amount - row.amount) <= SERIES_AMOUNT_TOLERANCE + 1e-9)
+        const entry = { row, parsed, index, amount: row.amount }
+        if (!current) list.push(entry)
+        else if (parsed.current > current.parsed.current || (parsed.current === current.parsed.current && index > current.index)) Object.assign(current, { row, parsed, index })
+        seriesByKey.set(key, list)
     }
 
     const result: ProjectedInstallment[] = []
-    for (const { row, parsed, index } of latest.values()) {
+    for (const { row, parsed, index } of Array.from(seriesByKey.values()).flat()) {
         const ahead = targetIndex - index
         if (ahead < 1) continue
         const number = parsed.current + ahead
@@ -156,8 +171,8 @@ const NEAR_AMOUNT = 0.1
 const NAME_AMOUNT_TOLERANCE = 0.15
 const DAY_MS = 24 * 60 * 60 * 1000
 
-export function bankSeriesDismissKey(bank: Pick<BankMatchRow, 'id' | 'originalDescription' | 'description' | 'amount'>): string {
-    const key = installmentSeriesKey(bank.originalDescription ?? bank.description, bank.amount)
+export function bankSeriesDismissKey(bank: Pick<BankMatchRow, 'id' | 'originalDescription' | 'description'>): string {
+    const key = installmentSeriesKey(bank.originalDescription ?? bank.description)
     return key ? `series:${key}` : bank.id
 }
 

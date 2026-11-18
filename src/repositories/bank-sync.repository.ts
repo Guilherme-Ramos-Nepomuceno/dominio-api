@@ -224,9 +224,9 @@ export class BankSyncRepository implements IBankSyncRepository {
         return rows.map((r) => r.id)
     }
 
-    async findBankRowsByAmount(cardId: string, amount: number): Promise<BankMatchRow[]> {
+    async findBankRowsByAmount(cardId: string, min: number, max: number): Promise<BankMatchRow[]> {
         const rows = await prisma.transaction.findMany({
-            where: { cardId, externalId: { not: null }, type: 'EXPENSE', status: { not: 'CANCELLED' }, amount },
+            where: { cardId, externalId: { not: null }, type: 'EXPENSE', status: { not: 'CANCELLED' }, amount: { gte: min, lte: max } },
             select: { id: true, description: true, originalDescription: true, amount: true, date: true, invoiceId: true },
         })
         return rows.map((r) => ({ ...r, amount: Number(r.amount), invoiceId: r.invoiceId ?? '' }))

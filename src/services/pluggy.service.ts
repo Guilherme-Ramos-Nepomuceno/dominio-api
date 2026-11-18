@@ -42,7 +42,10 @@ import { PluggyItem } from '@prisma/client'
 
 // Reconcilia transações que mudaram de status (ex: pendente -> efetivada)
 // desde a última sincronização — mesma folga recomendada pela doc da Pluggy.
-const RECONCILIATION_WINDOW_DAYS = 4
+// O banco pode mandar uma compra dias depois da data dela (o BB chegou a
+// 5,6 dias, em lote): buscar só os últimos dias desde o sync anterior perdia
+// essas de vez. O que já existe, está na fila ou foi descartado é pulado.
+const RECONCILIATION_WINDOW_DAYS = 10
 
 // Sync automático (ao abrir o app) só roda se o último sync de algum item foi
 // há mais que isso — evita bater na Pluggy a cada abertura.
@@ -920,9 +923,11 @@ export class PluggyService implements IPluggyUseCase {
                 const transactions: any[] = await client.fetchAllTransactions(mapping.pluggyAccountId, dateFrom ? { dateFrom } : undefined)
                 if (transactions.length === 0) continue
 
-                const existingReal = new Set(
-                    await this.transactionRepository.findExistingExternalIds(userId, transactions.map((t) => t.id)),
-                )
+                const existingReal = new Set([
+                    ...(await this.transactionRepository.findExistingExternalIds(userId, transactions.map((t) => t.id))),
+                    // Descartado pela pessoa: conta como resolvido.
+                    ...(await this.transactionRepository.findIgnoredExternalIds(userId, transactions.map((t) => t.id))),
+                ])
                 const existingPending = new Set(
                     await this.pluggyRepository.findExistingPendingExternalIds(transactions.map((t) => t.id)),
                 )
@@ -1482,6 +1487,9 @@ export class PluggyService implements IPluggyUseCase {
             toDelete.push(...excluded.map((r) => r.id))
         }
 
+        // Desmarcadas: descartadas de propósito — o sync não as traz de volta.
+        const ignored = allRows.filter((r) => !r.include && toDelete.includes(r.id)).map((r) => r.externalId)
+        if (ignored.length > 0) await this.transactionRepository.ignoreExternalIds(userId, ignored)
         if (toDelete.length > 0) await this.pluggyRepository.deletePendingByIds(Array.from(new Set(toDelete)))
 
         // Compra recém-confirmada já vai pra fatura do banco e, se essa fatura

@@ -135,6 +135,23 @@ export class TransactionRepository implements ITransactionRepository {
         return prisma.transaction.delete({ where: { id } })
     }
 
+    async findIgnoredExternalIds(userId: string, externalIds: string[]): Promise<string[]> {
+        if (externalIds.length === 0) return []
+        const rows = await prisma.pluggyIgnoredTransaction.findMany({
+            where: { userId, externalId: { in: externalIds } },
+            select: { externalId: true },
+        })
+        return rows.map((r) => r.externalId)
+    }
+
+    async ignoreExternalIds(userId: string, externalIds: string[]) {
+        if (externalIds.length === 0) return
+        await prisma.pluggyIgnoredTransaction.createMany({
+            data: Array.from(new Set(externalIds)).map((externalId) => ({ userId, externalId })),
+            skipDuplicates: true,
+        })
+    }
+
     async deleteAllByUserId(userId: string) {
         return prisma.transaction.deleteMany({ where: { userId } })
     }

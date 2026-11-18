@@ -50,6 +50,10 @@ export interface ITransactionRepository {
     countByCategory(categoryId: string): Promise<number>
     // Import de extrato: quais desses FITIDs já foram importados antes (dedup).
     findExistingExternalIds(userId: string, externalIds: string[]): Promise<string[]>
+    // Lançamentos do banco que a pessoa descartou (desmarcou na revisão ou
+    // apagou): o sync não os traz de volta.
+    findIgnoredExternalIds(userId: string, externalIds: string[]): Promise<string[]>
+    ignoreExternalIds(userId: string, externalIds: string[]): Promise<void>
     // Import de extrato: última descrição/categoria usadas para cada descrição
     // crua do banco já vista antes, pra sugerir nome+categoria automaticamente.
     // Uma linha por descrição crua + tipo (receita/despesa).

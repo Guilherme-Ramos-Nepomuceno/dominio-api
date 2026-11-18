@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
     bankSeriesDismissKey,
     installmentSeriesKey,
+    sameInstallmentSeries,
     pairManualWithBank,
     parseCardInstallment,
     projectInstallments,
@@ -33,9 +34,13 @@ describe('parseCardInstallment', () => {
         expect(parseCardInstallment('COMPER 123             VARZEA GRANDE BR')).toBeNull()
     })
 
-    it('mesma compra, parcelas diferentes → mesma série', () => {
-        expect(installmentSeriesKey('SEPHORA STORE PARC 01/03 SAO PAULO   BR', 25.48)).toBe(installmentSeriesKey('SEPHORA STORE PARC 03/03 SAO PAULO   BR', 25.48))
-        expect(installmentSeriesKey('GOL LINHAS A* PARC 02/02 SAO PAULO   BR', 122.37)).not.toBe(installmentSeriesKey('GOL LINHAS A* PARC 02/02 SAO PAULO   BR', 115.95))
+    it('mesma compra, parcelas diferentes → mesma série (com centavos de arredondamento)', () => {
+        expect(installmentSeriesKey('SEPHORA STORE PARC 01/03 SAO PAULO   BR')).toBe(installmentSeriesKey('SEPHORA STORE PARC 03/03 SAO PAULO   BR'))
+        const gol = (n: number, amount: number) => ({ text: `GOL LINHAS A* PARC 0${n}/03 SAO PAULO   BR`, amount })
+        expect(sameInstallmentSeries(gol(1, 160.97), gol(2, 160.96))).toBe(true)
+        // Duas passagens na mesma loja, valores diferentes: séries diferentes.
+        const two = (amount: number) => ({ text: 'GOL LINHAS A* PARC 02/02 SAO PAULO   BR', amount })
+        expect(sameInstallmentSeries(two(122.37), two(115.95))).toBe(false)
     })
 })
 
@@ -70,10 +75,21 @@ describe('projectInstallments', () => {
         expect(projected.map((p) => `${p.currentInstallment}/${p.installments} ${p.amount}`).sort()).toEqual(['2/3 463.94', '3/3 160.97', '8/9 64.29'])
     })
 
-    it('quando a parcela de verdade chega, a prevista some', () => {
-        const arrived = row({ description: 'GOL LINHAS A* PARC 02/03 SAO PAULO   BR', amount: 160.97, invoiceMonth: 12, id: 'gol-2' })
+    it('quando a parcela de verdade chega, a prevista some — mesmo com 1 centavo de diferença (BB: 160,97 → 160,96)', () => {
+        const arrived = row({ description: 'GOL LINHAS A* PARC 02/03 SAO PAULO   BR', amount: 160.96, invoiceMonth: 12, id: 'gol-2' })
         const projected = projectInstallments([...november, arrived], { year: 2026, month: 12 }, open)
         expect(projected.some((p) => p.description.startsWith('GOL'))).toBe(false)
+        // E a 03/03 de janeiro sai da que chegou.
+        const january = projectInstallments([...november, arrived], { year: 2027, month: 1 }, open)
+        expect(january.find((p) => p.description.startsWith('GOL'))).toMatchObject({ currentInstallment: 3, amount: 160.96 })
+    })
+
+    it('duas passagens na mesma loja com valores diferentes são previstas separadas', () => {
+        const rows = [
+            row({ id: 'a', description: 'GOL LINHAS A* PARC 01/02 SAO PAULO   BR', amount: 122.37 }),
+            row({ id: 'b', description: 'GOL LINHAS A* PARC 01/02 SAO PAULO   BR', amount: 115.95 }),
+        ]
+        expect(projectInstallments(rows, open, open).map((p) => p.amount).sort()).toEqual([115.95, 122.37])
     })
 
     it('fatura já fechada não recebe previsão', () => {

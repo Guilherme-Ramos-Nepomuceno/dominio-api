@@ -236,8 +236,10 @@ export class TransactionService implements ITransactionUseCase {
     }
 
     async delete(userId: string, id: string): Promise<void> {
-        await this.findById(userId, id)
+        const transaction = await this.findById(userId, id)
         await this.transactionRepository.delete(id)
+        // Veio do banco: apagado de propósito, o próximo sync não traz de volta.
+        if (transaction.externalId) await this.transactionRepository.ignoreExternalIds(transaction.userId, [transaction.externalId])
     }
 
     async deleteAll(userId: string): Promise<{ deletedCount: number }> {

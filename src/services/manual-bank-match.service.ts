@@ -4,7 +4,7 @@ import { AppError } from '../errors/AppError'
 import { IBankSyncRepository } from '../types/protocols/bank-sync-repository.protocol'
 import { ICardRepository } from '../types/protocols/card-repository.protocol'
 import { IManualBankMatchUseCase, ManualBankMatchDTO } from '../types/usecases/manual-bank-match.usecase'
-import { bankSeriesDismissKey, installmentSeriesKey, pairManualWithBank } from '../utils/card-installments'
+import { SERIES_AMOUNT_TOLERANCE, bankSeriesDismissKey, installmentSeriesKey, pairManualWithBank, sameInstallmentSeries } from '../utils/card-installments'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 // Faturas olhadas: as que fecharam nos últimos ~4 meses em diante (inclui as
@@ -62,10 +62,10 @@ export class ManualBankMatchService implements IManualBankMatchUseCase {
             : [manual.id]
         if (!manualIds.includes(manual.id)) manualIds.push(manual.id)
 
-        const seriesKey = installmentSeriesKey(bank.originalDescription ?? bank.description, bank.amount)
-        const bankIds = seriesKey
-            ? (await this.repository.findBankRowsByAmount(bank.cardId!, bank.amount))
-                .filter((b) => installmentSeriesKey(b.originalDescription ?? b.description, b.amount) === seriesKey)
+        const bankText = bank.originalDescription ?? bank.description
+        const bankIds = installmentSeriesKey(bankText)
+            ? (await this.repository.findBankRowsByAmount(bank.cardId!, bank.amount - SERIES_AMOUNT_TOLERANCE, bank.amount + SERIES_AMOUNT_TOLERANCE))
+                .filter((b) => sameInstallmentSeries({ text: b.originalDescription ?? b.description, amount: b.amount }, { text: bankText, amount: bank.amount }))
                 .map((b) => b.id)
             : [bank.id]
         if (!bankIds.includes(bank.id)) bankIds.push(bank.id)

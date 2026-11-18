@@ -171,9 +171,8 @@ manda no máximo 3 avisos por pessoa por semana. Inscrições que respondem
 - **Banco dormindo (de propósito).** O Neon desliga o banco depois de ~5 min
   parado, e a primeira consulta seguinte espera ele religar. Decidimos deixar
   assim pra economizar horas de compute: o monitor chama só `/health`, que não
-  encosta no banco. `GET /health/db` faz um `SELECT 1` e devolve
-  `{ status, dbMs }`, o que serve pra medir quanto o banco leva pra acordar.
-  Não aponte o monitor pra ela, senão o banco nunca dorme.
+  encosta no banco. Não existe rota pública que encoste no banco: qualquer um
+  poderia chamá-la pra acordar o banco e gastar compute.
 
 ---
 

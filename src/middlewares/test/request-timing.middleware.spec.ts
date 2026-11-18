@@ -28,7 +28,7 @@ describe('requestTiming', () => {
         const next = vi.fn()
         const res = makeRes()
 
-        requestTiming(log)({ method: 'GET', path: '/health/db' } as any, res, next)
+        requestTiming(log)({ method: 'GET', path: '/health' } as any, res, next)
         res.emit('finish')
 
         expect(next).toHaveBeenCalled()

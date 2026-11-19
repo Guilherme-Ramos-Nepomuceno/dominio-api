@@ -414,7 +414,7 @@ model SavingsGoal {
 
   // Conta (cartão) antiga da reserva. Não é mais pedida: reservas novas ficam sem.
   cardId String?
-  card   Card?   @relation(fields: [cardId], references: [id])
+  card   Card?   @relation(fields: [cardId], references: [id], onDelete: Restrict)
 
   // Investimentos do banco ligados a essa reserva — com algum, o
   // currentAmount vira a soma do saldo deles a cada sync.

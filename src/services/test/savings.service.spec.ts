@@ -55,6 +55,7 @@ describe('SavingsService', () => {
     let mockUserRepository: Mocked<IUserRepository>
     let mockFamilyRepository: Mocked<IFamilyRepository>
     let sut: SavingsService
+    let mockComposition: any
 
     beforeEach(() => {
         mockSavingsRepository = {
@@ -94,7 +95,8 @@ describe('SavingsService', () => {
             updateInvite: vi.fn(),
         }
 
-        sut = new SavingsService(mockSavingsRepository, mockCardRepository, mockUserRepository, mockFamilyRepository)
+        mockComposition = { releaseGoalInvestments: vi.fn().mockResolvedValue(undefined) } as any
+        sut = new SavingsService(mockSavingsRepository, mockCardRepository, mockUserRepository, mockFamilyRepository, mockComposition)
     })
 
     describe('create', () => {
@@ -125,6 +127,15 @@ describe('SavingsService', () => {
 
             await expect(sut.create('user-id', input)).rejects.toThrow(AppError)
             expect(mockSavingsRepository.create).not.toHaveBeenCalled()
+        })
+
+        it('cria só com o nome, sem cartão (não consulta cartão)', async () => {
+            mockSavingsRepository.create.mockResolvedValueOnce(mockSavingsWithCard)
+
+            await sut.create('user-id', { name: 'Viagem' })
+
+            expect(mockCardRepository.findById).not.toHaveBeenCalled()
+            expect(mockSavingsRepository.create).toHaveBeenCalledWith({ name: 'Viagem', userId: 'user-id' })
         })
     })
 
@@ -217,19 +228,19 @@ describe('SavingsService', () => {
             expect(mockSavingsRepository.update).toHaveBeenCalledWith('savings-1', { currentAmount: 600 })
         })
 
-        it('reserva ligada a investimento do banco não aceita saldo digitado (o sync sobrescreveria)', async () => {
-            const linked = { ...mockSavingsWithCard, pluggyInvestments: [{ id: 'pi-1', name: 'LCI' }] }
-            mockSavingsRepository.findById.mockResolvedValueOnce(linked)
-            await expect(sut.update('user-id', 'savings-1', { currentAmount: Number(linked.currentAmount) + 10 })).rejects.toMatchObject({ statusCode: 400 })
+        it('não aceita saldo digitado menor que a parte que vem do banco', async () => {
+            const withBank = { ...mockSavingsWithCard, currentAmount: 800 as any, investmentAllocations: [{ amount: 600 as any, investment: { id: 'pi-1', name: 'LCI' } }] }
+            mockSavingsRepository.findById.mockResolvedValueOnce(withBank)
+            await expect(sut.update('user-id', 'savings-1', { currentAmount: 500 })).rejects.toMatchObject({ statusCode: 400 })
             expect(mockSavingsRepository.update).not.toHaveBeenCalled()
         })
 
-        it('reserva ligada ainda aceita trocar nome/meta (e o mesmo saldo que já tem)', async () => {
-            const linked = { ...mockSavingsWithCard, pluggyInvestments: [{ id: 'pi-1', name: 'LCI' }] }
-            mockSavingsRepository.findById.mockResolvedValueOnce(linked)
-            mockSavingsRepository.update.mockResolvedValueOnce(linked)
-            await sut.update('user-id', 'savings-1', { name: 'Viagem', currentAmount: Number(linked.currentAmount) })
-            expect(mockSavingsRepository.update).toHaveBeenCalled()
+        it('aceita saldo digitado que cobre a parte do banco (o resto é o que a pessoa guarda por fora)', async () => {
+            const withBank = { ...mockSavingsWithCard, currentAmount: 800 as any, investmentAllocations: [{ amount: 600 as any, investment: { id: 'pi-1', name: 'LCI' } }] }
+            mockSavingsRepository.findById.mockResolvedValueOnce(withBank)
+            mockSavingsRepository.update.mockResolvedValueOnce(withBank)
+            await sut.update('user-id', 'savings-1', { currentAmount: 900 })
+            expect(mockSavingsRepository.update).toHaveBeenCalledWith('savings-1', { currentAmount: 900 })
         })
     })
 
@@ -247,6 +258,22 @@ describe('SavingsService', () => {
             await sut.delete('user-id', 'savings-1')
 
             expect(mockSavingsRepository.delete).toHaveBeenCalledWith('savings-1')
+        })
+
+        it('devolve a parte dos investimentos para Guardado antes de excluir', async () => {
+            mockSavingsRepository.findById.mockResolvedValueOnce(mockSavingsWithCard)
+            mockSavingsRepository.delete.mockResolvedValueOnce(mockSavingsWithCard)
+
+            await sut.delete('user-id', 'savings-1')
+
+            expect(mockComposition.releaseGoalInvestments).toHaveBeenCalledWith('user-id', 'savings-1')
+        })
+
+        it('a reserva Guardado não pode ser excluída', async () => {
+            mockSavingsRepository.findById.mockResolvedValueOnce({ ...mockSavingsWithCard, isDefault: true } as any)
+
+            await expect(sut.delete('user-id', 'savings-1')).rejects.toMatchObject({ statusCode: 400 })
+            expect(mockSavingsRepository.delete).not.toHaveBeenCalled()
         })
     })
 })

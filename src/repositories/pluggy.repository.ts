@@ -121,6 +121,7 @@ export class PluggyRepository implements IPluggyRepository {
     async findInvestmentsByUserId(userId: string) {
         return prisma.pluggyInvestment.findMany({
             where: { item: { connection: { userId } } },
+            include: { allocations: { select: { savingsGoalId: true, amount: true, savingsGoal: { select: { name: true } } } } },
             orderBy: [{ balance: 'desc' }, { name: 'asc' }],
         })
     }

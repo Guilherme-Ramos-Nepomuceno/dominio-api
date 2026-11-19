@@ -9,6 +9,9 @@ const SAVINGS_INCLUDE = {
     card: true,
     pluggyInvestments: { select: { id: true, name: true } },
     goalAllocations: { select: { goalId: true, amount: true, goal: { select: { id: true, name: true } } } },
+    // Composição do saldo: partes de investimentos do banco e fontes digitadas.
+    investmentAllocations: { select: { amount: true, investment: { select: { id: true, name: true } } } },
+    sources: { select: { id: true, name: true, amount: true, updatedAt: true }, orderBy: { createdAt: 'asc' as const } },
 } as const
 
 @injectable()

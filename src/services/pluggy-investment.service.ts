@@ -1,10 +1,9 @@
 import { injectable, inject } from 'tsyringe'
 import { PluggyClient } from 'pluggy-sdk'
-import { PluggyInvestment } from '@prisma/client'
 import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
-import { IPluggyRepository, PluggyInvestmentData } from '../types/protocols/pluggy-repository.protocol'
-import { ISavingsRepository } from '../types/protocols/savings-repository.protocol'
+import { IPluggyRepository, PluggyInvestmentData, PluggyInvestmentWithAllocations } from '../types/protocols/pluggy-repository.protocol'
+import { ISavingsCompositionUseCase } from '../types/usecases/savings-composition.usecase'
 import { IPluggyInvestmentUseCase, PluggyInvestmentDTO } from '../types/usecases/pluggy-investment.usecase'
 
 const round2 = (value: number) => Math.round(value * 100) / 100
@@ -40,7 +39,7 @@ export function toInvestmentData(raw: any): PluggyInvestmentData {
     }
 }
 
-function toDTO(row: PluggyInvestment): PluggyInvestmentDTO {
+function toDTO(row: PluggyInvestmentWithAllocations): PluggyInvestmentDTO {
     const balance = Number(row.balance)
     const amountOriginal = row.amountOriginal === null ? null : Number(row.amountOriginal)
     return {
@@ -60,8 +59,12 @@ function toDTO(row: PluggyInvestment): PluggyInvestmentDTO {
         dueDate: row.dueDate?.toISOString() ?? null,
         bankUpdatedAt: row.bankUpdatedAt?.toISOString() ?? null,
         savingsGoalId: row.savingsGoalId,
+        allocations: (row.allocations ?? []).map((a) => ({ savingsGoalId: a.savingsGoalId, name: a.savingsGoal.name, amount: Number(a.amount) })),
     }
 }
+
+// Resgatado ou zerado: não aparece para a pessoa.
+const isActive = (row: { status: string | null; balance: unknown }) => row.status !== 'TOTAL_WITHDRAWAL' && Number(row.balance) > 0
 
 // Investimentos do banco (Open Finance) e o vínculo com as reservas. O
 // MeuPluggy gratuito entrega o produto INVESTMENTS (conferido em 2026-11-14,
@@ -70,7 +73,7 @@ function toDTO(row: PluggyInvestment): PluggyInvestmentDTO {
 export class PluggyInvestmentService implements IPluggyInvestmentUseCase {
     constructor(
         @inject(TOKENS.PluggyRepository) private pluggyRepository: IPluggyRepository,
-        @inject(TOKENS.SavingsRepository) private savingsRepository: ISavingsRepository,
+        @inject(TOKENS.SavingsCompositionService) private composition: ISavingsCompositionUseCase,
     ) { }
 
     // Chamado dentro do sync, com o client já aberto. Um item que falhe não
@@ -98,39 +101,30 @@ export class PluggyInvestmentService implements IPluggyInvestmentUseCase {
         return count
     }
 
-    // Reserva ligada a investimentos: saldo = soma do saldo deles no banco.
+    // Faz as reservas baterem com o banco: o que não tem destino vai para Guardado,
+    // resgate e rendimento ajustam as partes (ver SavingsCompositionService).
     async refreshLinkedGoals(userId: string): Promise<void> {
-        const goalIds = await this.pluggyRepository.findLinkedSavingsGoalIds(userId)
-        if (goalIds.length === 0) return
-        const totals = await this.pluggyRepository.sumInvestmentBalanceByGoal(goalIds)
-        for (const goalId of goalIds) {
-            const goal = await this.savingsRepository.findById(goalId)
-            const total = round2(totals.get(goalId) ?? 0)
-            if (goal && Number(goal.currentAmount) !== total) {
-                await this.savingsRepository.update(goalId, { currentAmount: total })
-            }
-        }
+        await this.composition.reconcile(userId)
     }
 
     async list(userId: string): Promise<PluggyInvestmentDTO[]> {
+        await this.composition.reconcile(userId)
         const rows = await this.pluggyRepository.findInvestmentsByUserId(userId)
-        return rows.map(toDTO)
+        return rows.filter(isActive).map(toDTO)
     }
 
     async linkToSavingsGoal(userId: string, investmentId: string, savingsGoalId: string | null): Promise<PluggyInvestmentDTO> {
         const investment = await this.pluggyRepository.findInvestmentForUser(userId, investmentId)
         if (!investment) throw new AppError('Investimento não encontrado', 404)
 
-        if (savingsGoalId) {
-            const goal = await this.savingsRepository.findById(savingsGoalId)
-            // A conexão com o banco é de uma pessoa: só liga em reserva dela.
-            if (!goal || goal.userId !== userId) throw new AppError('Reserva não encontrada', 404)
-        }
+        // Tudo para a reserva escolhida (ou, sem ela, tudo para Guardado). A
+        // conexão com o banco é de uma pessoa: só vale para reserva dela.
+        const items = savingsGoalId ? [{ savingsGoalId, amount: Number(investment.balance) }] : []
+        await this.composition.setInvestmentAllocations(userId, investmentId, items)
 
-        const updated = await this.pluggyRepository.setInvestmentSavingsGoal(investmentId, savingsGoalId)
-        // Desligar o último investimento deixa a reserva com o último saldo
-        // conhecido (vira manual de novo); as que continuam ligadas recalculam.
-        await this.refreshLinkedGoals(userId)
+        const rows = await this.pluggyRepository.findInvestmentsByUserId(userId)
+        const updated = rows.find((r) => r.id === investmentId)
+        if (!updated) throw new AppError('Investimento não encontrado', 404)
         return toDTO(updated)
     }
 }

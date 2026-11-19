@@ -20,12 +20,17 @@ export interface PluggyInvestmentDTO {
     dueDate: string | null
     bankUpdatedAt: string | null
     savingsGoalId: string | null
+    // Quanto deste investimento é de cada reserva (a soma é o saldo). Sem direcionar, fica em Guardado.
+    allocations: { savingsGoalId: string; name: string; amount: number }[]
 }
 
 export interface IPluggyInvestmentUseCase {
     syncInvestments(userId: string, client: PluggyClient, items: { id: string; pluggyItemId: string }[]): Promise<number>
+    // Faz as reservas baterem com o que o banco mostra hoje (ver SavingsCompositionService.reconcile).
     refreshLinkedGoals(userId: string): Promise<void>
+    // Só os investimentos com saldo positivo e não resgatados.
     list(userId: string): Promise<PluggyInvestmentDTO[]>
-    // `null` desliga: a reserva volta a ser manual, com o último saldo conhecido.
+    // Ligação antiga (investimento inteiro numa reserva). `null` manda tudo para Guardado.
+    // A divisão por partes é feita em PUT /pluggy/investments/:id/allocations.
     linkToSavingsGoal(userId: string, investmentId: string, savingsGoalId: string | null): Promise<PluggyInvestmentDTO>
 }

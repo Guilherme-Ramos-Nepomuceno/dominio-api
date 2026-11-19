@@ -35,6 +35,10 @@ export type PluggyItemHealthData = {
     healthCheckedAt: Date
 }
 
+export type PluggyInvestmentWithAllocations = PluggyInvestment & {
+    allocations: { savingsGoalId: string; amount: Prisma.Decimal; savingsGoal: { name: string } }[]
+}
+
 export type PluggyInvestmentData = {
     pluggyInvestmentId: string
     name: string
@@ -83,7 +87,7 @@ export interface IPluggyRepository {
     // Investimentos (Open Finance) — upsert por id da Pluggy; a ligação com a
     // reserva (`savingsGoalId`) nunca é mexida pelo sync.
     upsertInvestment(itemId: string, data: PluggyInvestmentData): Promise<PluggyInvestment>
-    findInvestmentsByUserId(userId: string): Promise<PluggyInvestment[]>
+    findInvestmentsByUserId(userId: string): Promise<PluggyInvestmentWithAllocations[]>
     findInvestmentForUser(userId: string, id: string): Promise<PluggyInvestment | null>
     setInvestmentSavingsGoal(id: string, savingsGoalId: string | null): Promise<PluggyInvestment>
     // Soma do saldo dos investimentos ligados a cada reserva da lista.

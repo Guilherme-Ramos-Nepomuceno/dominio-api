@@ -272,8 +272,19 @@ const getSavingsController = container.resolve(TOKENS.GetSavingsController) as C
 const createSavingsController = container.resolve(TOKENS.CreateSavingsController) as Controller
 const updateSavingsController = container.resolve(TOKENS.UpdateSavingsController) as Controller
 const deleteSavingsController = container.resolve(TOKENS.DeleteSavingsController) as Controller
+const listSavingsAdjustmentsController = container.resolve(TOKENS.ListSavingsAdjustmentsController) as Controller
+const dismissSavingsAdjustmentController = container.resolve(TOKENS.DismissSavingsAdjustmentController) as Controller
+const addSavingsSourceController = container.resolve(TOKENS.AddSavingsSourceController) as Controller
+const updateSavingsSourceController = container.resolve(TOKENS.UpdateSavingsSourceController) as Controller
+const deleteSavingsSourceController = container.resolve(TOKENS.DeleteSavingsSourceController) as Controller
 
 routes.get('/savings', auth, route(listSavingsController))
+// Antes de '/savings/:id', senão "adjustments" seria lido como um id.
+routes.get('/savings/adjustments', auth, route(listSavingsAdjustmentsController))
+routes.post('/savings/adjustments/:id/dismiss', auth, route(dismissSavingsAdjustmentController))
+routes.post('/savings/sources', auth, route(addSavingsSourceController))
+routes.put('/savings/sources/:id', auth, route(updateSavingsSourceController))
+routes.delete('/savings/sources/:id', auth, route(deleteSavingsSourceController))
 routes.get('/savings/:id', auth, route(getSavingsController))
 routes.post('/savings', auth, route(createSavingsController))
 routes.put('/savings/:id', auth, route(updateSavingsController))
@@ -367,6 +378,7 @@ const pluggyWebhookController = container.resolve(TOKENS.PluggyWebhookController
 const removePluggyItemController = container.resolve(TOKENS.RemovePluggyItemController) as Controller
 const listPluggyInvestmentsController = container.resolve(TOKENS.ListPluggyInvestmentsController) as Controller
 const linkPluggyInvestmentController = container.resolve(TOKENS.LinkPluggyInvestmentController) as Controller
+const setInvestmentAllocationsController = container.resolve(TOKENS.SetInvestmentAllocationsController) as Controller
 
 routes.get('/pluggy/connection', auth, route(getPluggyConnectionController))
 routes.post('/pluggy/connection', auth, route(saveCredentialsController))
@@ -378,6 +390,7 @@ routes.patch('/pluggy/items/:itemId', auth, route(updatePluggyItemController))
 routes.delete('/pluggy/items/:itemId', auth, route(removePluggyItemController))
 routes.get('/pluggy/investments', auth, route(listPluggyInvestmentsController))
 routes.patch('/pluggy/investments/:id', auth, route(linkPluggyInvestmentController))
+routes.put('/pluggy/investments/:id/allocations', auth, route(setInvestmentAllocationsController))
 routes.get('/pluggy/items/:itemId/accounts', auth, route(listPluggyAccountsController))
 routes.post('/pluggy/items/:itemId/accounts/map', auth, route(mapPluggyAccountController))
 routes.post('/pluggy/sync', auth, route(syncPluggyController))

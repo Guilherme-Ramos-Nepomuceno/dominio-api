@@ -6,6 +6,7 @@ export const TOKENS = {
     TransactionRepository: 'TransactionRepository',
     GoalRepository: 'GoalRepository',
     SavingsRepository: 'SavingsRepository',
+    SavingsCompositionRepository: 'SavingsCompositionRepository',
     SettingRepository: 'SettingRepository',
     StatsRepository: 'StatsRepository',
     FamilyRepository: 'FamilyRepository',
@@ -29,6 +30,7 @@ export const TOKENS = {
     TransactionImportService: 'TransactionImportService',
     GoalService: 'GoalService',
     SavingsService: 'SavingsService',
+    SavingsCompositionService: 'SavingsCompositionService',
     SettingService: 'SettingService',
     SyncService: 'SyncService',
     StatsService: 'StatsService',
@@ -225,6 +227,12 @@ export const TOKENS = {
     RemovePluggyItemController: 'RemovePluggyItemController',
     ListPluggyInvestmentsController: 'ListPluggyInvestmentsController',
     LinkPluggyInvestmentController: 'LinkPluggyInvestmentController',
+    SetInvestmentAllocationsController: 'SetInvestmentAllocationsController',
+    ListSavingsAdjustmentsController: 'ListSavingsAdjustmentsController',
+    DismissSavingsAdjustmentController: 'DismissSavingsAdjustmentController',
+    AddSavingsSourceController: 'AddSavingsSourceController',
+    UpdateSavingsSourceController: 'UpdateSavingsSourceController',
+    DeleteSavingsSourceController: 'DeleteSavingsSourceController',
 
     // Middlewares
     AuthMiddleware: 'AuthMiddleware',

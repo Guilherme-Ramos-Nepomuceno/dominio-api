@@ -100,21 +100,22 @@ model User {
   acceptedInvites FamilyInvite[] @relation("InviteAcceptedBy")
 
   // Relations
-  cards             Card[]
-  categories        Category[]
-  transactions      Transaction[]
-  goals             Goal[]
-  savingsGoals      SavingsGoal[]
-  pluggyConnection  PluggyConnection?
-  productEvents     ProductEvent[]
-  categoryGroups    CategoryGroup[]
-  monthPlans        MonthPlan[]
-  wishes            Wish[]
-  pushSubscriptions PushSubscription[]
-  notificationLogs  NotificationLog[]
-  categoryRules     CategoryRule[]
-  pluggyCategoryMap PluggyCategoryMap[]
-  weekLeftoverSaves WeekLeftoverSave[]
+  cards                     Card[]
+  categories                Category[]
+  transactions              Transaction[]
+  goals                     Goal[]
+  savingsGoals              SavingsGoal[]
+  savingsAdjustments        SavingsAdjustment[]
+  pluggyConnection          PluggyConnection?
+  productEvents             ProductEvent[]
+  categoryGroups            CategoryGroup[]
+  monthPlans                MonthPlan[]
+  wishes                    Wish[]
+  pushSubscriptions         PushSubscription[]
+  notificationLogs          NotificationLog[]
+  categoryRules             CategoryRule[]
+  pluggyCategoryMap         PluggyCategoryMap[]
+  weekLeftoverSaves         WeekLeftoverSave[]
   pluggyIgnoredTransactions PluggyIgnoredTransaction[]
 
   @@index([email])
@@ -402,16 +403,18 @@ model SavingsGoal {
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   name          String
-  targetAmount  Decimal @db.Decimal(10, 2)
+  targetAmount  Decimal @default(0) @db.Decimal(10, 2) // 0 = reserva sem meta
   currentAmount Decimal @default(0) @db.Decimal(10, 2)
   icon          String  @default("PiggyBank")
   isCasal       Boolean @default(false) // Reserva compartilhada: entra inteira (com todo o histórico) na conta do casal
-  // Tipo da reserva (Emergência, Viagem...). Lista fixa validada na API: ver savings.validator.ts.
-  kind          String  @default("OUTRO")
+  // Grupo da reserva: SEGURANCA, PLANEJADO, FUTURO ou GUARDADO (sem destino).
+  // Lista validada na API (savings.validator.ts). Linhas antigas ainda têm
+  // EMERGENCIA, VIAGEM, CURTO_PRAZO, LONGO_PRAZO ou OUTRO: o mapa está em utils/savings-kind.ts.
+  kind          String  @default("GUARDADO")
 
-  // Linked account for this reserve
-  cardId String
-  card   Card   @relation(fields: [cardId], references: [id])
+  // Conta (cartão) antiga da reserva. Não é mais pedida: reservas novas ficam sem.
+  cardId String?
+  card   Card?   @relation(fields: [cardId], references: [id])
 
   // Investimentos do banco ligados a essa reserva — com algum, o
   // currentAmount vira a soma do saldo deles a cada sync.
@@ -419,6 +422,15 @@ model SavingsGoal {
 
   // Parte desta reserva separada para cada objetivo. A soma não passa do saldo.
   goalAllocations GoalAllocation[]
+
+  // Reserva padrão "Guardado" (uma por usuário): recebe o dinheiro guardado que
+  // ainda não tem destino. Criada sob demanda; não pode ser excluída.
+  isDefault Boolean @default(false)
+
+  // Detalhe do saldo: fontes digitadas à mão e partes de investimentos do banco.
+  // O que sobra do saldo sem estar numa delas aparece como "sem detalhar".
+  sources               SavingsSource[]
+  investmentAllocations InvestmentAllocation[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -541,8 +553,13 @@ model PluggyInvestment {
   dueDate            DateTime?
   bankUpdatedAt      DateTime?
 
+  // Ligação antiga (um investimento inteiro para uma reserva). Só é lida para
+  // converter em `allocations`; a divisão de agora fica nas partes abaixo.
   savingsGoalId String?
   savingsGoal   SavingsGoal? @relation(fields: [savingsGoalId], references: [id], onDelete: SetNull)
+
+  // Quanto deste investimento é de cada reserva. A soma acompanha o saldo do banco.
+  allocations InvestmentAllocation[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -934,9 +951,9 @@ model PluggyCategoryMap {
 // (o banco pode mandar uma compra com dias de atraso) e, sem isso, traria de
 // volta o que já foi descartado.
 model PluggyIgnoredTransaction {
-  id         String   @id @default(cuid())
+  id         String @id @default(cuid())
   userId     String
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user       User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   externalId String
 
   createdAt DateTime @default(now())
@@ -958,4 +975,63 @@ model CoupleSettlement {
   createdAt   DateTime @default(now())
 
   @@index([familyId, month])
+}
+
+// --- RESERVAS: composição do saldo (PRD-001, ADR-033) ---
+
+// Quanto de um investimento do banco pertence a cada reserva. Para um mesmo
+// investimento, a soma das partes é o saldo dele; o que a pessoa não direcionou
+// fica na reserva Guardado.
+model InvestmentAllocation {
+  id String @id @default(cuid())
+
+  investmentId String
+  investment   PluggyInvestment @relation(fields: [investmentId], references: [id], onDelete: Cascade)
+
+  savingsGoalId String
+  savingsGoal   SavingsGoal @relation(fields: [savingsGoalId], references: [id], onDelete: Cascade)
+
+  amount Decimal @db.Decimal(14, 2)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([investmentId, savingsGoalId])
+  @@index([savingsGoalId])
+}
+
+// Dinheiro guardado que a pessoa informa pelo nome ("Tesouro Selic",
+// "Poupança", "Dinheiro em casa"), sem banco nem cartão.
+model SavingsSource {
+  id String @id @default(cuid())
+
+  savingsGoalId String
+  savingsGoal   SavingsGoal @relation(fields: [savingsGoalId], references: [id], onDelete: Cascade)
+
+  name   String
+  amount Decimal @db.Decimal(12, 2)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([savingsGoalId])
+}
+
+// Aviso do ajuste automático (resgate no banco, retirada que reduziu o separado
+// para objetivos). Fica até a pessoa dispensar.
+model SavingsAdjustment {
+  id String @id @default(cuid())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Para o "Corrigir" abrir o investimento; sem relação, para o aviso sobreviver a ele.
+  investmentId String?
+  message      String
+  amount       Decimal @db.Decimal(14, 2)
+
+  createdAt   DateTime  @default(now())
+  dismissedAt DateTime?
+
+  @@index([userId, dismissedAt])
 }

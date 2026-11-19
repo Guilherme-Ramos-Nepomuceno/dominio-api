@@ -3,9 +3,9 @@ import { SavingsWithCard } from '../protocols/savings-repository.protocol'
 
 export interface CreateSavingsDTO {
     name: string
-    targetAmount: number
+    targetAmount?: number
     currentAmount?: number
-    cardId: string
+    cardId?: string
     icon?: string
     isCasal?: boolean
     kind?: string

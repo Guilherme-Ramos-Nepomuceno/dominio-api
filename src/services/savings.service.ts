@@ -7,6 +7,7 @@ import { IFamilyRepository } from '../types/protocols/family-repository.protocol
 import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
 import { SavingsGoal } from '@prisma/client'
+import { ISavingsCompositionUseCase } from '../types/usecases/savings-composition.usecase'
 import { formatBRL, sumAmounts } from '../utils/goal-allocation'
 
 @injectable()
@@ -20,6 +21,8 @@ export class SavingsService implements ISavingsUseCase {
         private userRepository: IUserRepository,
         @inject(TOKENS.FamilyRepository)
         private familyRepository: IFamilyRepository,
+        @inject(TOKENS.SavingsCompositionService)
+        private composition: ISavingsCompositionUseCase,
     ) { }
 
     // Ver comentário equivalente em transaction.service.ts.
@@ -46,7 +49,7 @@ export class SavingsService implements ISavingsUseCase {
     }
 
     async create(userId: string, data: CreateSavingsDTO): Promise<SavingsWithCard> {
-        await this.assertDebitCapableCard(userId, data.cardId)
+        if (data.cardId) await this.assertDebitCapableCard(userId, data.cardId)
         return this.savingsRepository.create({ ...data, userId })
     }
 
@@ -68,11 +71,11 @@ export class SavingsService implements ISavingsUseCase {
 
     async update(userId: string, id: string, data: Partial<CreateSavingsDTO>): Promise<SavingsWithCard> {
         const existing = await this.findById(userId, id)
-        // Reserva ligada a investimento do banco: o saldo é o do banco, e o
-        // próximo sync sobrescreveria qualquer valor digitado aqui.
-        const bankLinked = (existing.pluggyInvestments?.length ?? 0) > 0
-        if (bankLinked && data.currentAmount !== undefined && data.currentAmount !== Number(existing.currentAmount)) {
-            throw new AppError('O saldo dessa reserva vem do banco. Desligue o investimento na tela de banco para editar à mão.', 400)
+        // A parte do saldo que vem de investimentos do banco acompanha o banco:
+        // não dá para digitar um saldo menor que ela (ajuste em "Tudo investido").
+        const bank = sumAmounts(existing.investmentAllocations ?? [])
+        if (data.currentAmount !== undefined && data.currentAmount < bank - 0.000001) {
+            throw new AppError(`${formatBRL(bank)} desta reserva vêm do banco. Ajuste os investimentos em "Tudo investido" para reduzir.`, 400)
         }
         // Não deixa o saldo cair abaixo do que já está separado para objetivos:
         // senão um objetivo contaria dinheiro que a reserva não tem mais.
@@ -85,7 +88,10 @@ export class SavingsService implements ISavingsUseCase {
     }
 
     async delete(userId: string, id: string): Promise<SavingsGoal> {
-        await this.findById(userId, id)
+        const existing = await this.findById(userId, id)
+        if (existing.isDefault) throw new AppError('A reserva Guardado não pode ser excluída.', 400)
+        // A parte dela nos investimentos do banco continua guardada: vai para Guardado.
+        await this.composition.releaseGoalInvestments(userId, id)
         return this.savingsRepository.delete(id)
     }
 }

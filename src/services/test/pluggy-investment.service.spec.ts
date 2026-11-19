@@ -46,7 +46,7 @@ describe('toInvestmentData', () => {
 
 describe('PluggyInvestmentService', () => {
     let pluggyRepository: any
-    let savingsRepository: any
+    let composition: any
     let client: any
     let sut: PluggyInvestmentService
 
@@ -67,6 +67,7 @@ describe('PluggyInvestmentService', () => {
         dueDate: new Date('2031-05-27T03:00:00.000Z'),
         bankUpdatedAt: null,
         savingsGoalId: null,
+        allocations: [],
         ...overrides,
     })
 
@@ -79,12 +80,12 @@ describe('PluggyInvestmentService', () => {
             findInvestmentForUser: vi.fn().mockResolvedValue(row()),
             setInvestmentSavingsGoal: vi.fn().mockImplementation(async (_id: string, goalId: string | null) => row({ savingsGoalId: goalId })),
         }
-        savingsRepository = {
-            findById: vi.fn().mockResolvedValue({ id: 'goal-1', userId: 'user-1', currentAmount: 50 }),
-            update: vi.fn().mockResolvedValue({}),
+        composition = {
+            reconcile: vi.fn().mockResolvedValue(undefined),
+            setInvestmentAllocations: vi.fn().mockResolvedValue(undefined),
         }
         client = { fetchInvestments: vi.fn().mockResolvedValue({ results: [lciRaw], total: 1, totalPages: 1, page: 1 }) }
-        sut = new PluggyInvestmentService(pluggyRepository, savingsRepository)
+        sut = new PluggyInvestmentService(pluggyRepository, composition)
     })
 
     it('sync guarda cada investimento de cada item, página por página', async () => {
@@ -114,50 +115,40 @@ describe('PluggyInvestmentService', () => {
         spy.mockRestore()
     })
 
-    it('depois do sync, reserva ligada passa a ter o saldo do banco', async () => {
-        pluggyRepository.findLinkedSavingsGoalIds.mockResolvedValue(['goal-1'])
-        pluggyRepository.sumInvestmentBalanceByGoal.mockResolvedValue(new Map([['goal-1', 107.56]]))
+    it('depois do sync, as reservas são ajustadas ao que o banco mostra', async () => {
         await sut.syncInvestments('user-1', client, [{ id: 'item-1', pluggyItemId: 'p-1' }])
-        expect(savingsRepository.update).toHaveBeenCalledWith('goal-1', { currentAmount: 107.56 })
+        expect(composition.reconcile).toHaveBeenCalledWith('user-1')
     })
 
-    it('saldo já igual não regrava a reserva', async () => {
-        pluggyRepository.findLinkedSavingsGoalIds.mockResolvedValue(['goal-1'])
-        pluggyRepository.sumInvestmentBalanceByGoal.mockResolvedValue(new Map([['goal-1', 50]]))
-        await sut.refreshLinkedGoals('user-1')
-        expect(savingsRepository.update).not.toHaveBeenCalled()
-    })
-
-    it('lista com o rendimento calculado (saldo - aplicado) só pro que está ativo', async () => {
-        pluggyRepository.findInvestmentsByUserId.mockResolvedValue([row(), row({ id: 'pi-2', status: 'TOTAL_WITHDRAWAL', balance: 0 })])
+    it('lista só o que tem saldo positivo, com o rendimento (saldo - aplicado) e as partes das reservas', async () => {
+        pluggyRepository.findInvestmentsByUserId.mockResolvedValue([
+            row({ allocations: [{ savingsGoalId: 'g1', amount: 100, savingsGoal: { name: 'Emergência' } }, { savingsGoalId: 'g2', amount: 7.56, savingsGoal: { name: 'Guardado' } }] }),
+            row({ id: 'pi-2', status: 'TOTAL_WITHDRAWAL', balance: 0 }),
+            row({ id: 'pi-3', status: 'ACTIVE', balance: 0 }),
+        ])
         const list = await sut.list('user-1')
+        expect(composition.reconcile).toHaveBeenCalledWith('user-1')
+        expect(list).toHaveLength(1)
         expect(list[0]).toMatchObject({ id: 'pi-1', balance: 107.56, amountOriginal: 102.1, profit: 5.46, dueDate: '2031-05-27T03:00:00.000Z' })
-        expect(list[1].profit).toBeNull()
+        expect(list[0].allocations).toEqual([
+            { savingsGoalId: 'g1', name: 'Emergência', amount: 100 },
+            { savingsGoalId: 'g2', name: 'Guardado', amount: 7.56 },
+        ])
     })
 
-    it('ligar a uma reserva da pessoa grava o vínculo e recalcula o saldo', async () => {
-        pluggyRepository.findLinkedSavingsGoalIds.mockResolvedValue(['goal-1'])
-        pluggyRepository.sumInvestmentBalanceByGoal.mockResolvedValue(new Map([['goal-1', 107.56]]))
-        const result = await sut.linkToSavingsGoal('user-1', 'pi-1', 'goal-1')
-        expect(result.savingsGoalId).toBe('goal-1')
-        expect(pluggyRepository.setInvestmentSavingsGoal).toHaveBeenCalledWith('pi-1', 'goal-1')
-        expect(savingsRepository.update).toHaveBeenCalledWith('goal-1', { currentAmount: 107.56 })
+    it('ligar a uma reserva (modo antigo) manda o investimento inteiro para ela', async () => {
+        await sut.linkToSavingsGoal('user-1', 'pi-1', 'goal-1')
+        expect(composition.setInvestmentAllocations).toHaveBeenCalledWith('user-1', 'pi-1', [{ savingsGoalId: 'goal-1', amount: 107.56 }])
     })
 
-    it('não liga em reserva de outra pessoa', async () => {
-        savingsRepository.findById.mockResolvedValue({ id: 'goal-x', userId: 'outra', currentAmount: 0 })
-        await expect(sut.linkToSavingsGoal('user-1', 'pi-1', 'goal-x')).rejects.toMatchObject({ statusCode: 404 })
-        expect(pluggyRepository.setInvestmentSavingsGoal).not.toHaveBeenCalled()
+    it('desligar (null) manda tudo para Guardado', async () => {
+        await sut.linkToSavingsGoal('user-1', 'pi-1', null)
+        expect(composition.setInvestmentAllocations).toHaveBeenCalledWith('user-1', 'pi-1', [])
     })
 
     it('investimento que não é da pessoa → 404', async () => {
         pluggyRepository.findInvestmentForUser.mockResolvedValue(null)
         await expect(sut.linkToSavingsGoal('user-1', 'pi-x', null)).rejects.toMatchObject({ statusCode: 404 })
-    })
-
-    it('desligar (null) mantém a reserva com o último saldo conhecido', async () => {
-        await sut.linkToSavingsGoal('user-1', 'pi-1', null)
-        expect(pluggyRepository.setInvestmentSavingsGoal).toHaveBeenCalledWith('pi-1', null)
-        expect(savingsRepository.update).not.toHaveBeenCalled()
+        expect(composition.setInvestmentAllocations).not.toHaveBeenCalled()
     })
 })

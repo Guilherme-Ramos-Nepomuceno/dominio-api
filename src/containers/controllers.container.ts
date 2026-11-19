@@ -41,6 +41,14 @@ import {
 import { GetInvoiceController, UpdateInvoiceController, MoveTransactionInvoiceController } from '../controllers/invoice.controller'
 import { ListGoalsController, GetGoalController, CreateGoalController, UpdateGoalController, DeleteGoalController, AllocateGoalFundsController, RemoveGoalAllocationController } from '../controllers/goal.controller'
 import { ListSavingsController, GetSavingsController, CreateSavingsController, UpdateSavingsController, DeleteSavingsController } from '../controllers/savings.controller'
+import {
+    SetInvestmentAllocationsController,
+    ListSavingsAdjustmentsController,
+    DismissSavingsAdjustmentController,
+    AddSavingsSourceController,
+    UpdateSavingsSourceController,
+    DeleteSavingsSourceController,
+} from '../controllers/savings-composition.controller'
 import { GetSettingController, UpsertSettingController, GetGuideController, UpdateGuideController } from '../controllers/setting.controller'
 import { BulkSyncController } from '../controllers/sync.controller'
 import { GetMonthDataController, GetTotalBalanceController, GetCardInvoicesController, GetCategoryBreakdownController, GetCategoryAlertsController } from '../controllers/stats.controller'
@@ -249,3 +257,9 @@ container.register(TOKENS.PluggyWebhookController, { useClass: PluggyWebhookCont
 container.register(TOKENS.RemovePluggyItemController, { useClass: RemovePluggyItemController })
 container.register(TOKENS.ListPluggyInvestmentsController, { useClass: ListPluggyInvestmentsController })
 container.register(TOKENS.LinkPluggyInvestmentController, { useClass: LinkPluggyInvestmentController })
+container.register(TOKENS.SetInvestmentAllocationsController, { useClass: SetInvestmentAllocationsController })
+container.register(TOKENS.ListSavingsAdjustmentsController, { useClass: ListSavingsAdjustmentsController })
+container.register(TOKENS.DismissSavingsAdjustmentController, { useClass: DismissSavingsAdjustmentController })
+container.register(TOKENS.AddSavingsSourceController, { useClass: AddSavingsSourceController })
+container.register(TOKENS.UpdateSavingsSourceController, { useClass: UpdateSavingsSourceController })
+container.register(TOKENS.DeleteSavingsSourceController, { useClass: DeleteSavingsSourceController })

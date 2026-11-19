@@ -7,6 +7,7 @@ import { CategoryRepository } from '../repositories/category.repository'
 import { TransactionRepository } from '../repositories/transaction.repository'
 import { GoalRepository } from '../repositories/goal.repository'
 import { SavingsRepository } from '../repositories/savings.repository'
+import { SavingsCompositionRepository } from '../repositories/savings-composition.repository'
 import { SettingRepository } from '../repositories/setting.repository'
 import { StatsRepository } from '../repositories/stats.repository'
 import { FamilyRepository } from '../repositories/family.repository'
@@ -26,6 +27,7 @@ container.registerSingleton(TOKENS.CategoryRepository, CategoryRepository)
 container.registerSingleton(TOKENS.TransactionRepository, TransactionRepository)
 container.registerSingleton(TOKENS.GoalRepository, GoalRepository)
 container.registerSingleton(TOKENS.SavingsRepository, SavingsRepository)
+container.registerSingleton(TOKENS.SavingsCompositionRepository, SavingsCompositionRepository)
 container.registerSingleton(TOKENS.SettingRepository, SettingRepository)
 container.registerSingleton(TOKENS.StatsRepository, StatsRepository)
 container.registerSingleton(TOKENS.FamilyRepository, FamilyRepository)

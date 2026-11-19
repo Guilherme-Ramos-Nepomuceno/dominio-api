@@ -1,9 +1,11 @@
 import { Prisma, SavingsGoal, Card } from '@prisma/client'
 
 export type SavingsWithCard = SavingsGoal & {
-    card: Card
+    card: Card | null
     pluggyInvestments?: { id: string; name: string }[]
     goalAllocations?: { goalId: string; amount: Prisma.Decimal; goal: { id: string; name: string } }[]
+    investmentAllocations?: { amount: Prisma.Decimal; investment: { id: string; name: string } }[]
+    sources?: { id: string; name: string; amount: Prisma.Decimal; updatedAt: Date }[]
 }
 
 export interface ISavingsRepository {

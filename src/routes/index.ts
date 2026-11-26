@@ -302,11 +302,6 @@ routes.put('/settings', auth, route(upsertSettingController))
 routes.get('/guide', auth, route(getGuideController))
 routes.patch('/guide', auth, route(updateGuideController))
 
-// Sync
-const bulkSyncController = container.resolve(TOKENS.BulkSyncController) as Controller
-
-routes.post('/sync/bulk', auth, route(bulkSyncController))
-
 // Stats
 const getMonthDataController = container.resolve(TOKENS.GetMonthDataController) as Controller
 const getTotalBalanceController = container.resolve(TOKENS.GetTotalBalanceController) as Controller

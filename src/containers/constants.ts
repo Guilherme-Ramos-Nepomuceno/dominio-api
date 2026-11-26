@@ -32,7 +32,6 @@ export const TOKENS = {
     SavingsService: 'SavingsService',
     SavingsCompositionService: 'SavingsCompositionService',
     SettingService: 'SettingService',
-    SyncService: 'SyncService',
     StatsService: 'StatsService',
     FamilyService: 'FamilyService',
     FamilyAccessService: 'FamilyAccessService',
@@ -181,8 +180,6 @@ export const TOKENS = {
     GetGuideController: 'GetGuideController',
     UpdateGuideController: 'UpdateGuideController',
 
-    // Controllers - Sync
-    BulkSyncController: 'BulkSyncController',
 
     // Controllers - Stats
     GetMonthDataController: 'GetMonthDataController',

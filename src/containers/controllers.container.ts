@@ -50,7 +50,6 @@ import {
     DeleteSavingsSourceController,
 } from '../controllers/savings-composition.controller'
 import { GetSettingController, UpsertSettingController, GetGuideController, UpdateGuideController } from '../controllers/setting.controller'
-import { BulkSyncController } from '../controllers/sync.controller'
 import { GetMonthDataController, GetTotalBalanceController, GetCardInvoicesController, GetCategoryBreakdownController, GetCategoryAlertsController } from '../controllers/stats.controller'
 import { ListFamilyController, CreateInviteController, AcceptInviteController, CreateCoupleAccountController, UpdateFamilySettingsController, ListCoupleSettlementsController, CreateCoupleSettlementController } from '../controllers/family.controller'
 import {
@@ -211,8 +210,6 @@ container.register(TOKENS.GetGuideController, { useClass: GetGuideController })
 container.register(TOKENS.UpdateGuideController, { useClass: UpdateGuideController })
 container.register(TOKENS.UpsertSettingController, { useClass: UpsertSettingController })
 
-// Sync
-container.register(TOKENS.BulkSyncController, { useClass: BulkSyncController })
 
 // Stats
 container.register(TOKENS.GetMonthDataController, { useClass: GetMonthDataController })

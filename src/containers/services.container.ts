@@ -11,7 +11,6 @@ import { GoalService } from '../services/goal.service'
 import { SavingsService } from '../services/savings.service'
 import { SavingsCompositionService } from '../services/savings-composition.service'
 import { SettingService } from '../services/setting.service'
-import { SyncService } from '../services/sync.service'
 import { StatsService } from '../services/stats.service'
 import { FamilyService } from '../services/family.service'
 import { FamilyAccessService } from '../services/family-access.service'
@@ -44,7 +43,6 @@ container.register(TOKENS.GoalService, { useClass: GoalService })
 container.register(TOKENS.SavingsService, { useClass: SavingsService })
 container.register(TOKENS.SavingsCompositionService, { useClass: SavingsCompositionService })
 container.register(TOKENS.SettingService, { useClass: SettingService })
-container.register(TOKENS.SyncService, { useClass: SyncService })
 container.register(TOKENS.StatsService, { useClass: StatsService })
 container.register(TOKENS.FamilyAccessService, { useClass: FamilyAccessService })
 container.register(TOKENS.FamilyService, { useClass: FamilyService })

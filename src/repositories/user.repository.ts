@@ -10,7 +10,9 @@ export class UserRepository implements IUserRepository {
     }
 
     async findByEmail(email: string) {
-        return prisma.user.findUnique({ where: { email } })
+        // Sem diferenciar maiúsculas: contas antigas podem ter sido gravadas
+        // antes da normalização do e-mail (ver emailSchema).
+        return prisma.user.findFirst({ where: { email: { equals: email.trim(), mode: 'insensitive' } } })
     }
 
     async findById(id: string) {

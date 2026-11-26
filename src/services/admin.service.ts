@@ -71,7 +71,9 @@ export class AdminService implements IAdminUseCase {
         if (env.ADMIN_EMAILS.length === 0) return false
         const user = await this.userRepository.findById(userId)
         if (!user) return false
-        return env.ADMIN_EMAILS.includes(user.email.trim().toLowerCase())
+        // Comparação exata com o e-mail gravado: uma conta "ADMIN@..." criada
+        // antes da normalização não vira admin por causa do toLowerCase.
+        return env.ADMIN_EMAILS.includes(user.email)
     }
 
     async getMetrics(weeks: number, now: Date = new Date()): Promise<AdminMetricsDTO> {

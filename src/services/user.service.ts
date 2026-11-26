@@ -29,7 +29,9 @@ export class UserService implements IUserUseCase {
 
         if (data.email && data.email !== user.email) {
             const existing = await this.userRepository.findByEmail(data.email)
-            if (existing) throw new AppError('E-mail já em uso', 409)
+            // A busca ignora maiúsculas: achar a própria conta (ex: conta antiga
+            // "Fulano@x.com" normalizando pra "fulano@x.com") não é conflito.
+            if (existing && existing.id !== userId) throw new AppError('E-mail já em uso', 409)
         }
 
         const updated = await this.userRepository.update(userId, data)

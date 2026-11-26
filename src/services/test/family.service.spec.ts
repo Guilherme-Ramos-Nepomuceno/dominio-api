@@ -61,6 +61,7 @@ describe('FamilyService', () => {
             findPendingInviteByFamilyId: vi.fn(),
             findInviteByToken: vi.fn(),
             updateInvite: vi.fn(),
+            joinFamilyByInvite: vi.fn().mockResolvedValue('OK'),
         }
 
         mockUserRepository = {
@@ -202,12 +203,22 @@ describe('FamilyService', () => {
 
             const result = await sut.acceptInvite('user-2', 'token-abc')
 
-            expect(mockUserRepository.update).toHaveBeenCalledWith('user-2', { family: { connect: { id: 'family-1' } } })
-            expect(mockFamilyRepository.updateInvite).toHaveBeenCalledWith('invite-1', {
-                status: 'ACCEPTED',
-                acceptedBy: { connect: { id: 'user-2' } },
-            })
+            expect(mockFamilyRepository.joinFamilyByInvite).toHaveBeenCalledWith('invite-1', 'family-1', 'user-2')
             expect(result.family?.id).toBe('family-1')
+        })
+
+        it.each([
+            ['INVITE_USED', 'Convite já utilizado ou inválido'],
+            ['FAMILY_FULL', 'Esta família já está completa'],
+            ['ALREADY_IN_FAMILY', 'Você já pertence a uma família'],
+            ['CONFLICT', 'Outro aceite estava em andamento — tente de novo'],
+        ])('rejects with 409 when the atomic join returns %s (concurrent accept)', async (outcome, message) => {
+            mockUserRepository.findById.mockResolvedValueOnce(makeUser({ id: 'user-2' }))
+            mockFamilyRepository.findInviteByToken.mockResolvedValueOnce(makeInvite())
+            mockFamilyRepository.countPersonalMembers.mockResolvedValueOnce(1)
+            mockFamilyRepository.joinFamilyByInvite.mockResolvedValueOnce(outcome)
+
+            await expect(sut.acceptInvite('user-2', 'token-abc')).rejects.toThrow(new AppError(message, 409))
         })
     })
 

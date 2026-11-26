@@ -109,11 +109,13 @@ export class FamilyService implements IFamilyUseCase {
         const memberCount = await this.familyRepository.countPersonalMembers(invite.familyId)
         if (memberCount >= 2) throw new AppError('Esta família já está completa', 409)
 
-        await this.userRepository.update(requesterId, { family: { connect: { id: invite.familyId } } })
-        await this.familyRepository.updateInvite(invite.id, {
-            status: 'ACCEPTED',
-            acceptedBy: { connect: { id: requesterId } },
-        })
+        // As checagens acima dão a mensagem certa no caso comum; a gravação
+        // repete as três de forma atômica pra aceites simultâneos.
+        const joined = await this.familyRepository.joinFamilyByInvite(invite.id, invite.familyId, requesterId)
+        if (joined === 'INVITE_USED') throw new AppError('Convite já utilizado ou inválido', 409)
+        if (joined === 'FAMILY_FULL') throw new AppError('Esta família já está completa', 409)
+        if (joined === 'ALREADY_IN_FAMILY') throw new AppError('Você já pertence a uma família', 409)
+        if (joined === 'CONFLICT') throw new AppError('Outro aceite estava em andamento — tente de novo', 409)
 
         return this.listFamily(requesterId)
     }

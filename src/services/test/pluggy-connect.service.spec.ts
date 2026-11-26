@@ -386,3 +386,31 @@ describe('PluggyService — saúde da conexão, remover banco e transações do 
         expect(pluggyRepository.deletePendingByIds).toHaveBeenCalledWith(['pend-1'])
     })
 })
+
+describe('PluggyService — categoria escolhida na revisão', () => {
+    const pendingRow = { id: 'pend-1', date: new Date('2026-11-20'), amount: 10, matchedManualTransactionId: null, accountMapping: { id: 'map-1', cardId: 'card-1', itemId: 'item-1' } }
+    let pluggyRepository: any
+    let categoryRepository: any
+    let sut: PluggyService
+
+    beforeEach(() => {
+        pluggyRepository = {
+            findPendingByIds: vi.fn().mockResolvedValue([pendingRow]),
+            updatePending: vi.fn().mockImplementation(async (id: string, data: any) => ({ ...pendingRow, id, ...data })),
+        }
+        categoryRepository = { findById: vi.fn() }
+        sut = new PluggyService(pluggyRepository, {} as any, {} as any, {} as any, {} as any, categoryRepository, {} as any, {} as any, {} as any, {} as any, {} as any)
+    })
+
+    it('recusa categoria de outra conta sem gravar', async () => {
+        categoryRepository.findById.mockResolvedValue({ id: 'cat-b', userId: 'outro' })
+        await expect(sut.updatePending('user-1', 'pend-1', { categoryId: 'cat-b' })).rejects.toMatchObject({ statusCode: 404 })
+        expect(pluggyRepository.updatePending).not.toHaveBeenCalled()
+    })
+
+    it('aceita categoria da própria conta', async () => {
+        categoryRepository.findById.mockResolvedValue({ id: 'cat-a', userId: 'user-1' })
+        await sut.updatePending('user-1', 'pend-1', { categoryId: 'cat-a' })
+        expect(pluggyRepository.updatePending).toHaveBeenCalledWith('pend-1', { categoryId: 'cat-a' })
+    })
+})

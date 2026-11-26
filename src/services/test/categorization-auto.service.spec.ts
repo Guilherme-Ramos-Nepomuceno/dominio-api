@@ -321,7 +321,9 @@ describe('TransactionService — aplicação automática e aprendizado', () => {
             ruleConflictFor: vi.fn().mockResolvedValue(null),
         }
         const userRepo: any = { findById: vi.fn().mockResolvedValue({ id: 'user-id', accountType: 'PERSONAL' }) }
-        sut = new TransactionService(txRepo, userRepo, {} as any, {} as any, {} as any, {} as any, undefined, categorization)
+        // Categorias escolhidas são da própria conta (checagem de dono passa).
+        const categoryRepo: any = { findById: vi.fn().mockImplementation(async (id: string) => ({ id, userId: 'user-id' })) }
+        sut = new TransactionService(txRepo, userRepo, {} as any, {} as any, categoryRepo, {} as any, undefined, categorization)
     })
 
     it('POST sem categoria aplica a sugestão de confiança alta com a fonte', async () => {

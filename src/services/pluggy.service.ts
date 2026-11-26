@@ -1272,6 +1272,10 @@ export class PluggyService implements IPluggyUseCase {
     async updatePending(userId: string, pendingId: string, updates: { description?: string; categoryId?: string | null; include?: boolean; invoicePaymentDecision?: 'YES' | 'NO' | null; duplicateDecision?: 'YES' | 'NO' | null }): Promise<PluggyPendingRowDTO> {
         const [row] = await this.pluggyRepository.findPendingByIds(userId, [pendingId])
         if (!row) throw new AppError('Transação pendente não encontrada', 404)
+        if (updates.categoryId) {
+            const category = await this.categoryRepository.findById(updates.categoryId)
+            if (!category || category.userId !== userId) throw new AppError('Categoria não encontrada', 404)
+        }
 
         const updated = await this.pluggyRepository.updatePending(pendingId, updates)
         return this.attachManualMatch({ ...updated, accountMapping: row.accountMapping })

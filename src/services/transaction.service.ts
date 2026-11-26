@@ -56,6 +56,28 @@ export class TransactionService implements ITransactionUseCase {
         private refundService?: IRefundUseCase,
     ) { }
 
+    // Cartão, categoria e transação-mãe vindos do cliente precisam ser de um dos
+    // donos permitidos (a conta ativa e, na edição, o dono da transação) — sem
+    // isso dava pra pendurar lançamento no cartão/categoria de outra pessoa e
+    // receber os dados dela de volta no include da resposta.
+    private async assertOwnedRefs(
+        ownerIds: string[],
+        refs: { cardId?: string | null; categoryId?: string | null; parentId?: string | null },
+    ) {
+        if (refs.cardId) {
+            const card = await this.cardRepository.findById(refs.cardId)
+            if (!card || !ownerIds.includes(card.userId)) throw new AppError('Cartão não encontrado', 404)
+        }
+        if (refs.categoryId) {
+            const category = await this.categoryRepository.findById(refs.categoryId)
+            if (!category || !ownerIds.includes(category.userId)) throw new AppError('Categoria não encontrada', 404)
+        }
+        if (refs.parentId) {
+            const parent = await this.transactionRepository.findById(refs.parentId)
+            if (!parent || !ownerIds.includes(parent.userId)) throw new AppError('Transação não encontrada', 404)
+        }
+    }
+
     // Destino de estorno escolhido à mão: precisa ser categoria de despesa da conta.
     private async assertRefundTarget(userId: string, refundCategoryId: string | null | undefined) {
         if (!refundCategoryId) return
@@ -92,6 +114,7 @@ export class TransactionService implements ITransactionUseCase {
     }
 
     async create(userId: string, data: CreateTransactionDTO): Promise<TransactionWithDetails> {
+        await this.assertOwnedRefs([userId], data)
         await this.assertRefundTarget(userId, data.refundCategoryId)
         const invoiceId = await this.resolveInvoiceId(data)
 
@@ -179,6 +202,7 @@ export class TransactionService implements ITransactionUseCase {
         data: Partial<CreateTransactionDTO>,
     ): Promise<TransactionWithDetails & { ruleSuggestion?: RuleSuggestion; ruleConflict?: RuleConflict }> {
         const current = await this.findById(userId, id)
+        await this.assertOwnedRefs([userId, current.userId], data)
         await this.assertRefundTarget(userId, data.refundCategoryId)
 
         // Só recalcula a fatura se a data, o cartão ou o lado crédito/débito
@@ -257,6 +281,7 @@ export class TransactionService implements ITransactionUseCase {
         if (transaction.status === 'PAID') {
             throw new AppError('Transação já está paga', 400)
         }
+        await this.assertOwnedRefs([userId, transaction.userId], { cardId })
 
         const updateData: any = { status: 'PAID' }
         // Despesa do casal paga pela conta do casal: registra qual dos dois
@@ -405,6 +430,8 @@ export class TransactionService implements ITransactionUseCase {
     async transfer(userId: string, fromCardId: string, toCardId: string, amount: number, description?: string): Promise<{ success: boolean }> {
         if (fromCardId === toCardId) throw new AppError('Selecione contas diferentes', 400)
         if (amount <= 0) throw new AppError('Valor deve ser maior que zero', 400)
+        await this.assertOwnedRefs([userId], { cardId: fromCardId })
+        await this.assertOwnedRefs([userId], { cardId: toCardId })
 
         // Expense transaction (money leaving)
         await this.transactionRepository.create(withDerivedFields({

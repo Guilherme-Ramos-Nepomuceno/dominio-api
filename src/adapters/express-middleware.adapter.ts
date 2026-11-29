@@ -3,6 +3,8 @@ import { Request, Response, NextFunction } from 'express'
 export interface MiddlewareResult {
     userId?: string
     baseUserId?: string
+    // Conta do modo demo (ver AuthMiddleware e noDemo).
+    isDemo?: boolean
     error?: string
     // Status da resposta de erro — 401 quando ausente (falha de autenticação).
     statusCode?: number
@@ -36,6 +38,10 @@ export const expressMiddlewareAdapter = (middleware: Middleware) => {
 
         if (result.baseUserId) {
             ; (req as any).baseUserId = result.baseUserId
+        }
+
+        if (result.isDemo) {
+            ; (req as any).isDemo = true
         }
 
         next()

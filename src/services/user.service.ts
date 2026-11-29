@@ -26,6 +26,7 @@ export class UserService implements IUserUseCase {
             name: user.name ?? null,
             createdAt: user.createdAt,
             termsVersion: user.termsVersion ?? null,
+            isDemo: user.isDemo,
         }
     }
 
@@ -47,6 +48,7 @@ export class UserService implements IUserUseCase {
             name: updated.name ?? null,
             createdAt: updated.createdAt,
             termsVersion: updated.termsVersion ?? null,
+            isDemo: updated.isDemo,
         }
     }
 
@@ -63,6 +65,7 @@ export class UserService implements IUserUseCase {
             name: updated.name ?? null,
             createdAt: updated.createdAt,
             termsVersion: updated.termsVersion ?? null,
+            isDemo: updated.isDemo,
         }
     }
 

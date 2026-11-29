@@ -4,6 +4,7 @@ export interface UserProfileResponse {
     name: string | null
     createdAt: Date
     termsVersion: string | null
+    isDemo: boolean
 }
 
 export interface UpdateProfileDTO {

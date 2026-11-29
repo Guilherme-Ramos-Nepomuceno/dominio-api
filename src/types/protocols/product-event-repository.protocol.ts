@@ -35,7 +35,8 @@ export interface PersonActivityRow {
 }
 
 export interface IProductEventRepository {
-    create(userId: string, name: string, properties?: EventProperties): Promise<ProductEvent>
+    // Não grava nada para conta demo (PRD-002, 5.9).
+    create(userId: string, name: string, properties?: EventProperties): Promise<void>
     list(filters: ListEventsFilters): Promise<ProductEvent[]>
     // Quantos eventos com esse nome desde `since` — `property` opcional filtra por
     // uma propriedade (ex: { auto: true }).

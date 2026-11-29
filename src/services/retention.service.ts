@@ -1,6 +1,7 @@
 import { injectable, inject } from 'tsyringe'
 import { TOKENS } from '../containers/constants'
 import { retentionCutoffs } from '../utils/retention'
+import { DEMO_TTL_MS } from './demo.service'
 import { IRetentionRepository, RetentionPurgeResult } from '../types/protocols/retention-repository.protocol'
 import { IRetentionUseCase } from '../types/usecases/retention.usecase'
 
@@ -15,11 +16,14 @@ export class RetentionService implements IRetentionUseCase {
     ) { }
 
     async run(now: Date = new Date()): Promise<RetentionPurgeResult> {
+        return this.retentionRepository.purge({ ...retentionCutoffs(now), demoAccountsBefore: new Date(now.getTime() - DEMO_TTL_MS) })
     }
 
     async runSafe(now: Date = new Date()): Promise<void> {
         try {
             const result = await this.run(now)
+            if (result.productEvents > 0 || result.notificationLogs > 0 || result.demoAccounts > 0) {
+                console.log(`[retention] eventos=${result.productEvents} avisos=${result.notificationLogs} demo=${result.demoAccounts}`)
             }
         } catch (error: any) {
             console.error('[retention] falha na faxina:', error?.message ?? error)

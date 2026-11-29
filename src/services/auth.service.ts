@@ -7,7 +7,7 @@ import { ICardRepository } from '../types/protocols/card-repository.protocol'
 import { ICategoryRepository } from '../types/protocols/category-repository.protocol'
 import { ICategoryGroupUseCase } from '../types/usecases/category-group.usecase'
 import { DEFAULT_CATEGORIES } from '../utils/default-categories'
-import { IAuthUseCase, AuthResponse } from '../types/usecases/auth.usecase'
+import { IAuthUseCase, AuthResponse, SessionUser } from '../types/usecases/auth.usecase'
 import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
 import { TERMS_VERSION } from '../config/terms'
@@ -64,7 +64,7 @@ export class AuthService implements IAuthUseCase {
         }
         await this.categoryGroupService.ensureDefaultGroups(user.id)
 
-        return this.authResponse(user)
+        return this.issueSession(user)
     }
 
     async login(email: string, password: string): Promise<AuthResponse> {
@@ -78,7 +78,7 @@ export class AuthService implements IAuthUseCase {
             throw new AppError('Credenciais inválidas', 401)
         }
 
-        return this.authResponse(user)
+        return this.issueSession(user)
     }
 
     validateToken(token: string): { userId: string; tokenVersion: number } {
@@ -94,16 +94,14 @@ export class AuthService implements IAuthUseCase {
         await this.userRepository.update(userId, { tokenVersion: { increment: 1 } })
     }
 
-    private authResponse(user: { id: string; email: string; name: string | null; termsVersion: string | null; tokenVersion: number }): AuthResponse {
+    issueSession(user: SessionUser, expiresIn: string = authConfig.expiresIn): AuthResponse {
         return {
-            user: { id: user.id, email: user.email, name: user.name, termsVersion: user.termsVersion },
-            token: this.generateToken(user.id, user.tokenVersion),
+            user: { id: user.id, email: user.email, name: user.name, termsVersion: user.termsVersion, isDemo: user.isDemo },
+            token: this.generateToken(user.id, user.tokenVersion, expiresIn),
         }
     }
 
-    private generateToken(userId: string, tokenVersion: number): string {
-        return jwt.sign({ sub: userId, tv: tokenVersion }, authConfig.secret, {
-            expiresIn: authConfig.expiresIn,
-        } as any)
+    private generateToken(userId: string, tokenVersion: number, expiresIn: string): string {
+        return jwt.sign({ sub: userId, tv: tokenVersion }, authConfig.secret, { expiresIn } as any)
     }
 }

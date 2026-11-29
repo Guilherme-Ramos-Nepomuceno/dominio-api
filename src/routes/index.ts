@@ -4,7 +4,8 @@ import { container } from '../containers'
 import { TOKENS } from '../containers/constants'
 import { expressRouteAdapter } from '../adapters/express-route.adapter'
 import { expressMiddlewareAdapter } from '../adapters/express-middleware.adapter'
-import { authRateLimit, exportRateLimit } from '../middlewares/rate-limit.middleware'
+import { authRateLimit, demoRateLimit, exportRateLimit } from '../middlewares/rate-limit.middleware'
+import { noDemo } from '../middlewares/no-demo.middleware'
 import { Controller } from '../presentation/protocols'
 
 const routes = Router()
@@ -33,9 +34,12 @@ const uploadOfx = multer({
 // Auth
 const registerController = container.resolve(TOKENS.RegisterController) as Controller
 const loginController = container.resolve(TOKENS.LoginController) as Controller
+const startDemoController = container.resolve(TOKENS.StartDemoController) as Controller
 
 routes.post('/auth/register', authRateLimit, route(registerController))
 routes.post('/auth/login', authRateLimit, route(loginController))
+// Modo demo (PRD-002, 5.9): conta fictícia por visitante, sem cadastro.
+routes.post('/auth/demo', demoRateLimit, route(startDemoController))
 
 // User
 const getProfileController = container.resolve(TOKENS.GetProfileController) as Controller
@@ -46,8 +50,8 @@ const acceptTermsController = container.resolve(TOKENS.AcceptTermsController) as
 const logoutAllController = container.resolve(TOKENS.LogoutAllController) as Controller
 
 routes.get('/users/me', auth, route(getProfileController))
-routes.put('/users/me', auth, route(updateProfileController))
-routes.delete('/users/me', auth, route(deleteAccountController))
+routes.put('/users/me', auth, noDemo, route(updateProfileController))
+routes.delete('/users/me', auth, noDemo, route(deleteAccountController))
 routes.get('/users/me/export', auth, exportRateLimit, route(exportDataController))
 routes.post('/users/me/terms', auth, route(acceptTermsController))
 routes.post('/auth/logout-all', auth, route(logoutAllController))
@@ -133,8 +137,8 @@ const unsubscribePushController = container.resolve(TOKENS.UnsubscribePushContro
 const runNotificationsController = container.resolve(TOKENS.RunNotificationsController) as Controller
 
 routes.get('/push/public-key', auth, route(getPushPublicKeyController))
-routes.post('/push/subscribe', auth, route(subscribePushController))
-routes.delete('/push/subscribe', auth, route(unsubscribePushController))
+routes.post('/push/subscribe', auth, noDemo, route(subscribePushController))
+routes.delete('/push/subscribe', auth, noDemo, route(unsubscribePushController))
 routes.post('/internal/notifications/run', route(runNotificationsController))
 
 // /wishes/reorder antes de /wishes/:id (senão "reorder" seria lido como id).
@@ -212,8 +216,8 @@ routes.patch('/transactions/:id/move-invoice', auth, route(moveTransactionInvoic
 const previewImportController = container.resolve(TOKENS.PreviewImportController) as Controller
 const confirmImportController = container.resolve(TOKENS.ConfirmImportController) as Controller
 
-routes.post('/transactions/import/preview', auth, uploadOfx.single('file'), route(previewImportController))
-routes.post('/transactions/import/confirm', auth, route(confirmImportController))
+routes.post('/transactions/import/preview', auth, noDemo, uploadOfx.single('file'), route(previewImportController))
+routes.post('/transactions/import/confirm', auth, noDemo, route(confirmImportController))
 
 // Categorization (sugestão de categoria pro lançamento rápido)
 const suggestCategoryController = container.resolve(TOKENS.SuggestCategoryController) as Controller
@@ -345,9 +349,10 @@ routes.get('/family', auth, route(listFamilyController))
 routes.put('/family/settings', auth, route(updateFamilySettingsController))
 routes.get('/family/settlements/:month', auth, route(listCoupleSettlementsController))
 routes.post('/family/settlements', auth, route(createCoupleSettlementController))
-routes.post('/family/invites', auth, route(createInviteController))
-routes.post('/family/invites/:token/accept', auth, route(acceptInviteController))
-routes.post('/family/couple-account', auth, route(createCoupleAccountController))
+routes.post('/family/invites', auth, noDemo, route(createInviteController))
+routes.post('/family/invites/:token/accept', auth, noDemo, route(acceptInviteController))
+routes.post('/family/couple-account', auth, noDemo, route(createCoupleAccountController))
+routes.post('/family/leave', auth, noDemo, route(leaveFamilyController))
 
 // Family - somente leitura dos dados de um membro (parceiro)
 routes.get('/family/members/:userId/transactions', auth, route(getFamilyMemberTransactionsController))
@@ -383,29 +388,29 @@ const linkPluggyInvestmentController = container.resolve(TOKENS.LinkPluggyInvest
 const setInvestmentAllocationsController = container.resolve(TOKENS.SetInvestmentAllocationsController) as Controller
 
 routes.get('/pluggy/connection', auth, route(getPluggyConnectionController))
-routes.post('/pluggy/connection', auth, route(saveCredentialsController))
-routes.post('/pluggy/connect-token', auth, route(createPluggyConnectTokenController))
+routes.post('/pluggy/connection', auth, noDemo, route(saveCredentialsController))
+routes.post('/pluggy/connect-token', auth, noDemo, route(createPluggyConnectTokenController))
 // Chamado pela Pluggy (sem login) — autenticado pelo segredo no header; ver PluggyWebhookController.
 routes.post('/webhooks/pluggy/:connectionId', route(pluggyWebhookController))
-routes.post('/pluggy/items', auth, route(addPluggyItemController))
-routes.patch('/pluggy/items/:itemId', auth, route(updatePluggyItemController))
-routes.delete('/pluggy/items/:itemId', auth, route(removePluggyItemController))
+routes.post('/pluggy/items', auth, noDemo, route(addPluggyItemController))
+routes.patch('/pluggy/items/:itemId', auth, noDemo, route(updatePluggyItemController))
+routes.delete('/pluggy/items/:itemId', auth, noDemo, route(removePluggyItemController))
 routes.get('/pluggy/investments', auth, route(listPluggyInvestmentsController))
-routes.patch('/pluggy/investments/:id', auth, route(linkPluggyInvestmentController))
-routes.put('/pluggy/investments/:id/allocations', auth, route(setInvestmentAllocationsController))
+routes.patch('/pluggy/investments/:id', auth, noDemo, route(linkPluggyInvestmentController))
+routes.put('/pluggy/investments/:id/allocations', auth, noDemo, route(setInvestmentAllocationsController))
 routes.get('/pluggy/items/:itemId/accounts', auth, route(listPluggyAccountsController))
-routes.post('/pluggy/items/:itemId/accounts/map', auth, route(mapPluggyAccountController))
-routes.post('/pluggy/sync', auth, route(syncPluggyController))
+routes.post('/pluggy/items/:itemId/accounts/map', auth, noDemo, route(mapPluggyAccountController))
+routes.post('/pluggy/sync', auth, noDemo, route(syncPluggyController))
 routes.get('/pluggy/pending', auth, route(listPluggyPendingController))
 routes.get('/pluggy/pending/count', auth, route(getPluggyPendingCountController))
-routes.patch('/pluggy/pending/:id', auth, route(updatePluggyPendingController))
-routes.post('/pluggy/pending/confirm', auth, route(confirmPluggyPendingController))
+routes.patch('/pluggy/pending/:id', auth, noDemo, route(updatePluggyPendingController))
+routes.post('/pluggy/pending/confirm', auth, noDemo, route(confirmPluggyPendingController))
 
 // Mapa "categoria da Pluggy → categoria da conta" (aprendido + padrão por nome)
 const getPluggyCategoryMapController = container.resolve(TOKENS.GetPluggyCategoryMapController) as Controller
 const setPluggyCategoryMapController = container.resolve(TOKENS.SetPluggyCategoryMapController) as Controller
 
 routes.get('/pluggy/category-map', auth, route(getPluggyCategoryMapController))
-routes.put('/pluggy/category-map/:pluggyCategory', auth, route(setPluggyCategoryMapController))
+routes.put('/pluggy/category-map/:pluggyCategory', auth, noDemo, route(setPluggyCategoryMapController))
 
 export { routes }

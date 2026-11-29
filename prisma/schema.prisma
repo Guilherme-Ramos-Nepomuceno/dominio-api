@@ -97,6 +97,10 @@ model User {
   // Sessão revogável (PRD-002, 5.7): vai no JWT (`tv`). Subir este número
   // derruba todos os tokens já emitidos ("Sair de todos os aparelhos").
   tokenVersion    Int       @default(0)
+  // Conta do modo demo (PRD-002, 5.9): fictícia, criada por POST /auth/demo e
+  // apagada pela faxina depois de 24 h. Pluggy, push, convite e troca de dados
+  // da conta ficam bloqueados; eventos de uso não são gravados.
+  isDemo          Boolean   @default(false)
   // SaaS Settings
   settings Setting?
 
@@ -128,6 +132,7 @@ model User {
 
   @@index([email])
   @@index([familyId])
+  @@index([isDemo, createdAt])
 }
 
 model Family {

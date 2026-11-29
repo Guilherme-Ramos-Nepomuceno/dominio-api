@@ -5,6 +5,7 @@ import { AuthService } from '../services/auth.service'
 import { UserService } from '../services/user.service'
 import { DataExportService } from '../services/data-export.service'
 import { RetentionService } from '../services/retention.service'
+import { DemoService } from '../services/demo.service'
 import { CardService } from '../services/card.service'
 import { CategoryService } from '../services/category.service'
 import { TransactionService } from '../services/transaction.service'
@@ -39,6 +40,7 @@ container.register(TOKENS.AuthService, { useClass: AuthService })
 container.register(TOKENS.UserService, { useClass: UserService })
 container.register(TOKENS.DataExportService, { useClass: DataExportService })
 container.register(TOKENS.RetentionService, { useClass: RetentionService })
+container.register(TOKENS.DemoService, { useClass: DemoService })
 container.register(TOKENS.CardService, { useClass: CardService })
 container.register(TOKENS.CategoryService, { useClass: CategoryService })
 container.register(TOKENS.TransactionService, { useClass: TransactionService })

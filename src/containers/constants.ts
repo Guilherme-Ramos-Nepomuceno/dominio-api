@@ -3,6 +3,7 @@ export const TOKENS = {
     UserRepository: 'UserRepository',
     DataExportRepository: 'DataExportRepository',
     RetentionRepository: 'RetentionRepository',
+    DemoRepository: 'DemoRepository',
     CardRepository: 'CardRepository',
     CategoryRepository: 'CategoryRepository',
     TransactionRepository: 'TransactionRepository',
@@ -28,6 +29,7 @@ export const TOKENS = {
     UserService: 'UserService',
     DataExportService: 'DataExportService',
     RetentionService: 'RetentionService',
+    DemoService: 'DemoService',
     CardService: 'CardService',
     CategoryService: 'CategoryService',
     TransactionService: 'TransactionService',
@@ -70,6 +72,7 @@ export const TOKENS = {
     ExportDataController: 'ExportDataController',
     AcceptTermsController: 'AcceptTermsController',
     LogoutAllController: 'LogoutAllController',
+    StartDemoController: 'StartDemoController',
 
     // Controllers - Card
     ListCardsController: 'ListCardsController',

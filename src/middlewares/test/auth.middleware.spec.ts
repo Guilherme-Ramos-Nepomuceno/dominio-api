@@ -86,4 +86,12 @@ describe('AuthMiddleware', () => {
         expect(result).toEqual({ error: 'Sessão encerrada. Entre de novo.' })
     })
 
+    it('leva adiante que a conta é demo (para o noDemo das rotas bloqueadas)', async () => {
+        vi.mocked(mockAuthService.validateToken).mockReturnValueOnce({ userId: 'user-1', tokenVersion: 0 })
+        mockUserRepository.findById.mockResolvedValueOnce({ id: 'user-1', tokenVersion: 0, isDemo: true })
+
+        const result = await sut.handle({ accessToken: 'Bearer token' })
+
+        expect(result).toEqual({ userId: 'user-1', baseUserId: 'user-1', isDemo: true })
+    })
 })

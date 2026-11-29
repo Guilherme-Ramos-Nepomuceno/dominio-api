@@ -20,6 +20,7 @@ const mockUser: User = {
     termsVersion: null,
     termsAcceptedAt: null,
     tokenVersion: 0,
+    isDemo: false,
 }
 
 describe('UserService', () => {
@@ -58,6 +59,7 @@ describe('UserService', () => {
                 name: mockUser.name,
                 createdAt: mockUser.createdAt,
                 termsVersion: null,
+                isDemo: false,
             })
             expect(mockUserRepository.findById).toHaveBeenCalledWith('user-id')
         })

@@ -187,8 +187,9 @@ export class AdminService implements IAdminUseCase {
             generatedAt: now.toISOString(),
             demand: {
                 closedSecondMonth: { value: demand.closedSecondMonth, target: DEMAND_TARGETS.closedSecondMonth },
+                demoConverted: { value: demand.demoConverted, target: null },
                 reached:
-                    demand.closedSecondMonth >= DEMAND_TARGETS.closedSecondMonth,
+                    demand.closedSecondMonth >= DEMAND_TARGETS.closedSecondMonth ||
             },
             people: {
                 total: people.length,

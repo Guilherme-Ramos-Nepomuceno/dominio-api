@@ -7,6 +7,7 @@ vi.mock('../../config/prisma', () => ({
         productEvent: { create: vi.fn(), findMany: vi.fn(), count: vi.fn() },
         transaction: { count: vi.fn() },
         $queryRaw: vi.fn(),
+        $executeRaw: vi.fn(),
     },
 }))
 
@@ -18,10 +19,14 @@ describe('ProductEventRepository', () => {
         vi.clearAllMocks()
     })
 
-    it('create grava nome e propriedades', async () => {
+    // Só grava para conta real (o filtro de demo está no SQL; o teste de
+    // integração prova que a conta demo não gera evento).
+    it('create grava nome e propriedades com um INSERT condicionado à conta', async () => {
         await sut.create('u1', 'inbox_viewed', { count: 3 })
 
-        expect(prisma.productEvent.create).toHaveBeenCalledWith({ data: { userId: 'u1', name: 'inbox_viewed', properties: { count: 3 } } })
+        const [sql, ...values] = vi.mocked(prisma.$executeRaw).mock.calls[0] as any[]
+        expect(sql.join('?')).toContain('NOT u."isDemo"')
+        expect(values).toEqual(expect.arrayContaining(['inbox_viewed', '{"count":3}', 'u1']))
     })
 
     it('list aplica filtros e limite, mais recentes primeiro', async () => {

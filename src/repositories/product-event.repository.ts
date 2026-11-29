@@ -1,4 +1,5 @@
 import { injectable } from 'tsyringe'
+import { randomUUID } from 'node:crypto'
 import { Prisma } from '@prisma/client'
 import { prisma } from '../config/prisma'
 import {
@@ -18,12 +19,19 @@ const WEEK_OF = (column: string) =>
 // (que grava categorizedAt) e o banco (que grava createdAt).
 const CREATED_WITH_CATEGORY_TOLERANCE = Prisma.raw(`interval '1 minute'`)
 
+// Lançamento de conta real (fora do modo demo), para as métricas do painel.
+const NOT_DEMO_USER = Prisma.raw(`"userId" NOT IN (SELECT id FROM "User" WHERE "isDemo")`)
+
 @injectable()
 export class ProductEventRepository implements IProductEventRepository {
-    async create(userId: string, name: string, properties?: EventProperties) {
-        return prisma.productEvent.create({
-            data: { userId, name, properties: properties ?? undefined },
-        })
+    // Conta demo não gera evento (PRD-002, 5.9): o INSERT só acontece se a
+    // conta for real, então nenhuma métrica do painel conta visitante do demo.
+    async create(userId: string, name: string, properties?: EventProperties): Promise<void> {
+        const props = properties ? JSON.stringify(properties) : null
+        await prisma.$executeRaw`
+            INSERT INTO "ProductEvent" (id, "userId", name, properties, "createdAt")
+            SELECT ${randomUUID()}, u.id, ${name}, ${props}::jsonb, now()
+            FROM "User" u WHERE u.id = ${userId} AND NOT u."isDemo"`
     }
 
     async list(filters: ListEventsFilters) {
@@ -73,7 +81,7 @@ export class ProductEventRepository implements IProductEventRepository {
         const rows = await prisma.$queryRaw<Array<{ week: string; count: bigint }>>`
             SELECT ${WEEK_OF('createdAt')} AS week, COUNT(*) AS count
             FROM "User"
-            WHERE "createdAt" >= ${since}
+            WHERE "createdAt" >= ${since} AND NOT "isDemo"
             GROUP BY 1`
         return rows.map((r) => ({ week: r.week, count: Number(r.count) }))
     }
@@ -82,7 +90,7 @@ export class ProductEventRepository implements IProductEventRepository {
         const rows = await prisma.$queryRaw<Array<{ week: string; count: bigint }>>`
             SELECT ${WEEK_OF('createdAt')} AS week, COUNT(*) AS count
             FROM "Transaction"
-            WHERE "createdAt" >= ${since}
+            WHERE "createdAt" >= ${since} AND ${NOT_DEMO_USER}
             GROUP BY 1`
         return rows.map((r) => ({ week: r.week, count: Number(r.count) }))
     }
@@ -90,9 +98,9 @@ export class ProductEventRepository implements IProductEventRepository {
     async inboxSnapshot() {
         const [uncategorized, users] = await Promise.all([
             prisma.transaction.count({
-                where: { categoryId: null, status: { not: 'CANCELLED' }, type: { in: ['EXPENSE', 'INCOME'] } },
+                where: { categoryId: null, status: { not: 'CANCELLED' }, type: { in: ['EXPENSE', 'INCOME'] }, user: { isDemo: false } },
             }),
-            prisma.$queryRaw<Array<{ count: bigint }>>`SELECT COUNT(DISTINCT "userId") AS count FROM "Transaction"`,
+            prisma.$queryRaw<Array<{ count: bigint }>>`SELECT COUNT(DISTINCT "userId") AS count FROM "Transaction" WHERE ${NOT_DEMO_USER}`,
         ])
         return { uncategorized, usersWithTransactions: Number(users[0]?.count ?? 0) }
     }
@@ -109,7 +117,7 @@ export class ProductEventRepository implements IProductEventRepository {
                       AND "categorizedAt" <= "createdAt" + interval '7 days'
                 ) AS within
             FROM "Transaction"
-            WHERE "createdAt" >= ${from} AND "createdAt" < ${to} AND status <> 'CANCELLED'`
+            WHERE "createdAt" >= ${from} AND "createdAt" < ${to} AND status <> 'CANCELLED' AND ${NOT_DEMO_USER}`
         return { entered: Number(rows[0]?.entered ?? 0), categorizedWithin7Days: Number(rows[0]?.within ?? 0) }
     }
 
@@ -156,7 +164,7 @@ export class ProductEventRepository implements IProductEventRepository {
                 FROM "ProductEvent"
                 GROUP BY "userId"
             ) e ON e."userId" = u.id
-            WHERE u."accountType" = 'PERSONAL'`
+            WHERE u."accountType" = 'PERSONAL' AND NOT u."isDemo"`
         return rows.map((r) => ({
             id: r.id,
             name: r.name,
@@ -225,10 +233,10 @@ export class ProductEventRepository implements IProductEventRepository {
     // os e-mails de admin: o autor usando o próprio app não é demanda.
     async demandSignals(excludeEmails: string[]) {
         const emails = excludeEmails.length > 0 ? excludeEmails : ['']
-        const [row] = await prisma.$queryRaw<Array<{ closed_second_month: bigint; bank_direct_interest: bigint }>>`
+        const [row] = await prisma.$queryRaw<Array<{ closed_second_month: bigint; bank_direct_interest: bigint; demo_converted: bigint }>>`
             WITH people AS (
                 SELECT u.id, u."familyId" FROM "User" u
-                WHERE u."accountType" = 'PERSONAL' AND u.email <> ALL(${emails}::text[])
+                WHERE u."accountType" = 'PERSONAL' AND NOT u."isDemo" AND u.email <> ALL(${emails}::text[])
             ),
             closed AS (
                 SELECT p."userId", COUNT(*) AS n FROM "MonthPlan" p WHERE p.status = 'CLOSED' GROUP BY p."userId"
@@ -245,9 +253,12 @@ export class ProductEventRepository implements IProductEventRepository {
                    LEFT JOIN couple_closed cc ON cc."familyId" = pe."familyId"
                   WHERE COALESCE(cl.n, 0) >= 2 OR COALESCE(cc.n, 0) >= 2) AS closed_second_month,
                 (SELECT COUNT(DISTINCT e."userId") FROM "ProductEvent" e JOIN people pe ON pe.id = e."userId"
-                  WHERE e.name = 'bank_direct_interest') AS bank_direct_interest`
+                  WHERE e.name = 'bank_direct_interest') AS bank_direct_interest,
+                (SELECT COUNT(DISTINCT e."userId") FROM "ProductEvent" e JOIN people pe ON pe.id = e."userId"
+                  WHERE e.name = 'demo_converted') AS demo_converted`
         return {
             closedSecondMonth: Number(row?.closed_second_month ?? 0),
+            demoConverted: Number(row?.demo_converted ?? 0),
         }
     }
 }

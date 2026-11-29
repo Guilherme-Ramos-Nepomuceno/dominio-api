@@ -4,6 +4,7 @@ import { TOKENS } from './constants'
 import { RegisterController, LoginController, LogoutAllController } from '../controllers/auth.controller'
 import { GetProfileController, UpdateProfileController, DeleteAccountController, AcceptTermsController } from '../controllers/user.controller'
 import { ExportDataController } from '../controllers/data-export.controller'
+import { StartDemoController } from '../controllers/demo.controller'
 import { ListCardsController, GetCardController, CreateCardController, UpdateCardController, DeleteCardController, MergeCardController } from '../controllers/card.controller'
 import { ListCategoriesController, GetCategoryController, CreateCategoryController, UpdateCategoryController, DeleteCategoryController } from '../controllers/category.controller'
 import { ListTransactionsController, GetTransactionController, CreateTransactionController, UpdateTransactionController, DeleteTransactionController, DeleteAllTransactionsController, MarkAsPaidController, CancelTransactionController, CancelRecurrenceController, PayFullInvoiceController, PayPartialInvoiceController, GetPendingController, TransferController, TransferToFamilyMemberController, CreateTransactionForFamilyMemberController } from '../controllers/transaction.controller'
@@ -95,6 +96,7 @@ container.register(TOKENS.DeleteAccountController, { useClass: DeleteAccountCont
 container.register(TOKENS.ExportDataController, { useClass: ExportDataController })
 container.register(TOKENS.AcceptTermsController, { useClass: AcceptTermsController })
 container.register(TOKENS.LogoutAllController, { useClass: LogoutAllController })
+container.register(TOKENS.StartDemoController, { useClass: StartDemoController })
 
 // Card
 container.register(TOKENS.ListCardsController, { useClass: ListCardsController })

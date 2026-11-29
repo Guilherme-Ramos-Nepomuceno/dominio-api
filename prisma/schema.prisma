@@ -89,6 +89,14 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  // LGPD (PRD-002, 5.3): versão dos Termos/Política que a pessoa aceitou e
+  // quando. Nulo = nunca aceitou (conta de antes do aceite): o app pede o
+  // aceite antes de seguir. A versão atual fica em src/config/terms.ts.
+  termsVersion    String?
+  termsAcceptedAt DateTime?
+  // Sessão revogável (PRD-002, 5.7): vai no JWT (`tv`). Subir este número
+  // derruba todos os tokens já emitidos ("Sair de todos os aparelhos").
+  tokenVersion    Int       @default(0)
   // SaaS Settings
   settings Setting?
 

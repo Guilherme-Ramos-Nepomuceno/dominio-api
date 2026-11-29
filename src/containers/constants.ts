@@ -66,6 +66,8 @@ export const TOKENS = {
     UpdateProfileController: 'UpdateProfileController',
     DeleteAccountController: 'DeleteAccountController',
     ExportDataController: 'ExportDataController',
+    AcceptTermsController: 'AcceptTermsController',
+    LogoutAllController: 'LogoutAllController',
 
     // Controllers - Card
     ListCardsController: 'ListCardsController',

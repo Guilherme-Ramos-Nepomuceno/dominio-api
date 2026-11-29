@@ -42,11 +42,15 @@ const getProfileController = container.resolve(TOKENS.GetProfileController) as C
 const updateProfileController = container.resolve(TOKENS.UpdateProfileController) as Controller
 const deleteAccountController = container.resolve(TOKENS.DeleteAccountController) as Controller
 const exportDataController = container.resolve(TOKENS.ExportDataController) as Controller
+const acceptTermsController = container.resolve(TOKENS.AcceptTermsController) as Controller
+const logoutAllController = container.resolve(TOKENS.LogoutAllController) as Controller
 
 routes.get('/users/me', auth, route(getProfileController))
 routes.put('/users/me', auth, route(updateProfileController))
 routes.delete('/users/me', auth, route(deleteAccountController))
 routes.get('/users/me/export', auth, exportRateLimit, route(exportDataController))
+routes.post('/users/me/terms', auth, route(acceptTermsController))
+routes.post('/auth/logout-all', auth, route(logoutAllController))
 
 // Card
 const listCardsController = container.resolve(TOKENS.ListCardsController) as Controller

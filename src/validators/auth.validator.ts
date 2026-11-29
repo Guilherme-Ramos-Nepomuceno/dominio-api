@@ -9,6 +9,8 @@ export const registerSchema = z.object({
     email: emailSchema,
     password: z.string().min(8, 'Senha deve ter no mínimo 8 caracteres'),
     name: z.string().optional(),
+    // PRD-002, 5.3: sem aceite dos Termos e da Política, não há cadastro.
+    acceptTerms: z.literal(true, { error: 'É preciso aceitar os Termos de uso e a Política de privacidade' }),
 })
 
 export const loginSchema = z.object({

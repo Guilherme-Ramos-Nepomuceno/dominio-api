@@ -5,6 +5,7 @@ import { IUserUseCase, UserProfileResponse, UpdateProfileDTO } from '../types/us
 import { IPluggyUseCase } from '../types/usecases/pluggy.usecase'
 import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
+import { TERMS_VERSION } from '../config/terms'
 
 @injectable()
 export class UserService implements IUserUseCase {
@@ -24,6 +25,7 @@ export class UserService implements IUserUseCase {
             email: user.email,
             name: user.name ?? null,
             createdAt: user.createdAt,
+            termsVersion: user.termsVersion ?? null,
         }
     }
 
@@ -44,6 +46,23 @@ export class UserService implements IUserUseCase {
             email: updated.email,
             name: updated.name ?? null,
             createdAt: updated.createdAt,
+            termsVersion: updated.termsVersion ?? null,
+        }
+    }
+
+    async acceptTerms(userId: string, version: string): Promise<UserProfileResponse> {
+        // Texto aceito diferente do vigente (front desatualizado): pede para recarregar.
+        if (version !== TERMS_VERSION) throw new AppError('Os termos foram atualizados. Recarregue a página para ler a versão nova.', 409)
+        const user = await this.userRepository.findById(userId)
+        if (!user) throw new AppError('Usuário não encontrado', 404)
+
+        const updated = await this.userRepository.update(userId, { termsVersion: TERMS_VERSION, termsAcceptedAt: new Date() })
+        return {
+            id: updated.id,
+            email: updated.email,
+            name: updated.name ?? null,
+            createdAt: updated.createdAt,
+            termsVersion: updated.termsVersion ?? null,
         }
     }
 

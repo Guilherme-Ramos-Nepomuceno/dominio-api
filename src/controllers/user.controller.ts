@@ -2,7 +2,7 @@ import { injectable, inject } from 'tsyringe'
 import { IUserUseCase } from '../types/usecases/user.usecase'
 import { TOKENS } from '../containers/constants'
 import { Controller, HttpRequest, HttpResponse, ok, noContent, serverError } from '../presentation/protocols'
-import { deleteAccountSchema, updateProfileSchema } from '../validators/user.validator'
+import { acceptTermsSchema, deleteAccountSchema, updateProfileSchema } from '../validators/user.validator'
 import { ValidationException } from '../types/validation-exception'
 
 @injectable()
@@ -61,6 +61,28 @@ export class DeleteAccountController implements Controller {
             // Quem fez login, mesmo com a conta do casal ativa no header.
             await this.userService.deleteAccount(request.baseUserId ?? request.userId!, parsed.data.password)
             return noContent()
+        } catch (error: any) {
+            if (error instanceof ValidationException) throw error
+            if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }
+            return serverError(error)
+        }
+    }
+}
+
+@injectable()
+export class AcceptTermsController implements Controller {
+    constructor(
+        @inject(TOKENS.UserService)
+        private userService: IUserUseCase
+    ) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            const parsed = acceptTermsSchema.safeParse(request.body)
+            if (!parsed.success) throw new ValidationException(parsed.error.issues)
+
+            const result = await this.userService.acceptTerms(request.baseUserId ?? request.userId!, parsed.data.version)
+            return ok(result)
         } catch (error: any) {
             if (error instanceof ValidationException) throw error
             if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }

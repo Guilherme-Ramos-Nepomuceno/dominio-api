@@ -10,3 +10,6 @@ export const deleteAccountSchema = z.object({
     password: z.string().min(1, 'Senha é obrigatória'),
 })
 
+export const acceptTermsSchema = z.object({
+    version: z.string().min(1),
+})

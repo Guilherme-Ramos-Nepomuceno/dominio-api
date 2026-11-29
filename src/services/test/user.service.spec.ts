@@ -4,6 +4,7 @@ import { IUserRepository } from '../../types/protocols/user-repository.protocol'
 import { AppError } from '../../errors/AppError'
 import { User } from '@prisma/client'
 import bcrypt from 'bcryptjs'
+import { TERMS_VERSION } from '../../config/terms'
 
 const mockDate = new Date()
 
@@ -16,6 +17,9 @@ const mockUser: User = {
     updatedAt: mockDate,
     accountType: 'PERSONAL',
     familyId: null,
+    termsVersion: null,
+    termsAcceptedAt: null,
+    tokenVersion: 0,
 }
 
 describe('UserService', () => {
@@ -53,6 +57,7 @@ describe('UserService', () => {
                 email: mockUser.email,
                 name: mockUser.name,
                 createdAt: mockUser.createdAt,
+                termsVersion: null,
             })
             expect(mockUserRepository.findById).toHaveBeenCalledWith('user-id')
         })
@@ -106,6 +111,23 @@ describe('UserService', () => {
             expect(mockUserRepository.update).toHaveBeenCalledWith('user-id', { email: 'new@example.com' })
             expect(response.name).toBeNull()
             expect(response.email).toBe('new@example.com')
+        })
+    })
+
+    describe('acceptTerms', () => {
+        it('grava a versão vigente e a data', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce(mockUser)
+            mockUserRepository.update.mockResolvedValueOnce({ ...mockUser, termsVersion: TERMS_VERSION, termsAcceptedAt: mockDate })
+
+            const response = await sut.acceptTerms('user-id', TERMS_VERSION)
+
+            expect(mockUserRepository.update).toHaveBeenCalledWith('user-id', { termsVersion: TERMS_VERSION, termsAcceptedAt: expect.any(Date) })
+            expect(response.termsVersion).toBe(TERMS_VERSION)
+        })
+
+        it('recusa aceitar uma versão que não é a vigente', async () => {
+            await expect(sut.acceptTerms('user-id', '2000-01-01')).rejects.toMatchObject({ statusCode: 409 })
+            expect(mockUserRepository.update).not.toHaveBeenCalled()
         })
     })
 

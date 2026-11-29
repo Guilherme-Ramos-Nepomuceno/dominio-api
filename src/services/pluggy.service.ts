@@ -534,6 +534,37 @@ export class PluggyService implements IPluggyUseCase {
         })
     }
 
+    // Antes de excluir a conta: para de ler o banco na Pluggy da pessoa (apaga
+    // os itens) e tira o webhook que chama esta API. Por tentativa: a Pluggy
+    // fora do ar não pode impedir ninguém de excluir a conta. Nunca lança, e o
+    // log não leva dado pessoal.
+    async releaseAtPluggy(userId: string): Promise<void> {
+        const connection = await this.pluggyRepository.findConnectionByUserId(userId)
+        if (!connection) return
+        try {
+            const client = new PluggyClient({
+                clientId: decrypt(connection.clientIdCiphertext),
+                clientSecret: decrypt(connection.clientSecretCiphertext),
+            })
+            for (const item of connection.items) {
+                try {
+                    await client.deleteItem(item.pluggyItemId)
+                } catch (error: any) {
+                    if (!isNotFound(error)) console.error('[pluggy.release] falha ao apagar item:', error?.message ?? error)
+                }
+            }
+            if (connection.webhookId) {
+                try {
+                    await client.deleteWebhook(connection.webhookId)
+                } catch (error: any) {
+                    if (!isNotFound(error)) console.error('[pluggy.release] falha ao apagar webhook:', error?.message ?? error)
+                }
+            }
+        } catch (error: any) {
+            console.error('[pluggy.release] falha ao falar com a Pluggy:', error?.message ?? error)
+        }
+    }
+
     async removeItem(userId: string, itemId: string): Promise<void> {
         const { connection, client } = await this.clientFor(userId)
         const item = connection.items.find((i) => i.id === itemId)

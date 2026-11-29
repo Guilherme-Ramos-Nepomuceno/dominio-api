@@ -5,3 +5,8 @@ export const updateProfileSchema = z.object({
     name: z.string().optional(),
     email: emailSchema.optional(),
 })
+
+export const deleteAccountSchema = z.object({
+    password: z.string().min(1, 'Senha é obrigatória'),
+})
+

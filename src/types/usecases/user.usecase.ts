@@ -13,5 +13,5 @@ export interface UpdateProfileDTO {
 export interface IUserUseCase {
     getProfile(userId: string): Promise<UserProfileResponse>
     updateProfile(userId: string, data: UpdateProfileDTO): Promise<Partial<UserProfileResponse>>
-    deleteAccount(userId: string): Promise<void>
+    deleteAccount(userId: string, password: string): Promise<void>
 }

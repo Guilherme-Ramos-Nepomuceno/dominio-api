@@ -5,5 +5,6 @@ export interface IUserRepository {
     findByEmail(email: string): Promise<User | null>
     findById(id: string): Promise<User | null>
     update(id: string, data: Prisma.UserUpdateInput): Promise<User>
-    delete(id: string): Promise<User>
+    // Sai do casal e apaga a pessoa numa transação (ver UserRepository).
+    deleteAccount(id: string): Promise<void>
 }

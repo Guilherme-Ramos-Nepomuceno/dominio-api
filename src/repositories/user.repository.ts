@@ -2,6 +2,7 @@ import { injectable } from 'tsyringe'
 import { prisma } from '../config/prisma'
 import { Prisma } from '@prisma/client'
 import { IUserRepository } from '../types/protocols/user-repository.protocol'
+import { leaveFamilyInTx } from './family.repository'
 
 @injectable()
 export class UserRepository implements IUserRepository {
@@ -23,7 +24,13 @@ export class UserRepository implements IUserRepository {
         return prisma.user.update({ where: { id }, data })
     }
 
-    async delete(id: string) {
-        return prisma.user.delete({ where: { id } })
+    // Exclusão da conta pela própria pessoa: sai do casal e some, tudo ou
+    // nada. O resto dos dados vai junto pelo cascade do schema (provado em
+    // src/test/integration/account-deletion.int.spec.ts).
+    async deleteAccount(id: string) {
+        await prisma.$transaction(async (tx) => {
+            await leaveFamilyInTx(tx, id)
+            await tx.user.delete({ where: { id } })
+        }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
     }
 }

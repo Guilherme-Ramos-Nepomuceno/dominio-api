@@ -69,7 +69,7 @@ describe('FamilyService', () => {
             findByEmail: vi.fn(),
             findById: vi.fn(),
             update: vi.fn(),
-            delete: vi.fn(),
+            deleteAccount: vi.fn(),
         }
 
         mockCardRepository = {

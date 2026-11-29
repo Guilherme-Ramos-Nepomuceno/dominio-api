@@ -9,7 +9,6 @@ vi.mock('../../config/prisma', () => ({
             findUnique: vi.fn(),
             findFirst: vi.fn(),
             update: vi.fn(),
-            delete: vi.fn(),
         }
     }
 }))
@@ -72,19 +71,6 @@ describe('UserRepository', () => {
             const result = await sut.update('user-1', data)
 
             expect(prisma.user.update).toHaveBeenCalledWith({ where: { id: 'user-1' }, data })
-            expect(result).toEqual(mockUser)
-        })
-    })
-
-    describe('delete', () => {
-        it('should call prisma.user.delete with correct id', async () => {
-            const mockUser = { id: 'user-1' }
-
-            vi.mocked(prisma.user.delete).mockResolvedValueOnce(mockUser as any)
-
-            const result = await sut.delete('user-1')
-
-            expect(prisma.user.delete).toHaveBeenCalledWith({ where: { id: 'user-1' } })
             expect(result).toEqual(mockUser)
         })
     })

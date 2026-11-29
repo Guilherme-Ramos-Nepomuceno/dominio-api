@@ -157,6 +157,9 @@ export interface IPluggyUseCase {
     // dados) e aqui (contas ligadas, pendências e investimentos). Transações
     // já confirmadas ficam.
     removeItem(userId: string, itemId: string): Promise<void>
+    // Exclusão da conta: apaga itens e webhook na Pluggy da pessoa, por
+    // tentativa (nunca lança).
+    releaseAtPluggy(userId: string): Promise<void>
     // Webhooks: consulta o item de novo na Pluggy e guarda a saúde dele.
     refreshItemHealth(userId: string, pluggyItemId: string): Promise<void>
     markItemDeleted(userId: string, pluggyItemId: string): Promise<void>

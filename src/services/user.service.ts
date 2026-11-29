@@ -1,6 +1,8 @@
 import { injectable, inject } from 'tsyringe'
+import bcrypt from 'bcryptjs'
 import { IUserRepository } from '../types/protocols/user-repository.protocol'
 import { IUserUseCase, UserProfileResponse, UpdateProfileDTO } from '../types/usecases/user.usecase'
+import { IPluggyUseCase } from '../types/usecases/pluggy.usecase'
 import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
 
@@ -9,6 +11,8 @@ export class UserService implements IUserUseCase {
     constructor(
         @inject(TOKENS.UserRepository)
         private userRepository: IUserRepository,
+        @inject(TOKENS.PluggyService)
+        private pluggyService: Pick<IPluggyUseCase, 'releaseAtPluggy'>,
     ) { }
 
     async getProfile(userId: string): Promise<UserProfileResponse> {
@@ -43,10 +47,19 @@ export class UserService implements IUserUseCase {
         }
     }
 
-    async deleteAccount(userId: string) {
+    // `userId` é sempre quem fez login (baseUserId), nunca a conta ativa: a
+    // conta do casal não é excluída por um membro só. Ela some sozinha quando
+    // o último membro sai (ver leaveFamilyInTx).
+    async deleteAccount(userId: string, password: string) {
         const user = await this.userRepository.findById(userId)
         if (!user) throw new AppError('Usuário não encontrado', 404)
+        if (user.accountType === 'COUPLE') throw new AppError('A conta do casal não pode ser excluída diretamente', 403)
 
-        await this.userRepository.delete(userId)
+        // 403, não 401: o front trata 401 como sessão vencida e manda para o login.
+        const passwordOk = await bcrypt.compare(password, user.passwordHash)
+        if (!passwordOk) throw new AppError('Senha incorreta', 403)
+
+        await this.pluggyService.releaseAtPluggy(userId)
+        await this.userRepository.deleteAccount(userId)
     }
 }

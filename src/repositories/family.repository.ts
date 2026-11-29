@@ -3,6 +3,27 @@ import { prisma } from '../config/prisma'
 import { Prisma } from '@prisma/client'
 import { IFamilyRepository, JoinFamilyResult } from '../types/protocols/family-repository.protocol'
 
+// Tira a pessoa da família dentro de uma transação já aberta. Quem sai deixa
+// de ver e de ser vista na hora, e os convites pendentes que ela criou caem.
+// Se não sobra nenhum membro pessoal, a conta do casal (com todos os dados
+// compartilhados) e a própria família são apagadas: dado do casal não fica
+// órfão no banco. Sobrando alguém, a conta do casal fica com essa pessoa.
+export async function leaveFamilyInTx(tx: Prisma.TransactionClient, userId: string): Promise<'OK' | 'NOT_IN_FAMILY'> {
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { familyId: true } })
+    const familyId = user?.familyId
+    if (!familyId) return 'NOT_IN_FAMILY'
+
+    await tx.familyInvite.deleteMany({ where: { familyId, createdById: userId, status: 'PENDING' } })
+    await tx.user.update({ where: { id: userId }, data: { familyId: null } })
+
+    const remaining = await tx.user.count({ where: { familyId, accountType: 'PERSONAL' } })
+    if (remaining === 0) {
+        await tx.user.deleteMany({ where: { familyId, accountType: 'COUPLE' } })
+        await tx.family.delete({ where: { id: familyId } })
+    }
+    return 'OK'
+}
+
 class JoinAbort extends Error {
     constructor(public result: Exclude<JoinFamilyResult, 'OK'>) {
         super(result)

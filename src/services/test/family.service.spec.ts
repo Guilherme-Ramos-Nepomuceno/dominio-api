@@ -61,6 +61,8 @@ describe('FamilyService', () => {
             findPendingInviteByFamilyId: vi.fn(),
             findInviteByToken: vi.fn(),
             updateInvite: vi.fn(),
+            joinFamilyByInvite: vi.fn().mockResolvedValue('OK'),
+            leaveFamily: vi.fn().mockResolvedValue('OK'),
         }
 
         mockUserRepository = {
@@ -68,7 +70,7 @@ describe('FamilyService', () => {
             findByEmail: vi.fn(),
             findById: vi.fn(),
             update: vi.fn(),
-            delete: vi.fn(),
+            deleteAccount: vi.fn(),
         }
 
         mockCardRepository = {
@@ -202,12 +204,22 @@ describe('FamilyService', () => {
 
             const result = await sut.acceptInvite('user-2', 'token-abc')
 
-            expect(mockUserRepository.update).toHaveBeenCalledWith('user-2', { family: { connect: { id: 'family-1' } } })
-            expect(mockFamilyRepository.updateInvite).toHaveBeenCalledWith('invite-1', {
-                status: 'ACCEPTED',
-                acceptedBy: { connect: { id: 'user-2' } },
-            })
+            expect(mockFamilyRepository.joinFamilyByInvite).toHaveBeenCalledWith('invite-1', 'family-1', 'user-2')
             expect(result.family?.id).toBe('family-1')
+        })
+
+        it.each([
+            ['INVITE_USED', 'Convite já utilizado ou inválido'],
+            ['FAMILY_FULL', 'Esta família já está completa'],
+            ['ALREADY_IN_FAMILY', 'Você já pertence a uma família'],
+            ['CONFLICT', 'Outro aceite estava em andamento — tente de novo'],
+        ])('rejects with 409 when the atomic join returns %s (concurrent accept)', async (outcome, message) => {
+            mockUserRepository.findById.mockResolvedValueOnce(makeUser({ id: 'user-2' }))
+            mockFamilyRepository.findInviteByToken.mockResolvedValueOnce(makeInvite())
+            mockFamilyRepository.countPersonalMembers.mockResolvedValueOnce(1)
+            mockFamilyRepository.joinFamilyByInvite.mockResolvedValueOnce(outcome)
+
+            await expect(sut.acceptInvite('user-2', 'token-abc')).rejects.toThrow(new AppError(message, 409))
         })
     })
 
@@ -281,6 +293,30 @@ describe('FamilyService', () => {
             expect(result.family?.id).toBe('family-1')
             expect(result.members).toHaveLength(2)
             expect(result.pendingInvite).toEqual({ expiresAt: future })
+        })
+    })
+
+    describe('leaveFamily', () => {
+        it('sai da família de quem fez login', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce(makeUser({ familyId: 'family-1' }))
+
+            await sut.leaveFamily('user-1')
+
+            expect(mockFamilyRepository.leaveFamily).toHaveBeenCalledWith('user-1')
+        })
+
+        it('a conta do casal não sai do casal', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce(makeUser({ accountType: 'COUPLE', familyId: 'family-1' }))
+
+            await expect(sut.leaveFamily('couple-1')).rejects.toThrow(new AppError('Só os membros podem sair do casal', 403))
+            expect(mockFamilyRepository.leaveFamily).not.toHaveBeenCalled()
+        })
+
+        it('quem não está em família recebe 400', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce(makeUser())
+            mockFamilyRepository.leaveFamily.mockResolvedValueOnce('NOT_IN_FAMILY')
+
+            await expect(sut.leaveFamily('user-1')).rejects.toThrow(new AppError('Você ainda não faz parte de uma família', 400))
         })
     })
 

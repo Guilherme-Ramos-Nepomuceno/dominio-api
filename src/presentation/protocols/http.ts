@@ -22,4 +22,9 @@ export const unauthorized = (message = 'Não autorizado'): HttpResponse => ({ st
 export const forbidden = (message = 'Acesso negado'): HttpResponse => ({ statusCode: 403, body: { message } })
 export const notFound = (message = 'Recurso não encontrado'): HttpResponse => ({ statusCode: 404, body: { message } })
 export const conflict = (message: string): HttpResponse => ({ statusCode: 409, body: { message } })
-export const serverError = (error: Error): HttpResponse => ({ statusCode: 500, body: { message: error.message, stack: error.stack } })
+// Erro inesperado: detalhe (mensagem do Prisma, stack) só no log do servidor —
+// pro cliente vai uma mensagem genérica, igual ao errorMiddleware.
+export const serverError = (error: Error): HttpResponse => {
+    console.error('[ERROR]', error)
+    return { statusCode: 500, body: { message: 'Erro interno do servidor' } }
+}

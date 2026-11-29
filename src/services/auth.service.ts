@@ -7,9 +7,10 @@ import { ICardRepository } from '../types/protocols/card-repository.protocol'
 import { ICategoryRepository } from '../types/protocols/category-repository.protocol'
 import { ICategoryGroupUseCase } from '../types/usecases/category-group.usecase'
 import { DEFAULT_CATEGORIES } from '../utils/default-categories'
-import { IAuthUseCase, AuthResponse } from '../types/usecases/auth.usecase'
+import { IAuthUseCase, AuthResponse, SessionUser } from '../types/usecases/auth.usecase'
 import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
+import { TERMS_VERSION } from '../config/terms'
 
 @injectable()
 export class AuthService implements IAuthUseCase {
@@ -32,10 +33,13 @@ export class AuthService implements IAuthUseCase {
 
         const passwordHash = await bcrypt.hash(password, 10)
 
+        // O validator só deixa chegar aqui com o aceite marcado (PRD-002, 5.3).
         const user = await this.userRepository.create({
             email,
             passwordHash,
             name,
+            termsVersion: TERMS_VERSION,
+            termsAcceptedAt: new Date(),
         })
 
         // Carteira "Dinheiro" default, criada uma única vez aqui (registro só
@@ -60,12 +64,7 @@ export class AuthService implements IAuthUseCase {
         }
         await this.categoryGroupService.ensureDefaultGroups(user.id)
 
-        const token = this.generateToken(user.id)
-
-        return {
-            user: { id: user.id, email: user.email, name: user.name },
-            token,
-        }
+        return this.issueSession(user)
     }
 
     async login(email: string, password: string): Promise<AuthResponse> {
@@ -79,26 +78,30 @@ export class AuthService implements IAuthUseCase {
             throw new AppError('Credenciais inválidas', 401)
         }
 
-        const token = this.generateToken(user.id)
-
-        return {
-            user: { id: user.id, email: user.email, name: user.name },
-            token,
-        }
+        return this.issueSession(user)
     }
 
-    validateToken(token: string): { userId: string } {
+    validateToken(token: string): { userId: string; tokenVersion: number } {
         try {
-            const decoded = jwt.verify(token, authConfig.secret) as { sub: string }
-            return { userId: decoded.sub }
+            const decoded = jwt.verify(token, authConfig.secret) as { sub: string; tv?: number }
+            return { userId: decoded.sub, tokenVersion: typeof decoded.tv === 'number' ? decoded.tv : 0 }
         } catch {
             throw new AppError('Token inválido ou expirado', 401)
         }
     }
 
-    private generateToken(userId: string): string {
-        return jwt.sign({ sub: userId }, authConfig.secret, {
-            expiresIn: authConfig.expiresIn,
-        } as any)
+    async revokeSessions(userId: string): Promise<void> {
+        await this.userRepository.update(userId, { tokenVersion: { increment: 1 } })
+    }
+
+    issueSession(user: SessionUser, expiresIn: string = authConfig.expiresIn): AuthResponse {
+        return {
+            user: { id: user.id, email: user.email, name: user.name, termsVersion: user.termsVersion, isDemo: user.isDemo },
+            token: this.generateToken(user.id, user.tokenVersion, expiresIn),
+        }
+    }
+
+    private generateToken(userId: string, tokenVersion: number, expiresIn: string): string {
+        return jwt.sign({ sub: userId, tv: tokenVersion }, authConfig.secret, { expiresIn } as any)
     }
 }

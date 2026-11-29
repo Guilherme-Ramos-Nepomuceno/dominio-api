@@ -62,7 +62,7 @@ describe('Setting Controllers', () => {
             const response = await sut.handle(request)
 
             expect(response.statusCode).toBe(500)
-            expect(response.body).toEqual({ message: err.message, stack: err.stack })
+            expect(response.body).toEqual({ message: 'Erro interno do servidor' })
         })
     })
 
@@ -102,7 +102,7 @@ describe('Setting Controllers', () => {
             const response = await sut.handle(request)
 
             expect(response.statusCode).toBe(500)
-            expect(response.body).toEqual({ message: err.message, stack: err.stack })
+            expect(response.body).toEqual({ message: 'Erro interno do servidor' })
         })
 
         it('should return service error status code if provided', async () => {

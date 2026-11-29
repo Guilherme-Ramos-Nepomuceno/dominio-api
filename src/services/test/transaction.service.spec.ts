@@ -92,7 +92,8 @@ describe('TransactionService', () => {
         mockCardRepository = {
             create: vi.fn(),
             findAll: vi.fn(),
-            findById: vi.fn(),
+            // Padrão: cartão/categoria da própria conta (a checagem de dono passa).
+            findById: vi.fn().mockImplementation(async (id: string) => ({ id, userId: 'user-id', hasCredit: false, hasDebit: true })),
             update: vi.fn(),
             delete: vi.fn(),
         }
@@ -101,7 +102,7 @@ describe('TransactionService', () => {
             create: vi.fn(),
             findAll: vi.fn(),
             findAllByUserIds: vi.fn(),
-            findById: vi.fn(),
+            findById: vi.fn().mockImplementation(async (id: string) => ({ id, userId: 'user-id', type: 'EXPENSE' })),
             update: vi.fn(),
             delete: vi.fn(),
             hasTransactions: vi.fn(),
@@ -115,6 +116,76 @@ describe('TransactionService', () => {
         }
 
         sut = new TransactionService(mockTransactionRepository, mockUserRepository, mockFamilyRepository, mockCardRepository, mockCategoryRepository, mockInvoiceService)
+    })
+
+    describe('dono do cartão/categoria/transação-mãe', () => {
+        const foreignCard = { id: 'card-b', userId: 'other-user', hasCredit: true, hasDebit: false } as any
+        const foreignCategory = { id: 'cat-b', userId: 'other-user', type: 'EXPENSE' } as any
+
+        it('create recusa cartão de outra conta sem gravar nada', async () => {
+            mockCardRepository.findById.mockResolvedValue(foreignCard)
+
+            await expect(sut.create('user-id', { description: 'x', amount: 1, type: 'EXPENSE', date: mockDate, cardId: 'card-b' }))
+                .rejects.toThrow(new AppError('Cartão não encontrado', 404))
+            expect(mockTransactionRepository.create).not.toHaveBeenCalled()
+            expect(mockInvoiceService.resolveInvoiceIdForDate).not.toHaveBeenCalled()
+        })
+
+        it('create recusa categoria de outra conta', async () => {
+            mockCategoryRepository.findById.mockResolvedValue(foreignCategory)
+
+            await expect(sut.create('user-id', { description: 'x', amount: 1, type: 'EXPENSE', date: mockDate, categoryId: 'cat-b' }))
+                .rejects.toThrow(new AppError('Categoria não encontrada', 404))
+            expect(mockTransactionRepository.create).not.toHaveBeenCalled()
+        })
+
+        it('create recusa transação-mãe de outra conta', async () => {
+            mockTransactionRepository.findById.mockResolvedValueOnce({ ...mockTransaction, id: 'tx-b', userId: 'other-user' })
+
+            await expect(sut.create('user-id', { description: 'x', amount: 1, type: 'EXPENSE', date: mockDate, parentId: 'tx-b' }))
+                .rejects.toThrow(new AppError('Transação não encontrada', 404))
+            expect(mockTransactionRepository.create).not.toHaveBeenCalled()
+        })
+
+        it('update recusa trocar pra categoria ou cartão de outra conta', async () => {
+            mockTransactionRepository.findById.mockResolvedValue(mockTransaction)
+            mockCategoryRepository.findById.mockResolvedValue(foreignCategory)
+            await expect(sut.update('user-id', 'tx-1', { categoryId: 'cat-b' })).rejects.toThrow(new AppError('Categoria não encontrada', 404))
+
+            mockCardRepository.findById.mockResolvedValue(foreignCard)
+            await expect(sut.update('user-id', 'tx-1', { cardId: 'card-b' })).rejects.toThrow(new AppError('Cartão não encontrado', 404))
+            expect(mockTransactionRepository.update).not.toHaveBeenCalled()
+        })
+
+        it('update da conta do casal aceita categoria do dono da transação', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce({ ...mockPersonalUser, id: 'couple-id', accountType: 'COUPLE', familyId: 'family-1' })
+            mockFamilyRepository.findFamilyById.mockResolvedValueOnce({
+                id: 'family-1', name: 'F', createdAt: mockDate, updatedAt: mockDate,
+                users: [{ ...mockPersonalUser, id: 'partner-a', familyId: 'family-1' }],
+            } as any)
+            mockTransactionRepository.findById.mockResolvedValueOnce({ ...mockTransaction, userId: 'partner-a', isCasal: true } as any)
+            mockCategoryRepository.findById.mockResolvedValue({ id: 'cat-a', userId: 'partner-a', type: 'EXPENSE' } as any)
+            mockTransactionRepository.update.mockResolvedValueOnce(mockTransaction)
+
+            await sut.update('couple-id', 'tx-1', { categoryId: 'cat-a' })
+
+            expect(mockTransactionRepository.update).toHaveBeenCalledWith('tx-1', expect.objectContaining({ categoryId: 'cat-a' }))
+        })
+
+        it('markAsPaid recusa cartão de outra conta', async () => {
+            mockTransactionRepository.findById.mockResolvedValueOnce({ ...mockTransaction, status: 'PENDING' })
+            mockCardRepository.findById.mockResolvedValue(foreignCard)
+
+            await expect(sut.markAsPaid('user-id', 'tx-1', 'card-b')).rejects.toThrow(new AppError('Cartão não encontrado', 404))
+            expect(mockTransactionRepository.update).not.toHaveBeenCalled()
+        })
+
+        it('transfer recusa cartão de outra conta', async () => {
+            mockCardRepository.findById.mockImplementation(async (id: string) => (id === 'card-b' ? foreignCard : { id, userId: 'user-id' }) as any)
+
+            await expect(sut.transfer('user-id', 'card-a', 'card-b', 10)).rejects.toThrow(new AppError('Cartão não encontrado', 404))
+            expect(mockTransactionRepository.create).not.toHaveBeenCalled()
+        })
     })
 
     describe('create', () => {
@@ -179,7 +250,7 @@ describe('TransactionService', () => {
         })
 
         it('should resolve and assign the invoice for a credit-only card expense', async () => {
-            mockCardRepository.findById.mockResolvedValueOnce({ id: 'card-1', hasCredit: true, hasDebit: false } as any)
+            mockCardRepository.findById.mockResolvedValue({ id: 'card-1', userId: 'user-id', hasCredit: true, hasDebit: false } as any)
             mockInvoiceService.resolveInvoiceIdForDate.mockResolvedValueOnce('invoice-1')
             mockTransactionRepository.create.mockResolvedValueOnce(mockTransaction)
 
@@ -199,7 +270,7 @@ describe('TransactionService', () => {
         })
 
         it('should not resolve an invoice for a debit-only card expense', async () => {
-            mockCardRepository.findById.mockResolvedValueOnce({ id: 'card-1', hasCredit: false, hasDebit: true } as any)
+            mockCardRepository.findById.mockResolvedValue({ id: 'card-1', userId: 'user-id', hasCredit: false, hasDebit: true } as any)
             mockTransactionRepository.create.mockResolvedValueOnce(mockTransaction)
 
             const input = {
@@ -217,7 +288,7 @@ describe('TransactionService', () => {
         })
 
         it('should only resolve an invoice for the CREDIT side of a combined card', async () => {
-            mockCardRepository.findById.mockResolvedValue({ id: 'card-combo', hasCredit: true, hasDebit: true } as any)
+            mockCardRepository.findById.mockResolvedValue({ id: 'card-combo', userId: 'user-id', hasCredit: true, hasDebit: true } as any)
             mockTransactionRepository.create.mockResolvedValue(mockTransaction)
 
             await sut.create('user-id', {
@@ -381,7 +452,7 @@ describe('TransactionService', () => {
         it('should re-resolve the invoice when the date changes on a credit-card transaction', async () => {
             const newDate = new Date(2026, 5, 1)
             mockTransactionRepository.findById.mockResolvedValueOnce({ ...mockTransaction, cardId: 'card-1', type: 'EXPENSE' })
-            mockCardRepository.findById.mockResolvedValueOnce({ id: 'card-1', hasCredit: true, hasDebit: false } as any)
+            mockCardRepository.findById.mockResolvedValue({ id: 'card-1', userId: 'user-id', hasCredit: true, hasDebit: false } as any)
             mockInvoiceService.resolveInvoiceIdForDate.mockResolvedValueOnce('invoice-2')
             mockTransactionRepository.update.mockResolvedValueOnce(mockTransaction)
 

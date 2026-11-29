@@ -7,8 +7,8 @@ vi.mock('../../config/prisma', () => ({
         user: {
             create: vi.fn(),
             findUnique: vi.fn(),
+            findFirst: vi.fn(),
             update: vi.fn(),
-            delete: vi.fn(),
         }
     }
 }))
@@ -36,14 +36,14 @@ describe('UserRepository', () => {
     })
 
     describe('findByEmail', () => {
-        it('should call prisma.user.findUnique with correct email', async () => {
+        it('busca o e-mail sem diferenciar maiúsculas', async () => {
             const mockUser = { id: 'user-1', email: 'test@example.com' }
 
-            vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockUser as any)
+            vi.mocked(prisma.user.findFirst).mockResolvedValueOnce(mockUser as any)
 
-            const result = await sut.findByEmail('test@example.com')
+            const result = await sut.findByEmail('Test@Example.com ')
 
-            expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { email: 'test@example.com' } })
+            expect(prisma.user.findFirst).toHaveBeenCalledWith({ where: { email: { equals: 'Test@Example.com', mode: 'insensitive' } } })
             expect(result).toEqual(mockUser)
         })
     })
@@ -71,19 +71,6 @@ describe('UserRepository', () => {
             const result = await sut.update('user-1', data)
 
             expect(prisma.user.update).toHaveBeenCalledWith({ where: { id: 'user-1' }, data })
-            expect(result).toEqual(mockUser)
-        })
-    })
-
-    describe('delete', () => {
-        it('should call prisma.user.delete with correct id', async () => {
-            const mockUser = { id: 'user-1' }
-
-            vi.mocked(prisma.user.delete).mockResolvedValueOnce(mockUser as any)
-
-            const result = await sut.delete('user-1')
-
-            expect(prisma.user.delete).toHaveBeenCalledWith({ where: { id: 'user-1' } })
             expect(result).toEqual(mockUser)
         })
     })

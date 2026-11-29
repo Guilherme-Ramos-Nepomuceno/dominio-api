@@ -3,6 +3,9 @@ import { TOKENS } from './constants'
 
 import { AuthService } from '../services/auth.service'
 import { UserService } from '../services/user.service'
+import { DataExportService } from '../services/data-export.service'
+import { RetentionService } from '../services/retention.service'
+import { DemoService } from '../services/demo.service'
 import { CardService } from '../services/card.service'
 import { CategoryService } from '../services/category.service'
 import { TransactionService } from '../services/transaction.service'
@@ -11,7 +14,6 @@ import { GoalService } from '../services/goal.service'
 import { SavingsService } from '../services/savings.service'
 import { SavingsCompositionService } from '../services/savings-composition.service'
 import { SettingService } from '../services/setting.service'
-import { SyncService } from '../services/sync.service'
 import { StatsService } from '../services/stats.service'
 import { FamilyService } from '../services/family.service'
 import { FamilyAccessService } from '../services/family-access.service'
@@ -36,6 +38,9 @@ import { CategoryRuleService } from '../services/category-rule.service'
 
 container.register(TOKENS.AuthService, { useClass: AuthService })
 container.register(TOKENS.UserService, { useClass: UserService })
+container.register(TOKENS.DataExportService, { useClass: DataExportService })
+container.register(TOKENS.RetentionService, { useClass: RetentionService })
+container.register(TOKENS.DemoService, { useClass: DemoService })
 container.register(TOKENS.CardService, { useClass: CardService })
 container.register(TOKENS.CategoryService, { useClass: CategoryService })
 container.register(TOKENS.TransactionService, { useClass: TransactionService })
@@ -44,7 +49,6 @@ container.register(TOKENS.GoalService, { useClass: GoalService })
 container.register(TOKENS.SavingsService, { useClass: SavingsService })
 container.register(TOKENS.SavingsCompositionService, { useClass: SavingsCompositionService })
 container.register(TOKENS.SettingService, { useClass: SettingService })
-container.register(TOKENS.SyncService, { useClass: SyncService })
 container.register(TOKENS.StatsService, { useClass: StatsService })
 container.register(TOKENS.FamilyAccessService, { useClass: FamilyAccessService })
 container.register(TOKENS.FamilyService, { useClass: FamilyService })

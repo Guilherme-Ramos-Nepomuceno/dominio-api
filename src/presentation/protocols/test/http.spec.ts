@@ -46,6 +46,6 @@ describe('HTTP Protocols Helpers', () => {
 
     it('should return 500 Server Error', () => {
         const err = new Error('internal server error')
-        expect(serverError(err)).toEqual({ statusCode: 500, body: { message: err.message, stack: err.stack } })
+        expect(serverError(err)).toEqual({ statusCode: 500, body: { message: 'Erro interno do servidor' } })
     })
 })

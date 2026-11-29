@@ -6,6 +6,7 @@ import { AppError } from '../../errors/AppError'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import { User } from '@prisma/client'
+import { TERMS_VERSION } from '../../config/terms'
 
 vi.mock('bcryptjs')
 vi.mock('jsonwebtoken')
@@ -21,6 +22,9 @@ const mockUser: User = {
     updatedAt: mockDate,
     accountType: 'PERSONAL',
     familyId: null,
+    termsVersion: '2026-11-29',
+    termsAcceptedAt: mockDate,
+    tokenVersion: 3,
 }
 
 describe('AuthService', () => {
@@ -72,7 +76,9 @@ describe('AuthService', () => {
             expect(mockUserRepository.create).toHaveBeenCalledWith({
                 email: 'test@example.com',
                 passwordHash: 'hashed-password',
-                name: 'Test User'
+                name: 'Test User',
+                termsVersion: TERMS_VERSION,
+                termsAcceptedAt: expect.any(Date),
             })
             expect(mockCardRepository.create).toHaveBeenCalledWith(expect.objectContaining({
                 userId: 'user-id',
@@ -87,7 +93,7 @@ describe('AuthService', () => {
             expect(created.filter((c: any) => c.name === 'Transferência').every((c: any) => c.excludedFromTotals)).toBe(true)
             expect(mockCategoryGroupService.ensureDefaultGroups).toHaveBeenCalledWith('user-id')
             expect(response.token).toBe('mocked-token')
-            expect(response.user.id).toBe('user-id')
+            expect(response.user).toEqual({ id: 'user-id', email: 'test@example.com', name: 'Test User', termsVersion: '2026-11-29' })
         })
     })
 
@@ -115,6 +121,8 @@ describe('AuthService', () => {
 
             expect(response.token).toBe('mocked-token')
             expect(response.user.id).toBe('user-id')
+            // A versão da sessão vai no token: subir ela derruba este token.
+            expect(jwt.sign).toHaveBeenCalledWith({ sub: 'user-id', tv: 3 }, expect.any(String), expect.anything())
         })
     })
 
@@ -131,7 +139,22 @@ describe('AuthService', () => {
             const response = sut.validateToken('valid-token')
 
             expect(response.userId).toBe('user-id')
+            expect(response.tokenVersion).toBe(0)
             expect(jwt.verify).toHaveBeenCalledWith('valid-token', expect.any(String))
+        })
+
+        it('lê a versão da sessão do token', () => {
+            vi.mocked(jwt.verify).mockReturnValueOnce({ sub: 'user-id', tv: 2 } as never)
+
+            expect(sut.validateToken('valid-token')).toEqual({ userId: 'user-id', tokenVersion: 2 })
+        })
+    })
+
+    describe('revokeSessions', () => {
+        it('sobe a versão da sessão', async () => {
+            await sut.revokeSessions('user-id')
+
+            expect(mockUserRepository.update).toHaveBeenCalledWith('user-id', { tokenVersion: { increment: 1 } })
         })
     })
 })

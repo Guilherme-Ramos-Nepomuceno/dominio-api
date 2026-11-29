@@ -25,6 +25,14 @@ describe('Auth Controllers', () => {
     })
 
     describe('RegisterController', () => {
+        it('recusa o cadastro sem o aceite dos termos', async () => {
+            const sut = new RegisterController(mockAuthService)
+            const request: HttpRequest = { body: { name: 'Test User', email: 'test@example.com', password: 'password123' } }
+
+            await expect(sut.handle(request)).rejects.toBeInstanceOf(ValidationException)
+            expect(mockAuthService.register).not.toHaveBeenCalled()
+        })
+
         let sut: RegisterController
 
         beforeEach(() => {
@@ -33,7 +41,7 @@ describe('Auth Controllers', () => {
 
         it('should return 201 on success', async () => {
             const request: HttpRequest = {
-                body: { name: 'Test User', email: 'test@example.com', password: 'password123' }
+                body: { name: 'Test User', email: 'test@example.com', password: 'password123', acceptTerms: true }
             }
             mockAuthService.register.mockResolvedValueOnce(mockAuthResponse)
 
@@ -55,7 +63,7 @@ describe('Auth Controllers', () => {
 
         it('should return service error status code if provided', async () => {
             const request: HttpRequest = {
-                body: { name: 'Test User', email: 'test@example.com', password: 'password123' }
+                body: { name: 'Test User', email: 'test@example.com', password: 'password123', acceptTerms: true }
             }
             mockAuthService.register.mockRejectedValueOnce({ statusCode: 400, message: 'Email already exists' })
 
@@ -67,7 +75,7 @@ describe('Auth Controllers', () => {
 
         it('should return 500 if an unknown error occurs', async () => {
             const request: HttpRequest = {
-                body: { name: 'Test User', email: 'test@example.com', password: 'password123' }
+                body: { name: 'Test User', email: 'test@example.com', password: 'password123', acceptTerms: true }
             }
             const err = new Error('Database connection failed')
             mockAuthService.register.mockRejectedValueOnce(err)
@@ -75,7 +83,7 @@ describe('Auth Controllers', () => {
             const response = await sut.handle(request)
 
             expect(response.statusCode).toBe(500)
-            expect(response.body).toEqual({ message: err.message, stack: err.stack })
+            expect(response.body).toEqual({ message: 'Erro interno do servidor' })
         })
     })
 
@@ -130,7 +138,7 @@ describe('Auth Controllers', () => {
             const response = await sut.handle(request)
 
             expect(response.statusCode).toBe(500)
-            expect(response.body).toEqual({ message: err.message, stack: err.stack })
+            expect(response.body).toEqual({ message: 'Erro interno do servidor' })
         })
     })
 })

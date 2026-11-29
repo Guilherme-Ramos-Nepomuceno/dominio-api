@@ -10,6 +10,7 @@ import { env } from './config/env'
 import { container } from './containers'
 import { TOKENS } from './containers/constants'
 import { INotificationUseCase } from './types/usecases/push.usecase'
+import { IRetentionUseCase } from './types/usecases/retention.usecase'
 import { startNotificationsScheduler } from './jobs/notifications-scheduler'
 
 const app = express()
@@ -34,6 +35,13 @@ app.listen(PORT, () => {
 
     if (env.NOTIFICATIONS_JOB_ENABLED) {
         const notificationService = container.resolve<INotificationUseCase>(TOKENS.NotificationService)
-        startNotificationsScheduler({ run: () => notificationService.run() })
+        const retentionService = container.resolve<IRetentionUseCase>(TOKENS.RetentionService)
+        startNotificationsScheduler({
+            run: async () => {
+                // Faxina da retenção (PRD-002, 5.8) antes dos avisos. Nunca lança.
+                await retentionService.runSafe()
+                return notificationService.run()
+            },
+        })
     }
 })

@@ -89,6 +89,22 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  // LGPD (PRD-002, 5.3): versão dos Termos/Política que a pessoa aceitou e
+  // quando. Nulo = nunca aceitou (conta de antes do aceite): o app pede o
+  // aceite antes de seguir. A versão atual fica em src/config/terms.ts.
+  termsVersion    String?
+  termsAcceptedAt DateTime?
+  // Sessão revogável (PRD-002, 5.7): vai no JWT (`tv`). Subir este número
+  // derruba todos os tokens já emitidos ("Sair de todos os aparelhos").
+  tokenVersion    Int       @default(0)
+  // Conta do modo demo (PRD-002, 5.9): fictícia, criada por POST /auth/demo e
+  // apagada pela faxina depois de 24 h. Pluggy, push, convite e troca de dados
+  // da conta ficam bloqueados; eventos de uso não são gravados.
+  isDemo          Boolean   @default(false)
+  // Pediu para ser avisado da conexão direta com o banco pelo próprio Domínio
+  // (PRD-002, 5.10). Sinal de demanda durável (os eventos somem em 12 meses).
+  bankDirectInterestAt DateTime?
+
   // SaaS Settings
   settings Setting?
 
@@ -120,6 +136,7 @@ model User {
 
   @@index([email])
   @@index([familyId])
+  @@index([isDemo, createdAt])
 }
 
 model Family {

@@ -32,7 +32,6 @@ export const expressRouteAdapter = (controller: Controller) => {
             } else {
                 res.status(httpResponse.statusCode).json({
                     error: httpResponse.body.message,
-                    stack: httpResponse.body.stack || null,
                 })
             }
         } catch (error) {

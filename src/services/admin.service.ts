@@ -21,6 +21,10 @@ const ACTION_EVENTS = [
     'push_enabled',
 ]
 
+// Metas do sinal de demanda (PRD-002, seção 8, decidido em 2026-11-29): a
+// primeira atingida abre a conversa sobre cobrança.
+export const DEMAND_TARGETS = { closedSecondMonth: 30, bankDirectInterest: 50 } as const
+
 // Meia-noite de hoje em Brasília (UTC-3 fixo), em UTC.
 function startOfTodayBRT(now: Date): Date {
     const local = new Date(now.getTime() - BRT_OFFSET_MS)
@@ -71,7 +75,9 @@ export class AdminService implements IAdminUseCase {
         if (env.ADMIN_EMAILS.length === 0) return false
         const user = await this.userRepository.findById(userId)
         if (!user) return false
-        return env.ADMIN_EMAILS.includes(user.email.trim().toLowerCase())
+        // Comparação exata com o e-mail gravado: uma conta "ADMIN@..." criada
+        // antes da normalização não vira admin por causa do toLowerCase.
+        return env.ADMIN_EMAILS.includes(user.email)
     }
 
     async getMetrics(weeks: number, now: Date = new Date()): Promise<AdminMetricsDTO> {
@@ -138,7 +144,7 @@ export class AdminService implements IAdminUseCase {
         const d14 = new Date(now.getTime() - 14 * DAY_MS)
         const d30 = new Date(now.getTime() - 30 * DAY_MS)
 
-        const [people, activeToday, active7d, activePrev7d, active30d, weeklyActive, newUsers, guideRows, screens, actions] = await Promise.all([
+        const [people, activeToday, active7d, activePrev7d, active30d, weeklyActive, newUsers, guideRows, screens, actions, demand] = await Promise.all([
             this.productEventRepository.peopleActivity(now),
             this.productEventRepository.distinctActiveSince(startOfTodayBRT(now)),
             this.productEventRepository.distinctActiveSince(d7),
@@ -149,6 +155,7 @@ export class AdminService implements IAdminUseCase {
             this.productEventRepository.guideEvents(),
             this.productEventRepository.screenViews(d30),
             this.productEventRepository.actionCounts(d30, ACTION_EVENTS),
+            this.productEventRepository.demandSignals(env.ADMIN_EMAILS),
         ])
 
         const activeByWeek = new Map(weeklyActive.map((w) => [w.week, w.count]))
@@ -182,6 +189,14 @@ export class AdminService implements IAdminUseCase {
 
         return {
             generatedAt: now.toISOString(),
+            demand: {
+                closedSecondMonth: { value: demand.closedSecondMonth, target: DEMAND_TARGETS.closedSecondMonth },
+                bankDirectInterest: { value: demand.bankDirectInterest, target: DEMAND_TARGETS.bankDirectInterest },
+                demoConverted: { value: demand.demoConverted, target: null },
+                reached:
+                    demand.closedSecondMonth >= DEMAND_TARGETS.closedSecondMonth ||
+                    demand.bankDirectInterest >= DEMAND_TARGETS.bankDirectInterest,
+            },
             people: {
                 total: people.length,
                 activeToday,

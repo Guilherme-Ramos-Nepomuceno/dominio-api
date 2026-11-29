@@ -65,7 +65,7 @@ describe('User Controllers', () => {
             const response = await sut.handle(request)
 
             expect(response.statusCode).toBe(500)
-            expect(response.body).toEqual({ message: err.message, stack: err.stack })
+            expect(response.body).toEqual({ message: 'Erro interno do servidor' })
         })
     })
 
@@ -122,7 +122,7 @@ describe('User Controllers', () => {
             const response = await sut.handle(request)
 
             expect(response.statusCode).toBe(500)
-            expect(response.body).toEqual({ message: err.message, stack: err.stack })
+            expect(response.body).toEqual({ message: 'Erro interno do servidor' })
         })
     })
 
@@ -134,18 +134,34 @@ describe('User Controllers', () => {
         })
 
         it('should return 204 on successful deletion', async () => {
-            const request: HttpRequest = { userId: 'user-id-123' }
+            const request: HttpRequest = { userId: 'user-id-123', baseUserId: 'user-id-123', body: { password: 'senha' } }
             mockUserService.deleteAccount.mockResolvedValueOnce(undefined)
 
             const response = await sut.handle(request)
 
             expect(response.statusCode).toBe(204)
             expect(response.body).toBeNull()
-            expect(mockUserService.deleteAccount).toHaveBeenCalledWith('user-id-123')
+            expect(mockUserService.deleteAccount).toHaveBeenCalledWith('user-id-123', 'senha')
+        })
+
+        it('exclui quem fez login, nunca a conta do casal ativa no header', async () => {
+            const request: HttpRequest = { userId: 'couple-id', baseUserId: 'user-id-123', body: { password: 'senha' } }
+            mockUserService.deleteAccount.mockResolvedValueOnce(undefined)
+
+            await sut.handle(request)
+
+            expect(mockUserService.deleteAccount).toHaveBeenCalledWith('user-id-123', 'senha')
+        })
+
+        it('exige a senha', async () => {
+            const request: HttpRequest = { userId: 'user-id-123', baseUserId: 'user-id-123', body: {} }
+
+            await expect(sut.handle(request)).rejects.toBeInstanceOf(ValidationException)
+            expect(mockUserService.deleteAccount).not.toHaveBeenCalled()
         })
 
         it('should return service error status code if provided', async () => {
-            const request: HttpRequest = { userId: 'user-id-123' }
+            const request: HttpRequest = { userId: 'user-id-123', body: { password: 'senha' } }
             mockUserService.deleteAccount.mockRejectedValueOnce({ statusCode: 500, message: 'Internal server error' })
 
             const response = await sut.handle(request)
@@ -154,14 +170,14 @@ describe('User Controllers', () => {
             expect(response.body).toEqual({ message: 'Internal server error' })
         })
         it('should return 500 if an unknown error occurs', async () => {
-            const request: HttpRequest = { userId: 'user-id-123' }
+            const request: HttpRequest = { userId: 'user-id-123', body: { password: 'senha' } }
             const err = new Error('Generic error')
             mockUserService.deleteAccount.mockRejectedValueOnce(err)
 
             const response = await sut.handle(request)
 
             expect(response.statusCode).toBe(500)
-            expect(response.body).toEqual({ message: err.message, stack: err.stack })
+            expect(response.body).toEqual({ message: 'Erro interno do servidor' })
         })
     })
 })

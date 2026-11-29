@@ -1,6 +1,9 @@
 export const TOKENS = {
     // Repositories
     UserRepository: 'UserRepository',
+    DataExportRepository: 'DataExportRepository',
+    RetentionRepository: 'RetentionRepository',
+    DemoRepository: 'DemoRepository',
     CardRepository: 'CardRepository',
     CategoryRepository: 'CategoryRepository',
     TransactionRepository: 'TransactionRepository',
@@ -24,6 +27,9 @@ export const TOKENS = {
     // Services
     AuthService: 'AuthService',
     UserService: 'UserService',
+    DataExportService: 'DataExportService',
+    RetentionService: 'RetentionService',
+    DemoService: 'DemoService',
     CardService: 'CardService',
     CategoryService: 'CategoryService',
     TransactionService: 'TransactionService',
@@ -32,7 +38,6 @@ export const TOKENS = {
     SavingsService: 'SavingsService',
     SavingsCompositionService: 'SavingsCompositionService',
     SettingService: 'SettingService',
-    SyncService: 'SyncService',
     StatsService: 'StatsService',
     FamilyService: 'FamilyService',
     FamilyAccessService: 'FamilyAccessService',
@@ -64,6 +69,11 @@ export const TOKENS = {
     GetProfileController: 'GetProfileController',
     UpdateProfileController: 'UpdateProfileController',
     DeleteAccountController: 'DeleteAccountController',
+    ExportDataController: 'ExportDataController',
+    AcceptTermsController: 'AcceptTermsController',
+    RegisterBankDirectInterestController: 'RegisterBankDirectInterestController',
+    LogoutAllController: 'LogoutAllController',
+    StartDemoController: 'StartDemoController',
 
     // Controllers - Card
     ListCardsController: 'ListCardsController',
@@ -181,8 +191,6 @@ export const TOKENS = {
     GetGuideController: 'GetGuideController',
     UpdateGuideController: 'UpdateGuideController',
 
-    // Controllers - Sync
-    BulkSyncController: 'BulkSyncController',
 
     // Controllers - Stats
     GetMonthDataController: 'GetMonthDataController',
@@ -196,6 +204,7 @@ export const TOKENS = {
     CreateInviteController: 'CreateInviteController',
     AcceptInviteController: 'AcceptInviteController',
     CreateCoupleAccountController: 'CreateCoupleAccountController',
+    LeaveFamilyController: 'LeaveFamilyController',
     UpdateFamilySettingsController: 'UpdateFamilySettingsController',
     ListCoupleSettlementsController: 'ListCoupleSettlementsController',
     CreateCoupleSettlementController: 'CreateCoupleSettlementController',

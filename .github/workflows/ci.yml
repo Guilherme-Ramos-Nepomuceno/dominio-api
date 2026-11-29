@@ -25,7 +25,7 @@ jobs:
       - run: npm test
 
   migrations:
-    name: Migrations do zero e schema em dia
+    name: Migrations do zero, schema em dia e integração
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -45,6 +45,9 @@ jobs:
             --to-schema-datamodel prisma/schema.prisma \
             --shadow-database-url "postgresql://dominio_test:dominio_test@localhost:5434/dominio_shadow" \
             --exit-code
+      - run: npx prisma generate
+      - name: Testes de integração (banco real)
+        run: npm run test:int
       - if: always()
         run: npm run test:db:down
 

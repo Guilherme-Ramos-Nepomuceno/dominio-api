@@ -43,9 +43,16 @@ describe('AdminService', () => {
     })
 
     describe('isAdmin', () => {
-        it('compara o e-mail sem diferenciar maiúsculas', async () => {
-            mockUserRepository.findById.mockResolvedValueOnce({ id: 'u1', email: 'Admin@Dominio.com' })
+        it('libera o e-mail da lista gravado já normalizado', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce({ id: 'u1', email: 'admin@dominio.com' })
             expect(await sut.isAdmin('u1')).toBe(true)
+        })
+
+        // Conta impostora criada antes da normalização do e-mail: mesmo
+        // endereço com outra caixa não vira admin.
+        it('nega variação de maiúsculas do e-mail de admin', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce({ id: 'u9', email: 'ADMIN@dominio.com' })
+            expect(await sut.isAdmin('u9')).toBe(false)
         })
 
         it('nega quem não está na lista ou não existe', async () => {

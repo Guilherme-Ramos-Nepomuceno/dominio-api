@@ -9,6 +9,7 @@
     "start": "node dist/server.js",
     "test": "vitest run",
     "test:watch": "vitest watch",
+    "test:int": "dotenv -e .env.test -- vitest run --config vitest.int.config.ts",
     "test:coverage": "vitest run --coverage",
     "test:db:up": "docker compose -f docker-compose.test.yml up -d --wait",
     "test:db:down": "docker compose -f docker-compose.test.yml down -v",
@@ -18,6 +19,7 @@
     "prisma:push": "prisma db push",
     "prisma:migrate": "prisma migrate dev",
     "backfill:merchant-key": "tsx scripts/backfill-merchant-key.ts",
+    "fix:normalize-emails": "tsx scripts/normalize-emails.ts",
     "vapid:generate": "tsx scripts/generate-vapid-keys.ts"
   },
   "dependencies": {

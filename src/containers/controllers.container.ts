@@ -1,8 +1,10 @@
 import { container } from 'tsyringe'
 import { TOKENS } from './constants'
 
-import { RegisterController, LoginController } from '../controllers/auth.controller'
-import { GetProfileController, UpdateProfileController, DeleteAccountController } from '../controllers/user.controller'
+import { RegisterController, LoginController, LogoutAllController } from '../controllers/auth.controller'
+import { GetProfileController, UpdateProfileController, DeleteAccountController, AcceptTermsController, RegisterBankDirectInterestController } from '../controllers/user.controller'
+import { ExportDataController } from '../controllers/data-export.controller'
+import { StartDemoController } from '../controllers/demo.controller'
 import { ListCardsController, GetCardController, CreateCardController, UpdateCardController, DeleteCardController, MergeCardController } from '../controllers/card.controller'
 import { ListCategoriesController, GetCategoryController, CreateCategoryController, UpdateCategoryController, DeleteCategoryController } from '../controllers/category.controller'
 import { ListTransactionsController, GetTransactionController, CreateTransactionController, UpdateTransactionController, DeleteTransactionController, DeleteAllTransactionsController, MarkAsPaidController, CancelTransactionController, CancelRecurrenceController, PayFullInvoiceController, PayPartialInvoiceController, GetPendingController, TransferController, TransferToFamilyMemberController, CreateTransactionForFamilyMemberController } from '../controllers/transaction.controller'
@@ -50,9 +52,8 @@ import {
     DeleteSavingsSourceController,
 } from '../controllers/savings-composition.controller'
 import { GetSettingController, UpsertSettingController, GetGuideController, UpdateGuideController } from '../controllers/setting.controller'
-import { BulkSyncController } from '../controllers/sync.controller'
 import { GetMonthDataController, GetTotalBalanceController, GetCardInvoicesController, GetCategoryBreakdownController, GetCategoryAlertsController } from '../controllers/stats.controller'
-import { ListFamilyController, CreateInviteController, AcceptInviteController, CreateCoupleAccountController, UpdateFamilySettingsController, ListCoupleSettlementsController, CreateCoupleSettlementController } from '../controllers/family.controller'
+import { ListFamilyController, CreateInviteController, AcceptInviteController, CreateCoupleAccountController, LeaveFamilyController, UpdateFamilySettingsController, ListCoupleSettlementsController, CreateCoupleSettlementController } from '../controllers/family.controller'
 import {
     GetFamilyMemberTransactionsController,
     GetFamilyMemberCardsController,
@@ -92,6 +93,11 @@ container.register(TOKENS.LoginController, { useClass: LoginController })
 container.register(TOKENS.GetProfileController, { useClass: GetProfileController })
 container.register(TOKENS.UpdateProfileController, { useClass: UpdateProfileController })
 container.register(TOKENS.DeleteAccountController, { useClass: DeleteAccountController })
+container.register(TOKENS.ExportDataController, { useClass: ExportDataController })
+container.register(TOKENS.AcceptTermsController, { useClass: AcceptTermsController })
+container.register(TOKENS.RegisterBankDirectInterestController, { useClass: RegisterBankDirectInterestController })
+container.register(TOKENS.LogoutAllController, { useClass: LogoutAllController })
+container.register(TOKENS.StartDemoController, { useClass: StartDemoController })
 
 // Card
 container.register(TOKENS.ListCardsController, { useClass: ListCardsController })
@@ -211,8 +217,6 @@ container.register(TOKENS.GetGuideController, { useClass: GetGuideController })
 container.register(TOKENS.UpdateGuideController, { useClass: UpdateGuideController })
 container.register(TOKENS.UpsertSettingController, { useClass: UpsertSettingController })
 
-// Sync
-container.register(TOKENS.BulkSyncController, { useClass: BulkSyncController })
 
 // Stats
 container.register(TOKENS.GetMonthDataController, { useClass: GetMonthDataController })
@@ -226,6 +230,7 @@ container.register(TOKENS.ListFamilyController, { useClass: ListFamilyController
 container.register(TOKENS.CreateInviteController, { useClass: CreateInviteController })
 container.register(TOKENS.AcceptInviteController, { useClass: AcceptInviteController })
 container.register(TOKENS.CreateCoupleAccountController, { useClass: CreateCoupleAccountController })
+container.register(TOKENS.LeaveFamilyController, { useClass: LeaveFamilyController })
 container.register(TOKENS.UpdateFamilySettingsController, { useClass: UpdateFamilySettingsController })
 container.register(TOKENS.ListCoupleSettlementsController, { useClass: ListCoupleSettlementsController })
 container.register(TOKENS.CreateCoupleSettlementController, { useClass: CreateCoupleSettlementController })

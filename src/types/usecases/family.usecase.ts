@@ -33,6 +33,7 @@ export interface IFamilyUseCase {
     acceptInvite(requesterId: string, token: string): Promise<FamilyOverviewResponse>
     createCoupleAccount(requesterId: string): Promise<FamilyMemberResponse>
     listFamily(requesterId: string): Promise<FamilyOverviewResponse>
+    leaveFamily(requesterId: string): Promise<void>
     updateSettings(requesterId: string, settings: { coupleSplitMode: CoupleSplitMode }): Promise<FamilyOverviewResponse>
     listSettlements(requesterId: string, month: string): Promise<CoupleSettlementResponse[]>
     createSettlement(requesterId: string, data: { month: string; fromUserId: string; toUserId: string; amount: number }): Promise<CoupleSettlementResponse>

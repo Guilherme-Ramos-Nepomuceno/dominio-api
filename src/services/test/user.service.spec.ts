@@ -3,6 +3,8 @@ import { UserService } from '../user.service'
 import { IUserRepository } from '../../types/protocols/user-repository.protocol'
 import { AppError } from '../../errors/AppError'
 import { User } from '@prisma/client'
+import bcrypt from 'bcryptjs'
+import { TERMS_VERSION } from '../../config/terms'
 
 const mockDate = new Date()
 
@@ -15,10 +17,16 @@ const mockUser: User = {
     updatedAt: mockDate,
     accountType: 'PERSONAL',
     familyId: null,
+    termsVersion: null,
+    termsAcceptedAt: null,
+    tokenVersion: 0,
+    isDemo: false,
+    bankDirectInterestAt: null,
 }
 
 describe('UserService', () => {
     let mockUserRepository: Mocked<IUserRepository>
+    let mockPluggy: { releaseAtPluggy: ReturnType<typeof vi.fn> }
     let sut: UserService
 
     beforeEach(() => {
@@ -27,10 +35,11 @@ describe('UserService', () => {
             findByEmail: vi.fn(),
             findById: vi.fn(),
             update: vi.fn(),
-            delete: vi.fn(),
+            deleteAccount: vi.fn(),
         }
+        mockPluggy = { releaseAtPluggy: vi.fn().mockResolvedValue(undefined) }
 
-        sut = new UserService(mockUserRepository)
+        sut = new UserService(mockUserRepository, mockPluggy)
     })
 
     describe('getProfile', () => {
@@ -49,7 +58,10 @@ describe('UserService', () => {
                 id: mockUser.id,
                 email: mockUser.email,
                 name: mockUser.name,
-                createdAt: mockUser.createdAt
+                createdAt: mockUser.createdAt,
+                termsVersion: null,
+                isDemo: false,
+                bankDirectInterestAt: null,
             })
             expect(mockUserRepository.findById).toHaveBeenCalledWith('user-id')
         })
@@ -106,20 +118,83 @@ describe('UserService', () => {
         })
     })
 
+    describe('acceptTerms', () => {
+        it('grava a versão vigente e a data', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce(mockUser)
+            mockUserRepository.update.mockResolvedValueOnce({ ...mockUser, termsVersion: TERMS_VERSION, termsAcceptedAt: mockDate })
+
+            const response = await sut.acceptTerms('user-id', TERMS_VERSION)
+
+            expect(mockUserRepository.update).toHaveBeenCalledWith('user-id', { termsVersion: TERMS_VERSION, termsAcceptedAt: expect.any(Date) })
+            expect(response.termsVersion).toBe(TERMS_VERSION)
+        })
+
+        it('recusa aceitar uma versão que não é a vigente', async () => {
+            await expect(sut.acceptTerms('user-id', '2000-01-01')).rejects.toMatchObject({ statusCode: 409 })
+            expect(mockUserRepository.update).not.toHaveBeenCalled()
+        })
+    })
+
+    describe('registerBankDirectInterest', () => {
+        it('grava a data do pedido na primeira vez', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce(mockUser)
+            mockUserRepository.findById.mockResolvedValueOnce({ ...mockUser, bankDirectInterestAt: mockDate })
+
+            const response = await sut.registerBankDirectInterest('user-id')
+
+            expect(mockUserRepository.update).toHaveBeenCalledWith('user-id', { bankDirectInterestAt: expect.any(Date) })
+            expect(response.bankDirectInterestAt).toEqual(mockDate)
+        })
+
+        it('pedir de novo não troca a data do primeiro pedido', async () => {
+            const asked = new Date('2026-11-01T00:00:00Z')
+            mockUserRepository.findById.mockResolvedValue({ ...mockUser, bankDirectInterestAt: asked })
+
+            const response = await sut.registerBankDirectInterest('user-id')
+
+            expect(mockUserRepository.update).not.toHaveBeenCalled()
+            expect(response.bankDirectInterestAt).toEqual(asked)
+        })
+    })
+
     describe('deleteAccount', () => {
+        const withPassword = async (password: string): Promise<User> => ({
+            ...mockUser,
+            passwordHash: await bcrypt.hash(password, 4),
+        })
+
         it('should throw AppError if user is not found', async () => {
             mockUserRepository.findById.mockResolvedValueOnce(null)
 
-            await expect(sut.deleteAccount('invalid-id')).rejects.toThrow(new AppError('Usuário não encontrado', 404))
+            await expect(sut.deleteAccount('invalid-id', 'senha')).rejects.toThrow(new AppError('Usuário não encontrado', 404))
         })
 
-        it('should delete user if found', async () => {
-            mockUserRepository.findById.mockResolvedValueOnce(mockUser)
-            mockUserRepository.delete.mockResolvedValueOnce(mockUser)
+        it('recusa senha errada sem apagar nada', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce(await withPassword('certa'))
 
-            await sut.deleteAccount('user-id')
+            await expect(sut.deleteAccount('user-id', 'errada')).rejects.toThrow(new AppError('Senha incorreta', 403))
+            expect(mockPluggy.releaseAtPluggy).not.toHaveBeenCalled()
+            expect(mockUserRepository.deleteAccount).not.toHaveBeenCalled()
+        })
 
-            expect(mockUserRepository.delete).toHaveBeenCalledWith('user-id')
+        it('não exclui a conta do casal diretamente', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce({ ...(await withPassword('certa')), accountType: 'COUPLE' })
+
+            await expect(sut.deleteAccount('user-id', 'certa')).rejects.toThrow(new AppError('A conta do casal não pode ser excluída diretamente', 403))
+            expect(mockUserRepository.deleteAccount).not.toHaveBeenCalled()
+        })
+
+        it('desliga a Pluggy e depois apaga a conta', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce(await withPassword('certa'))
+            const order: string[] = []
+            mockPluggy.releaseAtPluggy.mockImplementationOnce(async () => { order.push('pluggy') })
+            mockUserRepository.deleteAccount.mockImplementationOnce(async () => { order.push('delete') })
+
+            await sut.deleteAccount('user-id', 'certa')
+
+            expect(mockPluggy.releaseAtPluggy).toHaveBeenCalledWith('user-id')
+            expect(mockUserRepository.deleteAccount).toHaveBeenCalledWith('user-id')
+            expect(order).toEqual(['pluggy', 'delete'])
         })
     })
 })

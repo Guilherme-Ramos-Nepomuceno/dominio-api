@@ -35,7 +35,8 @@ export interface PersonActivityRow {
 }
 
 export interface IProductEventRepository {
-    create(userId: string, name: string, properties?: EventProperties): Promise<ProductEvent>
+    // Não grava nada para conta demo (PRD-002, 5.9).
+    create(userId: string, name: string, properties?: EventProperties): Promise<void>
     list(filters: ListEventsFilters): Promise<ProductEvent[]>
     // Quantos eventos com esse nome desde `since` — `property` opcional filtra por
     // uma propriedade (ex: { auto: true }).
@@ -51,6 +52,8 @@ export interface IProductEventRepository {
     guideEvents(): Promise<Array<{ userId: string; name: string; tour: string | null; step: string | null; createdAt: Date }>>
     screenViews(since: Date): Promise<Array<{ screen: string; views: number; users: number }>>
     actionCounts(since: Date, names: string[]): Promise<Array<{ name: string; source: string | null; count: number; users: number }>>
+    // Sinais de demanda (PRD-002, 3.1): pessoas, fora os e-mails informados.
+    demandSignals(excludeEmails: string[]): Promise<{ closedSecondMonth: number; bankDirectInterest: number; demoConverted: number }>
 
     // --- Agregados do painel de admin (nunca devolvem dados individuais) ---
     weeklyEventStats(since: Date): Promise<WeeklyEventStats[]>

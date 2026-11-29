@@ -54,6 +54,10 @@ export const envSchema = z.object({
     // pra registrar o webhook da Pluggy de cada conexão. Sem ele, não registra
     // webhook nenhum: a sincronização segue só ao abrir o app.
     API_PUBLIC_URL: optionalString.pipe(z.string().url().optional()),
+    // Modo demo (PRD-002, 5.9): quantos demos um mesmo IP abre por hora. Cada
+    // um cria três contas fictícias. O .env.test sobe isso para os E2E não
+    // esbarrarem no limite ao rodar várias vezes na mesma hora.
+    DEMO_RATE_LIMIT_PER_HOUR: z.coerce.number().int().positive().default(5),
 })
 
 export const env = envSchema.parse(process.env)

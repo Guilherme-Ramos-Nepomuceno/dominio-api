@@ -182,6 +182,17 @@ export class FamilyService implements IFamilyUseCase {
         }
     }
 
+    // PRD-002, seção 5.5: quem sai deixa de ver e de ser visto na hora. A conta
+    // do casal fica com quem fica; sem ninguém, ela e a família são apagadas.
+    async leaveFamily(requesterId: string): Promise<void> {
+        const requester = await this.userRepository.findById(requesterId)
+        if (!requester) throw new AppError('Usuário não encontrado', 404)
+        if (requester.accountType !== 'PERSONAL') throw new AppError('Só os membros podem sair do casal', 403)
+
+        const result = await this.familyRepository.leaveFamily(requesterId)
+        if (result === 'NOT_IN_FAMILY') throw new AppError('Você ainda não faz parte de uma família', 400)
+    }
+
     // Qualquer membro pessoal da família pode trocar o modo (vale para os dois).
     async updateSettings(requesterId: string, settings: { coupleSplitMode: CoupleSplitMode }): Promise<FamilyOverviewResponse> {
         const requester = await this.userRepository.findById(requesterId)

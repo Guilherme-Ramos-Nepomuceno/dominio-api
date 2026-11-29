@@ -4,7 +4,7 @@ import { container } from '../containers'
 import { TOKENS } from '../containers/constants'
 import { expressRouteAdapter } from '../adapters/express-route.adapter'
 import { expressMiddlewareAdapter } from '../adapters/express-middleware.adapter'
-import { authRateLimit } from '../middlewares/rate-limit.middleware'
+import { authRateLimit, exportRateLimit } from '../middlewares/rate-limit.middleware'
 import { Controller } from '../presentation/protocols'
 
 const routes = Router()
@@ -41,10 +41,12 @@ routes.post('/auth/login', authRateLimit, route(loginController))
 const getProfileController = container.resolve(TOKENS.GetProfileController) as Controller
 const updateProfileController = container.resolve(TOKENS.UpdateProfileController) as Controller
 const deleteAccountController = container.resolve(TOKENS.DeleteAccountController) as Controller
+const exportDataController = container.resolve(TOKENS.ExportDataController) as Controller
 
 routes.get('/users/me', auth, route(getProfileController))
 routes.put('/users/me', auth, route(updateProfileController))
 routes.delete('/users/me', auth, route(deleteAccountController))
+routes.get('/users/me/export', auth, exportRateLimit, route(exportDataController))
 
 // Card
 const listCardsController = container.resolve(TOKENS.ListCardsController) as Controller
@@ -323,6 +325,7 @@ const createCoupleSettlementController = container.resolve(TOKENS.CreateCoupleSe
 const createInviteController = container.resolve(TOKENS.CreateInviteController) as Controller
 const acceptInviteController = container.resolve(TOKENS.AcceptInviteController) as Controller
 const createCoupleAccountController = container.resolve(TOKENS.CreateCoupleAccountController) as Controller
+const leaveFamilyController = container.resolve(TOKENS.LeaveFamilyController) as Controller
 const getFamilyMemberTransactionsController = container.resolve(TOKENS.GetFamilyMemberTransactionsController) as Controller
 const getFamilyMemberCardsController = container.resolve(TOKENS.GetFamilyMemberCardsController) as Controller
 const getFamilyMemberCategoriesController = container.resolve(TOKENS.GetFamilyMemberCategoriesController) as Controller

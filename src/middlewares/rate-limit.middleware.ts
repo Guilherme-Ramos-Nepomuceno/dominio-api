@@ -12,6 +12,20 @@ export const authRateLimitKey = (req: Request): string => {
     return `${req.ip}:${email}`
 }
 
+// Exportação dos dados (PRD-002, 5.6): monta um arquivo grande, então no
+// máximo 3 por hora por pessoa. Sempre depois de `auth` (a chave é quem fez login).
+export const EXPORT_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000
+export const EXPORT_RATE_LIMIT_MAX = 3
+
+export const exportRateLimit = rateLimit({
+    windowMs: EXPORT_RATE_LIMIT_WINDOW_MS,
+    limit: EXPORT_RATE_LIMIT_MAX,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    keyGenerator: (req: Request) => `export:${(req as any).baseUserId ?? (req as any).userId}`,
+    message: { error: 'Você já baixou seus dados algumas vezes agora. Tente de novo daqui a uma hora.' },
+})
+
 export const authRateLimit = rateLimit({
     windowMs: AUTH_RATE_LIMIT_WINDOW_MS,
     limit: AUTH_RATE_LIMIT_MAX,

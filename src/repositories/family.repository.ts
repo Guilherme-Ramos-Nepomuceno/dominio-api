@@ -82,6 +82,12 @@ export class FamilyRepository implements IFamilyRepository {
         return prisma.familyInvite.update({ where: { id }, data })
     }
 
+    async leaveFamily(userId: string) {
+        return prisma.$transaction((tx) => leaveFamilyInTx(tx, userId), {
+            isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        })
+    }
+
     // Aceite atômico: queima o convite, confere a vaga e entra na família numa
     // transação serializável. Sem isso, dois aceites simultâneos (o mesmo
     // convite, ou a mesma pessoa em dois convites) passavam pelas checagens

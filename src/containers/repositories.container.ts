@@ -2,6 +2,7 @@ import { container } from 'tsyringe'
 import { TOKENS } from './constants'
 
 import { UserRepository } from '../repositories/user.repository'
+import { DataExportRepository } from '../repositories/data-export.repository'
 import { CardRepository } from '../repositories/card.repository'
 import { CategoryRepository } from '../repositories/category.repository'
 import { TransactionRepository } from '../repositories/transaction.repository'
@@ -22,6 +23,7 @@ import { PushRepository } from '../repositories/push.repository'
 import { CategoryRuleRepository, PluggyCategoryMapRepository } from '../repositories/category-rule.repository'
 
 container.registerSingleton(TOKENS.UserRepository, UserRepository)
+container.registerSingleton(TOKENS.DataExportRepository, DataExportRepository)
 container.registerSingleton(TOKENS.CardRepository, CardRepository)
 container.registerSingleton(TOKENS.CategoryRepository, CategoryRepository)
 container.registerSingleton(TOKENS.TransactionRepository, TransactionRepository)

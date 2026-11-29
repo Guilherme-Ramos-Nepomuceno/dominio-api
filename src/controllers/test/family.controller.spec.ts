@@ -4,6 +4,7 @@ import {
     CreateInviteController,
     AcceptInviteController,
     CreateCoupleAccountController,
+    LeaveFamilyController,
 } from '../family.controller'
 import { IFamilyUseCase } from '../../types/usecases/family.usecase'
 import { HttpRequest } from '../../presentation/protocols'
@@ -18,6 +19,7 @@ describe('Family Controllers', () => {
             acceptInvite: vi.fn(),
             createCoupleAccount: vi.fn(),
             listFamily: vi.fn(),
+            leaveFamily: vi.fn(),
         } as unknown as Mocked<IFamilyUseCase>
     })
 
@@ -96,6 +98,27 @@ describe('Family Controllers', () => {
             const response = await sut.handle({ userId: 'user-1' })
 
             expect(response.statusCode).toBe(409)
+        })
+    })
+
+    describe('LeaveFamilyController', () => {
+        it('tira do casal quem fez login, mesmo com a conta do casal ativa', async () => {
+            const sut = new LeaveFamilyController(mockFamilyService)
+            mockFamilyService.leaveFamily.mockResolvedValueOnce(undefined)
+
+            const response = await sut.handle({ userId: 'couple-1', baseUserId: 'user-1' } as HttpRequest)
+
+            expect(response.statusCode).toBe(204)
+            expect(mockFamilyService.leaveFamily).toHaveBeenCalledWith('user-1')
+        })
+
+        it('devolve o erro do serviço', async () => {
+            const sut = new LeaveFamilyController(mockFamilyService)
+            mockFamilyService.leaveFamily.mockRejectedValueOnce(new AppError('Você ainda não faz parte de uma família', 400))
+
+            const response = await sut.handle({ userId: 'user-1', baseUserId: 'user-1' } as HttpRequest)
+
+            expect(response.statusCode).toBe(400)
         })
     })
 })

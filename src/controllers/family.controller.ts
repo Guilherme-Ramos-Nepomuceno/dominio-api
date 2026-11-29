@@ -1,7 +1,7 @@
 import { injectable, inject } from 'tsyringe'
 import { IFamilyUseCase } from '../types/usecases/family.usecase'
 import { TOKENS } from '../containers/constants'
-import { Controller, HttpRequest, HttpResponse, ok, created, serverError } from '../presentation/protocols'
+import { Controller, HttpRequest, HttpResponse, ok, created, noContent, serverError } from '../presentation/protocols'
 import { AppError } from '../errors/AppError'
 import { ValidationException } from '../types/validation-exception'
 import { updateFamilySettingsSchema, createSettlementSchema, monthParamSchema } from '../validators/family.validator'
@@ -139,6 +139,25 @@ export class CreateCoupleSettlementController implements Controller {
             return created(result)
         } catch (error: any) {
             if (error instanceof ValidationException) throw error
+            if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }
+            return serverError(error)
+        }
+    }
+}
+
+// Sempre quem fez login: a conta do casal ativa no header não sai do casal.
+@injectable()
+export class LeaveFamilyController implements Controller {
+    constructor(
+        @inject(TOKENS.FamilyService)
+        private familyService: IFamilyUseCase
+    ) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            await this.familyService.leaveFamily(request.baseUserId ?? request.userId!)
+            return noContent()
+        } catch (error: any) {
             if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }
             return serverError(error)
         }

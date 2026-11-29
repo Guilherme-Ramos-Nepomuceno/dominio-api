@@ -62,6 +62,7 @@ describe('FamilyService', () => {
             findInviteByToken: vi.fn(),
             updateInvite: vi.fn(),
             joinFamilyByInvite: vi.fn().mockResolvedValue('OK'),
+            leaveFamily: vi.fn().mockResolvedValue('OK'),
         }
 
         mockUserRepository = {
@@ -292,6 +293,30 @@ describe('FamilyService', () => {
             expect(result.family?.id).toBe('family-1')
             expect(result.members).toHaveLength(2)
             expect(result.pendingInvite).toEqual({ expiresAt: future })
+        })
+    })
+
+    describe('leaveFamily', () => {
+        it('sai da família de quem fez login', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce(makeUser({ familyId: 'family-1' }))
+
+            await sut.leaveFamily('user-1')
+
+            expect(mockFamilyRepository.leaveFamily).toHaveBeenCalledWith('user-1')
+        })
+
+        it('a conta do casal não sai do casal', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce(makeUser({ accountType: 'COUPLE', familyId: 'family-1' }))
+
+            await expect(sut.leaveFamily('couple-1')).rejects.toThrow(new AppError('Só os membros podem sair do casal', 403))
+            expect(mockFamilyRepository.leaveFamily).not.toHaveBeenCalled()
+        })
+
+        it('quem não está em família recebe 400', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce(makeUser())
+            mockFamilyRepository.leaveFamily.mockResolvedValueOnce('NOT_IN_FAMILY')
+
+            await expect(sut.leaveFamily('user-1')).rejects.toThrow(new AppError('Você ainda não faz parte de uma família', 400))
         })
     })
 

@@ -18,4 +18,6 @@ export interface IFamilyRepository {
     findInviteByToken(token: string): Promise<FamilyInvite | null>
     updateInvite(id: string, data: Prisma.FamilyInviteUpdateInput): Promise<FamilyInvite>
     joinFamilyByInvite(inviteId: string, familyId: string, userId: string): Promise<JoinFamilyResult>
+    // Sai da família; o último membro leva a conta do casal junto (ver leaveFamilyInTx).
+    leaveFamily(userId: string): Promise<'OK' | 'NOT_IN_FAMILY'>
 }

@@ -1,6 +1,7 @@
 export const TOKENS = {
     // Repositories
     UserRepository: 'UserRepository',
+    DataExportRepository: 'DataExportRepository',
     CardRepository: 'CardRepository',
     CategoryRepository: 'CategoryRepository',
     TransactionRepository: 'TransactionRepository',
@@ -24,6 +25,7 @@ export const TOKENS = {
     // Services
     AuthService: 'AuthService',
     UserService: 'UserService',
+    DataExportService: 'DataExportService',
     CardService: 'CardService',
     CategoryService: 'CategoryService',
     TransactionService: 'TransactionService',
@@ -63,6 +65,7 @@ export const TOKENS = {
     GetProfileController: 'GetProfileController',
     UpdateProfileController: 'UpdateProfileController',
     DeleteAccountController: 'DeleteAccountController',
+    ExportDataController: 'ExportDataController',
 
     // Controllers - Card
     ListCardsController: 'ListCardsController',
@@ -193,6 +196,7 @@ export const TOKENS = {
     CreateInviteController: 'CreateInviteController',
     AcceptInviteController: 'AcceptInviteController',
     CreateCoupleAccountController: 'CreateCoupleAccountController',
+    LeaveFamilyController: 'LeaveFamilyController',
     UpdateFamilySettingsController: 'UpdateFamilySettingsController',
     ListCoupleSettlementsController: 'ListCoupleSettlementsController',
     CreateCoupleSettlementController: 'CreateCoupleSettlementController',

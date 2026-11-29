@@ -71,6 +71,7 @@ export const TOKENS = {
     DeleteAccountController: 'DeleteAccountController',
     ExportDataController: 'ExportDataController',
     AcceptTermsController: 'AcceptTermsController',
+    RegisterBankDirectInterestController: 'RegisterBankDirectInterestController',
     LogoutAllController: 'LogoutAllController',
     StartDemoController: 'StartDemoController',
 

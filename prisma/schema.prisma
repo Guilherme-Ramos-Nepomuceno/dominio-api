@@ -101,6 +101,10 @@ model User {
   // apagada pela faxina depois de 24 h. Pluggy, push, convite e troca de dados
   // da conta ficam bloqueados; eventos de uso não são gravados.
   isDemo          Boolean   @default(false)
+  // Pediu para ser avisado da conexão direta com o banco pelo próprio Domínio
+  // (PRD-002, 5.10). Sinal de demanda durável (os eventos somem em 12 meses).
+  bankDirectInterestAt DateTime?
+
   // SaaS Settings
   settings Setting?
 

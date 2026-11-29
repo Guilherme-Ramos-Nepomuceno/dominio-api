@@ -91,3 +91,21 @@ export class AcceptTermsController implements Controller {
     }
 }
 
+// "Me avise quando chegar" da conexão direta (PRD-002, 5.10): sempre de quem
+// fez login, mesmo com a conta do casal ativa.
+@injectable()
+export class RegisterBankDirectInterestController implements Controller {
+    constructor(
+        @inject(TOKENS.UserService)
+        private userService: IUserUseCase
+    ) { }
+
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            return ok(await this.userService.registerBankDirectInterest(request.baseUserId ?? request.userId!))
+        } catch (error: any) {
+            if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }
+            return serverError(error)
+        }
+    }
+}

@@ -10,7 +10,7 @@ export class DataExportRepository implements IDataExportRepository {
     async collect(userId: string): Promise<RawAccountData | null> {
         const user = await prisma.user.findUnique({
             where: { id: userId },
-            select: { id: true, name: true, email: true, accountType: true, familyId: true, createdAt: true, updatedAt: true },
+            select: { id: true, name: true, email: true, accountType: true, familyId: true, createdAt: true, updatedAt: true, bankDirectInterestAt: true },
         })
         if (!user) return null
 

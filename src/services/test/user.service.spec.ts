@@ -21,6 +21,7 @@ const mockUser: User = {
     termsAcceptedAt: null,
     tokenVersion: 0,
     isDemo: false,
+    bankDirectInterestAt: null,
 }
 
 describe('UserService', () => {
@@ -60,6 +61,7 @@ describe('UserService', () => {
                 createdAt: mockUser.createdAt,
                 termsVersion: null,
                 isDemo: false,
+                bankDirectInterestAt: null,
             })
             expect(mockUserRepository.findById).toHaveBeenCalledWith('user-id')
         })
@@ -130,6 +132,28 @@ describe('UserService', () => {
         it('recusa aceitar uma versão que não é a vigente', async () => {
             await expect(sut.acceptTerms('user-id', '2000-01-01')).rejects.toMatchObject({ statusCode: 409 })
             expect(mockUserRepository.update).not.toHaveBeenCalled()
+        })
+    })
+
+    describe('registerBankDirectInterest', () => {
+        it('grava a data do pedido na primeira vez', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce(mockUser)
+            mockUserRepository.findById.mockResolvedValueOnce({ ...mockUser, bankDirectInterestAt: mockDate })
+
+            const response = await sut.registerBankDirectInterest('user-id')
+
+            expect(mockUserRepository.update).toHaveBeenCalledWith('user-id', { bankDirectInterestAt: expect.any(Date) })
+            expect(response.bankDirectInterestAt).toEqual(mockDate)
+        })
+
+        it('pedir de novo não troca a data do primeiro pedido', async () => {
+            const asked = new Date('2026-11-01T00:00:00Z')
+            mockUserRepository.findById.mockResolvedValue({ ...mockUser, bankDirectInterestAt: asked })
+
+            const response = await sut.registerBankDirectInterest('user-id')
+
+            expect(mockUserRepository.update).not.toHaveBeenCalled()
+            expect(response.bankDirectInterestAt).toEqual(asked)
         })
     })
 

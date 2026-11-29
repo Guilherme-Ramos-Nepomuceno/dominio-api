@@ -45,6 +45,7 @@ export class DataExportService implements IDataExportUseCase {
                 tipo: data.user.accountType,
                 criadaEm: data.user.createdAt,
                 atualizadaEm: data.user.updatedAt,
+                pediuAvisoDaConexaoDiretaEm: data.user.bankDirectInterestAt,
             },
             configuracoes: data.settings,
             cartoesEContas: data.cards,

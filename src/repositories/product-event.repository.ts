@@ -252,12 +252,13 @@ export class ProductEventRepository implements IProductEventRepository {
                    LEFT JOIN closed cl ON cl."userId" = pe.id
                    LEFT JOIN couple_closed cc ON cc."familyId" = pe."familyId"
                   WHERE COALESCE(cl.n, 0) >= 2 OR COALESCE(cc.n, 0) >= 2) AS closed_second_month,
-                (SELECT COUNT(DISTINCT e."userId") FROM "ProductEvent" e JOIN people pe ON pe.id = e."userId"
-                  WHERE e.name = 'bank_direct_interest') AS bank_direct_interest,
+                (SELECT COUNT(*) FROM "User" u JOIN people pe ON pe.id = u.id
+                  WHERE u."bankDirectInterestAt" IS NOT NULL) AS bank_direct_interest,
                 (SELECT COUNT(DISTINCT e."userId") FROM "ProductEvent" e JOIN people pe ON pe.id = e."userId"
                   WHERE e.name = 'demo_converted') AS demo_converted`
         return {
             closedSecondMonth: Number(row?.closed_second_month ?? 0),
+            bankDirectInterest: Number(row?.bank_direct_interest ?? 0),
             demoConverted: Number(row?.demo_converted ?? 0),
         }
     }

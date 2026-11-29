@@ -2,7 +2,7 @@ import { container } from 'tsyringe'
 import { TOKENS } from './constants'
 
 import { RegisterController, LoginController, LogoutAllController } from '../controllers/auth.controller'
-import { GetProfileController, UpdateProfileController, DeleteAccountController, AcceptTermsController } from '../controllers/user.controller'
+import { GetProfileController, UpdateProfileController, DeleteAccountController, AcceptTermsController, RegisterBankDirectInterestController } from '../controllers/user.controller'
 import { ExportDataController } from '../controllers/data-export.controller'
 import { StartDemoController } from '../controllers/demo.controller'
 import { ListCardsController, GetCardController, CreateCardController, UpdateCardController, DeleteCardController, MergeCardController } from '../controllers/card.controller'
@@ -95,6 +95,7 @@ container.register(TOKENS.UpdateProfileController, { useClass: UpdateProfileCont
 container.register(TOKENS.DeleteAccountController, { useClass: DeleteAccountController })
 container.register(TOKENS.ExportDataController, { useClass: ExportDataController })
 container.register(TOKENS.AcceptTermsController, { useClass: AcceptTermsController })
+container.register(TOKENS.RegisterBankDirectInterestController, { useClass: RegisterBankDirectInterestController })
 container.register(TOKENS.LogoutAllController, { useClass: LogoutAllController })
 container.register(TOKENS.StartDemoController, { useClass: StartDemoController })
 

@@ -27,6 +27,7 @@ export class UserService implements IUserUseCase {
             createdAt: user.createdAt,
             termsVersion: user.termsVersion ?? null,
             isDemo: user.isDemo,
+            bankDirectInterestAt: user.bankDirectInterestAt ?? null,
         }
     }
 
@@ -49,6 +50,7 @@ export class UserService implements IUserUseCase {
             createdAt: updated.createdAt,
             termsVersion: updated.termsVersion ?? null,
             isDemo: updated.isDemo,
+            bankDirectInterestAt: updated.bankDirectInterestAt ?? null,
         }
     }
 
@@ -66,7 +68,17 @@ export class UserService implements IUserUseCase {
             createdAt: updated.createdAt,
             termsVersion: updated.termsVersion ?? null,
             isDemo: updated.isDemo,
+            bankDirectInterestAt: updated.bankDirectInterestAt ?? null,
         }
+    }
+
+    async registerBankDirectInterest(userId: string): Promise<UserProfileResponse> {
+        const user = await this.userRepository.findById(userId)
+        if (!user) throw new AppError('Usuário não encontrado', 404)
+        if (user.bankDirectInterestAt) return this.getProfile(userId)
+
+        await this.userRepository.update(userId, { bankDirectInterestAt: new Date() })
+        return this.getProfile(userId)
     }
 
     // `userId` é sempre quem fez login (baseUserId), nunca a conta ativa: a

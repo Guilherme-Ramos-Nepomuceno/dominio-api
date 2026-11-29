@@ -47,6 +47,7 @@ const updateProfileController = container.resolve(TOKENS.UpdateProfileController
 const deleteAccountController = container.resolve(TOKENS.DeleteAccountController) as Controller
 const exportDataController = container.resolve(TOKENS.ExportDataController) as Controller
 const acceptTermsController = container.resolve(TOKENS.AcceptTermsController) as Controller
+const registerBankDirectInterestController = container.resolve(TOKENS.RegisterBankDirectInterestController) as Controller
 const logoutAllController = container.resolve(TOKENS.LogoutAllController) as Controller
 
 routes.get('/users/me', auth, route(getProfileController))
@@ -54,6 +55,7 @@ routes.put('/users/me', auth, noDemo, route(updateProfileController))
 routes.delete('/users/me', auth, noDemo, route(deleteAccountController))
 routes.get('/users/me/export', auth, exportRateLimit, route(exportDataController))
 routes.post('/users/me/terms', auth, route(acceptTermsController))
+routes.post('/users/me/bank-direct-interest', auth, noDemo, route(registerBankDirectInterestController))
 routes.post('/auth/logout-all', auth, route(logoutAllController))
 
 // Card

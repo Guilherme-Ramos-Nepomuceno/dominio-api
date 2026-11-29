@@ -47,6 +47,7 @@ export interface AdminOverviewDTO {
     // atingida já basta (`reached`).
     demand: {
         closedSecondMonth: DemandSignalDTO
+        bankDirectInterest: DemandSignalDTO
         demoConverted: DemandSignalDTO
         reached: boolean
     }

@@ -1,7 +1,7 @@
 // Tudo o que a conta tem, como saiu do banco (ver DataExportRepository). Os
 // campos sensíveis já vêm de fora pelos `select` do repositório.
 export interface RawAccountData {
-    user: { id: string; name: string | null; email: string; accountType: string; familyId: string | null; createdAt: Date; updatedAt: Date }
+    user: { id: string; name: string | null; email: string; accountType: string; familyId: string | null; createdAt: Date; updatedAt: Date; bankDirectInterestAt: Date | null }
     settings: unknown
     cards: unknown[]
     categories: unknown[]

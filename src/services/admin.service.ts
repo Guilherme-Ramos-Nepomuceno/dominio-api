@@ -21,6 +21,10 @@ const ACTION_EVENTS = [
     'push_enabled',
 ]
 
+// Metas do sinal de demanda (PRD-002, seção 8, decidido em 2026-11-29): a
+// primeira atingida abre a conversa sobre cobrança.
+export const DEMAND_TARGETS = { closedSecondMonth: 30, bankDirectInterest: 50 } as const
+
 // Meia-noite de hoje em Brasília (UTC-3 fixo), em UTC.
 function startOfTodayBRT(now: Date): Date {
     const local = new Date(now.getTime() - BRT_OFFSET_MS)
@@ -187,9 +191,11 @@ export class AdminService implements IAdminUseCase {
             generatedAt: now.toISOString(),
             demand: {
                 closedSecondMonth: { value: demand.closedSecondMonth, target: DEMAND_TARGETS.closedSecondMonth },
+                bankDirectInterest: { value: demand.bankDirectInterest, target: DEMAND_TARGETS.bankDirectInterest },
                 demoConverted: { value: demand.demoConverted, target: null },
                 reached:
                     demand.closedSecondMonth >= DEMAND_TARGETS.closedSecondMonth ||
+                    demand.bankDirectInterest >= DEMAND_TARGETS.bankDirectInterest,
             },
             people: {
                 total: people.length,

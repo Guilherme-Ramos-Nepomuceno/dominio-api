@@ -140,7 +140,7 @@ export class AdminService implements IAdminUseCase {
         const d14 = new Date(now.getTime() - 14 * DAY_MS)
         const d30 = new Date(now.getTime() - 30 * DAY_MS)
 
-        const [people, activeToday, active7d, activePrev7d, active30d, weeklyActive, newUsers, guideRows, screens, actions] = await Promise.all([
+        const [people, activeToday, active7d, activePrev7d, active30d, weeklyActive, newUsers, guideRows, screens, actions, demand] = await Promise.all([
             this.productEventRepository.peopleActivity(now),
             this.productEventRepository.distinctActiveSince(startOfTodayBRT(now)),
             this.productEventRepository.distinctActiveSince(d7),
@@ -151,6 +151,7 @@ export class AdminService implements IAdminUseCase {
             this.productEventRepository.guideEvents(),
             this.productEventRepository.screenViews(d30),
             this.productEventRepository.actionCounts(d30, ACTION_EVENTS),
+            this.productEventRepository.demandSignals(env.ADMIN_EMAILS),
         ])
 
         const activeByWeek = new Map(weeklyActive.map((w) => [w.week, w.count]))
@@ -184,6 +185,11 @@ export class AdminService implements IAdminUseCase {
 
         return {
             generatedAt: now.toISOString(),
+            demand: {
+                closedSecondMonth: { value: demand.closedSecondMonth, target: DEMAND_TARGETS.closedSecondMonth },
+                reached:
+                    demand.closedSecondMonth >= DEMAND_TARGETS.closedSecondMonth,
+            },
             people: {
                 total: people.length,
                 activeToday,

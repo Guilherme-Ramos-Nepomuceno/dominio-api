@@ -35,8 +35,20 @@ export interface AdminEventDTO {
     createdAt: string
 }
 
+export interface DemandSignalDTO {
+    value: number
+    // Meta que abre a conversa sobre cobrança (null = só acompanhar).
+    target: number | null
+}
+
 export interface AdminOverviewDTO {
     generatedAt: string
+    // PRD-002, 3.1: o que decide abrir o PRD de cobrança. Qualquer meta
+    // atingida já basta (`reached`).
+    demand: {
+        closedSecondMonth: DemandSignalDTO
+        reached: boolean
+    }
     people: {
         total: number
         activeToday: number

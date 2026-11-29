@@ -220,4 +220,34 @@ export class ProductEventRepository implements IProductEventRepository {
             GROUP BY 1, 2`
         return rows.map((r) => ({ name: r.name, source: r.source, count: Number(r.count), users: Number(r.users) }))
     }
+
+    // Sinais de demanda (PRD-002, 3.1). Conta PESSOAS (contas pessoais), fora
+    // os e-mails de admin: o autor usando o próprio app não é demanda.
+    async demandSignals(excludeEmails: string[]) {
+        const emails = excludeEmails.length > 0 ? excludeEmails : ['']
+        const [row] = await prisma.$queryRaw<Array<{ closed_second_month: bigint; bank_direct_interest: bigint }>>`
+            WITH people AS (
+                SELECT u.id, u."familyId" FROM "User" u
+                WHERE u."accountType" = 'PERSONAL' AND u.email <> ALL(${emails}::text[])
+            ),
+            closed AS (
+                SELECT p."userId", COUNT(*) AS n FROM "MonthPlan" p WHERE p.status = 'CLOSED' GROUP BY p."userId"
+            ),
+            couple_closed AS (
+                SELECT c."familyId", COUNT(*) AS n
+                FROM "MonthPlan" p JOIN "User" c ON c.id = p."userId"
+                WHERE p.status = 'CLOSED' AND c."accountType" = 'COUPLE'
+                GROUP BY c."familyId"
+            )
+            SELECT
+                (SELECT COUNT(*) FROM people pe
+                   LEFT JOIN closed cl ON cl."userId" = pe.id
+                   LEFT JOIN couple_closed cc ON cc."familyId" = pe."familyId"
+                  WHERE COALESCE(cl.n, 0) >= 2 OR COALESCE(cc.n, 0) >= 2) AS closed_second_month,
+                (SELECT COUNT(DISTINCT e."userId") FROM "ProductEvent" e JOIN people pe ON pe.id = e."userId"
+                  WHERE e.name = 'bank_direct_interest') AS bank_direct_interest`
+        return {
+            closedSecondMonth: Number(row?.closed_second_month ?? 0),
+        }
+    }
 }

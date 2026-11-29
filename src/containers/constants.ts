@@ -2,6 +2,7 @@ export const TOKENS = {
     // Repositories
     UserRepository: 'UserRepository',
     DataExportRepository: 'DataExportRepository',
+    RetentionRepository: 'RetentionRepository',
     CardRepository: 'CardRepository',
     CategoryRepository: 'CategoryRepository',
     TransactionRepository: 'TransactionRepository',
@@ -26,6 +27,7 @@ export const TOKENS = {
     AuthService: 'AuthService',
     UserService: 'UserService',
     DataExportService: 'DataExportService',
+    RetentionService: 'RetentionService',
     CardService: 'CardService',
     CategoryService: 'CategoryService',
     TransactionService: 'TransactionService',

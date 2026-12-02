@@ -8,3 +8,4 @@ process.env.PORT = '3333'
 // nenhuma chave real (nenhum teste criptografa/descriptografa credencial de
 // verdade contra um banco de verdade).
 process.env.PLUGGY_CREDENTIALS_ENCRYPTION_KEY = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+process.env.AI_KEYS_ENCRYPTION_KEY = 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA='

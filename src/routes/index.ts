@@ -4,7 +4,8 @@ import { container } from '../containers'
 import { TOKENS } from '../containers/constants'
 import { expressRouteAdapter } from '../adapters/express-route.adapter'
 import { expressMiddlewareAdapter } from '../adapters/express-middleware.adapter'
-import { authRateLimit, demoRateLimit, exportRateLimit } from '../middlewares/rate-limit.middleware'
+import { expressSseAdapter, SseController } from '../adapters/express-sse.adapter'
+import { authRateLimit, demoRateLimit, exportRateLimit, assistantRateLimit, assistantKeyRateLimit } from '../middlewares/rate-limit.middleware'
 import { noDemo } from '../middlewares/no-demo.middleware'
 import { Controller } from '../presentation/protocols'
 
@@ -414,5 +415,46 @@ const setPluggyCategoryMapController = container.resolve(TOKENS.SetPluggyCategor
 
 routes.get('/pluggy/category-map', auth, route(getPluggyCategoryMapController))
 routes.put('/pluggy/category-map/:pluggyCategory', auth, noDemo, route(setPluggyCategoryMapController))
+
+// Assistente com IA (chave da própria pessoa). A chave é de quem fez login; as
+// conversas e propostas são da conta ativa. Fora do demo: precisa de chave real.
+const getAssistantStatusController = container.resolve(TOKENS.GetAssistantStatusController) as Controller
+const listAssistantModelsController = container.resolve(TOKENS.ListAssistantModelsController) as Controller
+const saveAssistantConnectionController = container.resolve(TOKENS.SaveAssistantConnectionController) as Controller
+const deleteAssistantConnectionController = container.resolve(TOKENS.DeleteAssistantConnectionController) as Controller
+const listAssistantConversationsController = container.resolve(TOKENS.ListAssistantConversationsController) as Controller
+const getAssistantConversationController = container.resolve(TOKENS.GetAssistantConversationController) as Controller
+const deleteAssistantConversationController = container.resolve(TOKENS.DeleteAssistantConversationController) as Controller
+const assistantChatController = container.resolve(TOKENS.AssistantChatController) as SseController
+const confirmAssistantActionController = container.resolve(TOKENS.ConfirmAssistantActionController) as Controller
+const rejectAssistantActionController = container.resolve(TOKENS.RejectAssistantActionController) as Controller
+
+routes.get('/assistant/connection', auth, route(getAssistantStatusController))
+routes.post('/assistant/models', auth, noDemo, assistantKeyRateLimit, route(listAssistantModelsController))
+routes.put('/assistant/connection', auth, noDemo, assistantKeyRateLimit, route(saveAssistantConnectionController))
+routes.delete('/assistant/connection', auth, route(deleteAssistantConnectionController))
+routes.get('/assistant/conversations', auth, route(listAssistantConversationsController))
+routes.get('/assistant/conversations/:id', auth, route(getAssistantConversationController))
+routes.delete('/assistant/conversations/:id', auth, route(deleteAssistantConversationController))
+routes.post('/assistant/chat', auth, noDemo, assistantRateLimit, expressSseAdapter(assistantChatController))
+routes.post('/assistant/actions/:id/confirm', auth, noDemo, route(confirmAssistantActionController))
+routes.post('/assistant/actions/:id/reject', auth, route(rejectAssistantActionController))
+
+// Conectar outras IAs (MCP): acessos ativos, token pessoal e a tela de
+// aprovação do OAuth. O servidor MCP e os endpoints OAuth em si ficam em
+// src/mcp/router.ts.
+const getMcpAccessController = container.resolve(TOKENS.GetMcpAccessController) as Controller
+const createMcpTokenController = container.resolve(TOKENS.CreateMcpTokenController) as Controller
+const revokeMcpTokenController = container.resolve(TOKENS.RevokeMcpTokenController) as Controller
+const getMcpAuthRequestController = container.resolve(TOKENS.GetMcpAuthRequestController) as Controller
+const approveMcpAuthRequestController = container.resolve(TOKENS.ApproveMcpAuthRequestController) as Controller
+const denyMcpAuthRequestController = container.resolve(TOKENS.DenyMcpAuthRequestController) as Controller
+
+routes.get('/mcp-access', auth, route(getMcpAccessController))
+routes.post('/mcp-access/tokens', auth, noDemo, route(createMcpTokenController))
+routes.delete('/mcp-access/tokens/:id', auth, route(revokeMcpTokenController))
+routes.get('/mcp-access/requests/:id', auth, route(getMcpAuthRequestController))
+routes.post('/mcp-access/requests/:id/approve', auth, noDemo, route(approveMcpAuthRequestController))
+routes.post('/mcp-access/requests/:id/deny', auth, route(denyMcpAuthRequestController))
 
 export { routes }

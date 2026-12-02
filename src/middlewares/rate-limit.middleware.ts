@@ -48,3 +48,29 @@ export const authRateLimit = rateLimit({
     keyGenerator: authRateLimitKey,
     message: { error: 'Muitas tentativas. Tente novamente em alguns minutos.' },
 })
+
+// Assistente: cada mensagem gasta tokens da chave da pessoa e segura uma
+// conexão aberta. 30 mensagens a cada 10 minutos por pessoa é folgado para
+// conversar e corta loop de script. Sempre depois de `auth`.
+export const ASSISTANT_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000
+export const ASSISTANT_RATE_LIMIT_MAX = 30
+
+export const assistantRateLimit = rateLimit({
+    windowMs: ASSISTANT_RATE_LIMIT_WINDOW_MS,
+    limit: ASSISTANT_RATE_LIMIT_MAX,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    keyGenerator: (req: Request) => `assistant:${(req as any).baseUserId ?? (req as any).userId}`,
+    message: { error: 'Muitas mensagens seguidas. Espere alguns minutos e tente de novo.' },
+})
+
+// Conferir chave e listar modelos chama o provedor: 20 por hora por pessoa.
+export const assistantKeyRateLimit = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 20,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    keyGenerator: (req: Request) => `assistant-key:${(req as any).baseUserId ?? (req as any).userId}`,
+    message: { error: 'Muitas tentativas com a chave. Tente de novo daqui a pouco.' },
+})
+

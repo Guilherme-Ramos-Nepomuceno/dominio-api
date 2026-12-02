@@ -92,15 +92,15 @@ model User {
   // LGPD (PRD-002, 5.3): versão dos Termos/Política que a pessoa aceitou e
   // quando. Nulo = nunca aceitou (conta de antes do aceite): o app pede o
   // aceite antes de seguir. A versão atual fica em src/config/terms.ts.
-  termsVersion    String?
-  termsAcceptedAt DateTime?
+  termsVersion         String?
+  termsAcceptedAt      DateTime?
   // Sessão revogável (PRD-002, 5.7): vai no JWT (`tv`). Subir este número
   // derruba todos os tokens já emitidos ("Sair de todos os aparelhos").
-  tokenVersion    Int       @default(0)
+  tokenVersion         Int       @default(0)
   // Conta do modo demo (PRD-002, 5.9): fictícia, criada por POST /auth/demo e
   // apagada pela faxina depois de 24 h. Pluggy, push, convite e troca de dados
   // da conta ficam bloqueados; eventos de uso não são gravados.
-  isDemo          Boolean   @default(false)
+  isDemo               Boolean   @default(false)
   // Pediu para ser avisado da conexão direta com o banco pelo próprio Domínio
   // (PRD-002, 5.10). Sinal de demanda durável (os eventos somem em 12 meses).
   bankDirectInterestAt DateTime?
@@ -133,6 +133,11 @@ model User {
   pluggyCategoryMap         PluggyCategoryMap[]
   weekLeftoverSaves         WeekLeftoverSave[]
   pluggyIgnoredTransactions PluggyIgnoredTransaction[]
+  aiConnection              AiConnection?
+  assistantConversations    AssistantConversation[]    @relation("AssistantConversationOwner")
+  assistantAccountChats     AssistantConversation[]    @relation("AssistantConversationAccount")
+  mcpTokens                 McpToken[]                 @relation("McpTokenOwner")
+  mcpAccountTokens          McpToken[]                 @relation("McpTokenAccount")
 
   @@index([email])
   @@index([familyId])
@@ -1051,4 +1056,159 @@ model SavingsAdjustment {
   dismissedAt DateTime?
 
   @@index([userId, dismissedAt])
+}
+
+// --- ASSISTENTE (chat com IA, chave da própria pessoa) ---
+
+enum AiProvider {
+  ANTHROPIC
+  OPENAI
+  OPENROUTER
+  GOOGLE
+}
+
+// Chave de API da IA que a pessoa paga. Uma por pessoa (quem fez login, não a
+// conta do casal). A chave fica criptografada (AES-256-GCM, ver
+// src/config/crypto.ts) e nunca volta para o app: só os 4 últimos caracteres.
+model AiConnection {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  provider         AiProvider
+  model            String
+  apiKeyCiphertext String
+  keyHint          String
+  // Aceite de que os dados da conta ativa vão para o provedor escolhido.
+  dataConsentAt    DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Uma conversa com o assistente. O histórico (`messages`) fica no formato do
+// próprio provedor e só cresce (append-only): o Claude recusa histórico
+// editado com blocos de raciocínio. Por isso provedor, modelo e
+// `systemPrompt` ficam fixos na conversa; trocar de modelo abre outra.
+// `transcript` é o que a tela mostra (texto, tools usadas, ações).
+model AssistantConversation {
+  id String @id @default(cuid())
+
+  // Quem conversa (login) e em qual conta (pessoal ou do casal).
+  ownerId   String
+  owner     User   @relation("AssistantConversationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  accountId String
+  account   User   @relation("AssistantConversationAccount", fields: [accountId], references: [id], onDelete: Cascade)
+
+  provider     AiProvider
+  model        String
+  systemPrompt String     @db.Text
+  messages     Json
+  transcript   Json
+  title        String?
+  // Trava otimista: duas mensagens ao mesmo tempo não embaralham o histórico.
+  version      Int        @default(0)
+
+  actions AssistantAction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([ownerId, accountId, updatedAt])
+}
+
+enum AssistantActionStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+  FAILED
+}
+
+// Algo que o assistente quer mudar no app (criar lançamento, classificar...).
+// Nada muda sem a pessoa tocar em "Confirmar".
+model AssistantAction {
+  id             String                @id @default(cuid())
+  conversationId String
+  conversation   AssistantConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  toolName String
+  input    Json
+  summary  String
+  status   AssistantActionStatus @default(PENDING)
+  result   Json?
+  error    String?
+
+  createdAt  DateTime  @default(now())
+  resolvedAt DateTime?
+
+  @@index([conversationId, status])
+}
+
+// --- MCP (o Domínio dentro do Claude, ChatGPT e outros clientes) ---
+
+// Cliente OAuth que se registrou sozinho (RFC 7591), ex: o conector do Claude.
+model McpOAuthClient {
+  id       String @id
+  // OAuthClientInformationFull como veio do registro.
+  metadata Json
+
+  createdAt DateTime @default(now())
+}
+
+// Pedido de autorização esperando a pessoa aprovar na tela do app. Depois de
+// aprovado vira um código de uso único (guardado só o hash) com validade curta.
+model McpAuthRequest {
+  id            String   @id @default(cuid())
+  clientId      String
+  redirectUri   String
+  codeChallenge String
+  state         String?
+  scopes        String[]
+  resource      String?
+  expiresAt     DateTime
+
+  // Preenchidos quando a pessoa aprova.
+  approvedById  String?
+  accountId     String?
+  grantedScopes String[]
+  codeHash      String?   @unique
+  approvedAt    DateTime?
+  usedAt        DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+enum McpTokenKind {
+  // Criado na tela de configurações, para colar no Claude Code, Cursor etc.
+  PERSONAL
+  // Emitido pelo fluxo OAuth (conector do claude.ai, ChatGPT...).
+  OAUTH
+}
+
+// Acesso de um cliente MCP a uma conta. Só o hash dos tokens fica no banco.
+model McpToken {
+  id        String       @id @default(cuid())
+  ownerId   String
+  owner     User         @relation("McpTokenOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  accountId String
+  account   User         @relation("McpTokenAccount", fields: [accountId], references: [id], onDelete: Cascade)
+  kind      McpTokenKind
+  name      String
+  clientId  String?
+  scopes    String[]
+
+  accessTokenHash   String    @unique
+  accessExpiresAt   DateTime?
+  refreshTokenHash  String?   @unique
+  refreshExpiresAt  DateTime?
+  // "Sair de todos os aparelhos" (User.tokenVersion) derruba os acessos também.
+  ownerTokenVersion Int
+
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([ownerId, revokedAt])
 }

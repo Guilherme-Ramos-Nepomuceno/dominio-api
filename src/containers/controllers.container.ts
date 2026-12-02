@@ -86,6 +86,28 @@ import {
 } from '../controllers/pluggy.controller'
 
 // Auth
+import {
+    GetAssistantStatusController,
+    ListAssistantModelsController,
+    SaveAssistantConnectionController,
+    DeleteAssistantConnectionController,
+    ListAssistantConversationsController,
+    GetAssistantConversationController,
+    DeleteAssistantConversationController,
+    AssistantChatController,
+    ConfirmAssistantActionController,
+    RejectAssistantActionController,
+} from '../controllers/assistant.controller'
+
+import {
+    GetMcpAccessController,
+    CreateMcpTokenController,
+    RevokeMcpTokenController,
+    GetMcpAuthRequestController,
+    ApproveMcpAuthRequestController,
+    DenyMcpAuthRequestController,
+} from '../controllers/mcp-access.controller'
+
 container.register(TOKENS.RegisterController, { useClass: RegisterController })
 container.register(TOKENS.LoginController, { useClass: LoginController })
 
@@ -268,3 +290,23 @@ container.register(TOKENS.DismissSavingsAdjustmentController, { useClass: Dismis
 container.register(TOKENS.AddSavingsSourceController, { useClass: AddSavingsSourceController })
 container.register(TOKENS.UpdateSavingsSourceController, { useClass: UpdateSavingsSourceController })
 container.register(TOKENS.DeleteSavingsSourceController, { useClass: DeleteSavingsSourceController })
+
+// Assistente
+container.register(TOKENS.GetAssistantStatusController, { useClass: GetAssistantStatusController })
+container.register(TOKENS.ListAssistantModelsController, { useClass: ListAssistantModelsController })
+container.register(TOKENS.SaveAssistantConnectionController, { useClass: SaveAssistantConnectionController })
+container.register(TOKENS.DeleteAssistantConnectionController, { useClass: DeleteAssistantConnectionController })
+container.register(TOKENS.ListAssistantConversationsController, { useClass: ListAssistantConversationsController })
+container.register(TOKENS.GetAssistantConversationController, { useClass: GetAssistantConversationController })
+container.register(TOKENS.DeleteAssistantConversationController, { useClass: DeleteAssistantConversationController })
+container.register(TOKENS.AssistantChatController, { useClass: AssistantChatController })
+container.register(TOKENS.ConfirmAssistantActionController, { useClass: ConfirmAssistantActionController })
+container.register(TOKENS.RejectAssistantActionController, { useClass: RejectAssistantActionController })
+
+// MCP (conectar outras IAs)
+container.register(TOKENS.GetMcpAccessController, { useClass: GetMcpAccessController })
+container.register(TOKENS.CreateMcpTokenController, { useClass: CreateMcpTokenController })
+container.register(TOKENS.RevokeMcpTokenController, { useClass: RevokeMcpTokenController })
+container.register(TOKENS.GetMcpAuthRequestController, { useClass: GetMcpAuthRequestController })
+container.register(TOKENS.ApproveMcpAuthRequestController, { useClass: ApproveMcpAuthRequestController })
+container.register(TOKENS.DenyMcpAuthRequestController, { useClass: DenyMcpAuthRequestController })

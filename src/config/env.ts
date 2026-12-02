@@ -28,6 +28,16 @@ export const envSchema = z.object({
     PLUGGY_CREDENTIALS_ENCRYPTION_KEY: z
         .string()
         .refine((v) => Buffer.from(v, 'base64').length === 32, 'precisa decodificar pra exatamente 32 bytes em base64'),
+    // 32 bytes em base64 (ex: `openssl rand -base64 32`) — criptografa a chave
+    // de API da IA que cada pessoa cola no assistente. Separada da chave da
+    // Pluggy. Sem ela, o assistente fica desligado (GET /assistant/connection
+    // responde enabled: false) sem quebrar o resto da API.
+    AI_KEYS_ENCRYPTION_KEY: optionalString.pipe(
+        z
+            .string()
+            .refine((v) => Buffer.from(v, 'base64').length === 32, 'precisa decodificar pra exatamente 32 bytes em base64')
+            .optional(),
+    ),
     // E-mails com acesso ao painel de admin (métricas de produto), separados
     // por vírgula. Vazio = ninguém é admin.
     ADMIN_EMAILS: z
@@ -54,6 +64,10 @@ export const envSchema = z.object({
     // pra registrar o webhook da Pluggy de cada conexão. Sem ele, não registra
     // webhook nenhum: a sincronização segue só ao abrir o app.
     API_PUBLIC_URL: optionalString.pipe(z.string().url().optional()),
+    // Endereço público do app (ex: https://dominio-fawn.vercel.app). O MCP manda
+    // a pessoa para lá aprovar o acesso de um cliente (Claude, ChatGPT...). Sem
+    // ele ou sem API_PUBLIC_URL, o servidor MCP fica desligado.
+    APP_PUBLIC_URL: optionalString.pipe(z.string().url().optional()),
     // Modo demo (PRD-002, 5.9): quantos demos um mesmo IP abre por hora. Cada
     // um cria três contas fictícias. O .env.test sobe isso para os E2E não
     // esbarrarem no limite ao rodar várias vezes na mesma hora.

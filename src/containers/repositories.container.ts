@@ -23,6 +23,8 @@ import { PlanRepository } from '../repositories/plan.repository'
 import { WishRepository } from '../repositories/wish.repository'
 import { PushRepository } from '../repositories/push.repository'
 import { CategoryRuleRepository, PluggyCategoryMapRepository } from '../repositories/category-rule.repository'
+import { AssistantRepository } from '../repositories/assistant.repository'
+import { McpRepository } from '../repositories/mcp.repository'
 
 container.registerSingleton(TOKENS.UserRepository, UserRepository)
 container.registerSingleton(TOKENS.DataExportRepository, DataExportRepository)
@@ -47,3 +49,5 @@ container.registerSingleton(TOKENS.WishRepository, WishRepository)
 container.registerSingleton(TOKENS.PushRepository, PushRepository)
 container.registerSingleton(TOKENS.CategoryRuleRepository, CategoryRuleRepository)
 container.registerSingleton(TOKENS.PluggyCategoryMapRepository, PluggyCategoryMapRepository)
+container.registerSingleton(TOKENS.AssistantRepository, AssistantRepository)
+container.registerSingleton(TOKENS.McpRepository, McpRepository)

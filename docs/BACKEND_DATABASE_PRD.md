@@ -1,3 +1,5 @@
+> **Status: substituído.** Este PRD inicial previa um app offline-first, com fila de mutações no navegador e LocalStorage. Isso não foi adotado: o backend é a única fonte dos dados ([ADR-023](adr/023-backend-como-fonte-dos-dados-padrao.md)). As decisões atuais estão em [docs/adr](adr/README.md). Mantido só como registro histórico.
+
 # PRD - Backend Dominio (SaaS & Sync Engine)
 
 ## 1. Visão Geral

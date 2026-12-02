@@ -39,3 +39,7 @@ ADRs não são editados: uma decisão nova substitui a antiga num ADR novo, com 
 | [028](028-saude-da-conexao-e-investimentos-da-pluggy.md) | Saúde da conexão, investimentos e webhook completo da Pluggy | dominio-api |
 | [029](029-parcelas-previstas-e-mesma-compra-a-mao.md) | Parcelas previstas na fatura aberta e "é a mesma compra?" no cartão ligado ao banco | dominio-api |
 | [030](../../../Dominio/docs/adr/030-identidade-da-marca.md) | Identidade da marca: "Seu mês no azul.", Torre em D e azul ultramar | Dominio |
+| [031](../../../Dominio/docs/adr/031-reservas-alocadas-em-objetivos.md) | Reservas separadas para objetivos, tipo da reserva e investimentos por tipo | Dominio + dominio-api |
+| [032](../../../Dominio/docs/adr/032-reserva-por-grupo-sem-cartao.md) | Reserva por grupo (Segurança, Planejado, Futuro), sem cartão obrigatório | Dominio + dominio-api |
+| [033](../../../Dominio/docs/adr/033-composicao-do-saldo-das-reservas.md) | Composição do saldo das reservas, reserva Guardado e ajuste automático | Dominio + dominio-api |
+| [036](../../../Dominio/docs/adr/036-assistente-com-ia-e-conexao-por-mcp.md) | Assistente com IA (chave da própria pessoa) e conexão por MCP | Dominio + dominio-api |

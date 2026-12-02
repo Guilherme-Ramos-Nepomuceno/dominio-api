@@ -35,6 +35,11 @@ import { WishService } from '../services/wish.service'
 import { PushService, WebPushSender } from '../services/push.service'
 import { NotificationService } from '../services/notification.service'
 import { CategoryRuleService } from '../services/category-rule.service'
+import { AssistantService } from '../services/assistant.service'
+import { AssistantToolbox } from '../assistant/toolbox'
+import { defaultRunnerFactory } from '../assistant/runner-factory'
+import { listModels } from '../assistant/model-catalog'
+import { McpAccessService } from '../services/mcp-access.service'
 
 container.register(TOKENS.AuthService, { useClass: AuthService })
 container.register(TOKENS.UserService, { useClass: UserService })
@@ -72,3 +77,8 @@ container.registerSingleton(TOKENS.PushSender, WebPushSender)
 container.register(TOKENS.PushService, { useClass: PushService })
 container.register(TOKENS.NotificationService, { useClass: NotificationService })
 container.register(TOKENS.CategoryRuleService, { useClass: CategoryRuleService })
+container.register(TOKENS.AssistantToolbox, { useClass: AssistantToolbox })
+container.register(TOKENS.AssistantRunnerFactory, { useValue: defaultRunnerFactory })
+container.register(TOKENS.AssistantListModels, { useValue: listModels })
+container.register(TOKENS.AssistantService, { useClass: AssistantService })
+container.register(TOKENS.McpAccessService, { useClass: McpAccessService })

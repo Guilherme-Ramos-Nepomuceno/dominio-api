@@ -21,6 +21,10 @@ export interface RawAccountData {
     pluggyConnection: { createdAt: Date; items: unknown[] } | null
     family: { name: string; coupleSplitMode: string; createdAt: Date; settlements: unknown[] } | null
     savingsAdjustments: unknown[]
+    // Sem a chave: só provedor, modelo, final da chave e quando aceitou enviar os dados.
+    aiConnection: unknown | null
+    assistantConversations: unknown[]
+    mcpAccesses: unknown[]
 }
 
 export interface IDataExportRepository {

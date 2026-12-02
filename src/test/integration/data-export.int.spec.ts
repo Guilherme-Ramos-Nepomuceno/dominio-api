@@ -36,6 +36,7 @@ const EXPORTED_USER_TABLES: Record<string, string> = {
     PushSubscription: 'notificacoes.aparelhos',
     NotificationLog: 'notificacoes.enviadas',
     ProductEvent: 'eventosDeUso',
+    AiConnection: 'assistente.conexao',
 }
 
 describe('exportação dos dados (banco real)', () => {
@@ -64,8 +65,13 @@ describe('exportação dos dados (banco real)', () => {
         expect(doc.banco.itens[0].accountMappings[0].pendingTransactions).toHaveLength(1)
         expect(doc.banco.itens[0].investments).toHaveLength(1)
         expect(doc.notificacoes.aparelhos).toEqual([expect.objectContaining({ userAgent: 'Navegador de teste' })])
+        expect(doc.assistente.conexao).toMatchObject({ provider: 'ANTHROPIC', model: 'claude-opus-5-5', keyHint: 'a1b2' })
+        expect(doc.assistente.conversas).toHaveLength(1)
+        expect(doc.assistente.conversas[0].transcript[0].text).toBe('Quanto gastei com mercado?')
+        expect(doc.assistente.conversas[0].actions).toEqual([expect.objectContaining({ summary: 'Registrar 10', status: 'PENDING' })])
+        expect(doc.assistente.appsConectados).toEqual([expect.objectContaining({ name: 'Claude', kind: 'OAUTH', scopes: ['dominio:read'] })])
         expect(json).not.toContain('SEGREDO-')
-        expect(json).not.toMatch(/passwordHash|Ciphertext|webhookSecretHash|p256dh/)
+        expect(json).not.toMatch(/passwordHash|Ciphertext|webhookSecretHash|p256dh|TokenHash/)
 
         await users.deleteAccount(user.id)
     })

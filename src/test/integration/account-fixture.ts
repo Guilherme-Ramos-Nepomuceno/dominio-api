@@ -117,6 +117,25 @@ export async function seedFullAccount(prisma: PrismaClient, userId: string) {
     })
     await prisma.notificationLog.create({ data: { userId, kind: 'weekStart', periodKey: '2026-11-01' } })
     await prisma.productEvent.create({ data: { userId, name: 'app_opened' } })
+
+    await prisma.aiConnection.create({
+        data: { userId, provider: 'ANTHROPIC', model: 'claude-opus-5-5', apiKeyCiphertext: `SEGREDO-CHAVE-IA-${t}`, keyHint: 'a1b2', dataConsentAt: new Date() },
+    })
+    const conversation = await prisma.assistantConversation.create({
+        data: {
+            ownerId: userId, accountId: userId, provider: 'ANTHROPIC', model: 'claude-opus-5-5', title: 'Quanto gastei?',
+            systemPrompt: `SEGREDO-PROMPT-${t}`, messages: [{ role: 'user', content: `SEGREDO-HISTORICO-${t}` }],
+            transcript: [{ id: 'u1', role: 'user', text: 'Quanto gastei com mercado?', at: '2026-11-30T12:00:00.000Z' }],
+        },
+    })
+    await prisma.assistantAction.create({ data: { conversationId: conversation.id, toolName: 'criar_lancamento', input: { amount: 10 }, summary: 'Registrar 10' } })
+    await prisma.mcpToken.create({
+        data: {
+            ownerId: userId, accountId: userId, kind: 'OAUTH', name: 'Claude', clientId: `cli-${t}`, scopes: ['dominio:read'],
+            accessTokenHash: `SEGREDO-AT-${t}`, refreshTokenHash: `SEGREDO-RT-${t}`, ownerTokenVersion: 0,
+            accessExpiresAt: new Date('2099-01-01'),
+        },
+    })
 }
 
 // Casal completo: dois membros, a conta do casal e um convite aceito, com

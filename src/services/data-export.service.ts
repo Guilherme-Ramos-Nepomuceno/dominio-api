@@ -69,6 +69,7 @@ export class DataExportService implements IDataExportUseCase {
                 : null,
             notificacoes: { aparelhos: data.pushSubscriptions, enviadas: data.notificationLogs },
             eventosDeUso: data.productEvents,
+            assistente: { conexao: data.aiConnection, conversas: data.assistantConversations, appsConectados: data.mcpAccesses },
         }) as DataExportDocument
     }
 }

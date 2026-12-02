@@ -12,6 +12,7 @@ import { TOKENS } from './containers/constants'
 import { INotificationUseCase } from './types/usecases/push.usecase'
 import { IRetentionUseCase } from './types/usecases/retention.usecase'
 import { startNotificationsScheduler } from './jobs/notifications-scheduler'
+import { createMcpRouter } from './mcp/router'
 
 const app = express()
 
@@ -21,6 +22,9 @@ app.use(requestTiming())
 app.use(helmet())
 // gzip nas respostas (listas de transações em JSON encolhem bastante).
 app.use(compression())
+// MCP e o OAuth dele antes do CORS do app: são chamados por clientes de fora
+// (Claude, ChatGPT...) e o SDK já cuida do CORS dessas rotas.
+app.use(createMcpRouter())
 app.use(cors({ origin: env.CORS_ORIGINS }))
 app.use(express.json())
 

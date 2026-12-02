@@ -23,6 +23,8 @@ export const TOKENS = {
     PushRepository: 'PushRepository',
     CategoryRuleRepository: 'CategoryRuleRepository',
     PluggyCategoryMapRepository: 'PluggyCategoryMapRepository',
+    AssistantRepository: 'AssistantRepository',
+    McpRepository: 'McpRepository',
 
     // Services
     AuthService: 'AuthService',
@@ -60,6 +62,11 @@ export const TOKENS = {
     PushService: 'PushService',
     NotificationService: 'NotificationService',
     CategoryRuleService: 'CategoryRuleService',
+    AssistantService: 'AssistantService',
+    AssistantToolbox: 'AssistantToolbox',
+    AssistantRunnerFactory: 'AssistantRunnerFactory',
+    AssistantListModels: 'AssistantListModels',
+    McpAccessService: 'McpAccessService',
 
     // Controllers - Auth
     RegisterController: 'RegisterController',
@@ -242,6 +249,26 @@ export const TOKENS = {
     AddSavingsSourceController: 'AddSavingsSourceController',
     UpdateSavingsSourceController: 'UpdateSavingsSourceController',
     DeleteSavingsSourceController: 'DeleteSavingsSourceController',
+
+    // Controllers - Assistente
+    GetAssistantStatusController: 'GetAssistantStatusController',
+    ListAssistantModelsController: 'ListAssistantModelsController',
+    SaveAssistantConnectionController: 'SaveAssistantConnectionController',
+    DeleteAssistantConnectionController: 'DeleteAssistantConnectionController',
+    ListAssistantConversationsController: 'ListAssistantConversationsController',
+    GetAssistantConversationController: 'GetAssistantConversationController',
+    DeleteAssistantConversationController: 'DeleteAssistantConversationController',
+    AssistantChatController: 'AssistantChatController',
+    ConfirmAssistantActionController: 'ConfirmAssistantActionController',
+    RejectAssistantActionController: 'RejectAssistantActionController',
+
+    // Controllers - MCP (conectar outras IAs)
+    GetMcpAccessController: 'GetMcpAccessController',
+    CreateMcpTokenController: 'CreateMcpTokenController',
+    RevokeMcpTokenController: 'RevokeMcpTokenController',
+    GetMcpAuthRequestController: 'GetMcpAuthRequestController',
+    ApproveMcpAuthRequestController: 'ApproveMcpAuthRequestController',
+    DenyMcpAuthRequestController: 'DenyMcpAuthRequestController',
 
     // Middlewares
     AuthMiddleware: 'AuthMiddleware',

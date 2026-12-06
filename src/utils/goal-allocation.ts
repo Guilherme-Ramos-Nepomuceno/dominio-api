@@ -1,11 +1,6 @@
 // Regras puras de alocação de reservas em objetivos (ver ADR-031). Sem banco
 // e sem Prisma aqui: o serviço junta os números e chama estas funções.
 
-export interface AllocationRow {
-    savingsGoalId?: string
-    amount: unknown // Prisma.Decimal ou number
-}
-
 // Soma em centavos para não arrastar erro de ponto flutuante.
 export function sumAmounts(rows: { amount: unknown }[]): number {
     const cents = rows.reduce((total, row) => total + Math.round(Number(row.amount) * 100), 0)

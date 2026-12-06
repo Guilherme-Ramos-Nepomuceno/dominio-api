@@ -407,14 +407,14 @@ export class TransactionService implements ITransactionUseCase {
 
         filtered.forEach((t: any) => {
             const isRecurring = t.recurrence && t.recurrence !== 'NONE'
-            const isInstallment = (t as any).installments && (t as any).installments > 1
+            const isInstallment = (t).installments && (t).installments > 1
 
             if (!isRecurring && !isInstallment) {
                 singles.push(t)
                 return
             }
 
-            const groupId = (t as any).parentId || t.description
+            const groupId = (t).parentId || t.description
             const existing = grouped.get(groupId)
 
             if (!existing || new Date(t.date) < new Date(existing.date)) {

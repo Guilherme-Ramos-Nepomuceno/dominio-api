@@ -14,6 +14,6 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = { weekStart: true, 
 
 export function normalizeNotificationPrefs(value: unknown): NotificationPrefs {
     const raw = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
-    const pick = (key: keyof NotificationPrefs) => (typeof raw[key] === 'boolean' ? (raw[key] as boolean) : DEFAULT_NOTIFICATION_PREFS[key])
+    const pick = (key: keyof NotificationPrefs) => (typeof raw[key] === 'boolean' ? (raw[key]) : DEFAULT_NOTIFICATION_PREFS[key])
     return { weekStart: pick('weekStart'), weekly80: pick('weekly80'), monthPlan: pick('monthPlan'), bankTransactions: pick('bankTransactions'), bankConnection: pick('bankConnection') }
 }

@@ -61,7 +61,7 @@ export class UpdateCategoryRuleController implements Controller {
             const parsed = updateCategoryRuleSchema.safeParse(request.body)
             if (!parsed.success) throw new ValidationException(parsed.error.issues)
             await assertWrite(this.familyAccess, request)
-            return ok(await this.ruleService.update(request.userId!, request.id!, parsed.data))
+            return ok(await this.ruleService.update(request.userId!, request.id, parsed.data))
         } catch (error: any) {
             return handleError(error)
         }
@@ -78,7 +78,7 @@ export class DeleteCategoryRuleController implements Controller {
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
             await assertWrite(this.familyAccess, request)
-            await this.ruleService.delete(request.userId!, request.id!)
+            await this.ruleService.delete(request.userId!, request.id)
             return noContent()
         } catch (error: any) {
             return handleError(error)

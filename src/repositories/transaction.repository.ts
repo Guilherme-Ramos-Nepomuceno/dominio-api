@@ -428,7 +428,7 @@ export class TransactionRepository implements ITransactionRepository {
                     ...rest,
                     status: 'PAID',
                     dismissedPaymentMatchIds: [],
-                    ...(categoryId ? { categoryId, categorizedBy: 'MANUAL' as CategorizedBy, categorizedAt: new Date() } : {}),
+                    ...(categoryId ? { categoryId, categorizedBy: 'MANUAL', categorizedAt: new Date() } : {}),
                 },
             }),
         ])

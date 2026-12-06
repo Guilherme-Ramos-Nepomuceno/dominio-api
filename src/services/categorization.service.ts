@@ -1,5 +1,5 @@
 import { injectable, inject } from 'tsyringe'
-import { Category, CategoryRule } from '@prisma/client'
+import { CategoryRule } from '@prisma/client'
 import { TOKENS } from '../containers/constants'
 import { AppError } from '../errors/AppError'
 import { ITransactionRepository } from '../types/protocols/transaction-repository.protocol'
@@ -291,7 +291,7 @@ export class CategorizationService implements ICategorizationUseCase {
 
         for (const name of DEFAULT_PLUGGY_CATEGORIES) {
             if (learnedKeys.has(normalizePluggyCategory(name))) continue
-            const category = findCategoryByNames(categories as Category[], defaultNamesForPluggyCategory(name), 'EXPENSE')
+            const category = findCategoryByNames(categories, defaultNamesForPluggyCategory(name), 'EXPENSE')
             entries.push({ pluggyCategory: name, categoryId: category?.id ?? null, source: 'DEFAULT' })
         }
         return entries.sort((a, b) => a.pluggyCategory.localeCompare(b.pluggyCategory))

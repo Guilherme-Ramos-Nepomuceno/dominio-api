@@ -60,7 +60,7 @@ export const WISH_FITS_MIN_AGE_DAYS = 3
 // "R$ 1.234" — sem centavos, espaço comum (não o nbsp do Intl).
 export function moneyWhole(value: number): string {
     const formatted = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0, minimumFractionDigits: 0 }).format(Math.round(value))
-    return formatted.replace(/ /g, ' ')
+    return formatted.replace(/\u00A0/g, ' ')
 }
 
 function win(kind: WinKind, key: string, title: string, detail: string | null, value: number | null): Win {

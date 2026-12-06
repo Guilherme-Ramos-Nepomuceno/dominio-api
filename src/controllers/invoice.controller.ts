@@ -59,7 +59,7 @@ export class MoveTransactionInvoiceController implements Controller {
             const parsed = moveTransactionInvoiceSchema.safeParse(request.body)
             if (!parsed.success) throw new ValidationException(parsed.error.issues)
 
-            const result = await this.invoiceService.moveTransactionInvoice(request.userId!, request.id!, parsed.data.direction)
+            const result = await this.invoiceService.moveTransactionInvoice(request.userId!, request.id, parsed.data.direction)
             return ok(result)
         } catch (error: any) {
             if (error instanceof ValidationException) throw error

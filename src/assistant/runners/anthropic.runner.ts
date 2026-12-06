@@ -33,11 +33,11 @@ export function supportsServerFallback(model: string): boolean {
 // texto e o próprio bloco `fallback` ficam onde estão.
 export function sanitizeForHistory(content: BetaContentBlock[]): BetaContentBlockParam[] {
     const lastFallback = findLastFallbackIndex(content)
-    if (lastFallback < 0) return content as unknown as BetaContentBlockParam[]
+    if (lastFallback < 0) return content
     return content.filter((block, index) => {
         if (index >= lastFallback) return true
         return block.type === 'text'
-    }) as unknown as BetaContentBlockParam[]
+    })
 }
 
 // Só os pedidos de tool depois do último `fallback` valem (os de antes eram do

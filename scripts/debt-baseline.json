@@ -1,0 +1,4 @@
+{
+  "$comment": "ADR-035. Teto de avisos do lint por regra: só pode baixar. Regra fora da lista tem teto zero.",
+  "lintWarnings": {}
+}

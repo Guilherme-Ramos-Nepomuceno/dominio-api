@@ -184,7 +184,7 @@ export class FamilyService implements IFamilyUseCase {
         return {
             family: { id: family.id, name: family.name, coupleSplitMode: toSplitMode(family.coupleSplitMode) },
             members: family.users.map(toMember),
-            pendingInvite: isPendingValid ? { expiresAt: pendingInvite!.expiresAt } : null,
+            pendingInvite: isPendingValid ? { expiresAt: pendingInvite.expiresAt } : null,
         }
     }
 

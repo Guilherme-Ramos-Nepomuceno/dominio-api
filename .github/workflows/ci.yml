@@ -35,6 +35,8 @@ jobs:
       - run: npx prisma generate
       - run: npx tsc --noEmit -p .
       - run: npm test
+      # ADR-035: knip (arquivo, export e dependência sem uso), teto do lint e TODO.
+      - run: npm run check:debt
 
   migrations:
     name: Migrations do zero, schema em dia e integração

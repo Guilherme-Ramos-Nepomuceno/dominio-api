@@ -20,7 +20,7 @@ export class ListManualBankMatchesController implements Controller {
 
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
-            return ok(await this.service.listMatches(request.userId!, request.id!))
+            return ok(await this.service.listMatches(request.userId!, request.id))
         } catch (error: any) {
             return handleError(error)
         }
@@ -39,7 +39,7 @@ export class MergeManualWithBankController implements Controller {
             const parsed = bodySchema.safeParse(request.body)
             if (!parsed.success) throw new ValidationException(parsed.error.issues)
             await this.familyAccess.assertCanWrite(request.baseUserId ?? request.userId!, request.userId!)
-            return ok(await this.service.merge(request.userId!, request.id!, parsed.data.bankTransactionId))
+            return ok(await this.service.merge(request.userId!, request.id, parsed.data.bankTransactionId))
         } catch (error: any) {
             return handleError(error)
         }
@@ -58,7 +58,7 @@ export class DismissManualBankMatchController implements Controller {
             const parsed = bodySchema.safeParse(request.body)
             if (!parsed.success) throw new ValidationException(parsed.error.issues)
             await this.familyAccess.assertCanWrite(request.baseUserId ?? request.userId!, request.userId!)
-            await this.service.dismiss(request.userId!, request.id!, parsed.data.bankTransactionId)
+            await this.service.dismiss(request.userId!, request.id, parsed.data.bankTransactionId)
             return ok({ dismissed: true })
         } catch (error: any) {
             return handleError(error)

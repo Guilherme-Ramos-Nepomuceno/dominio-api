@@ -63,6 +63,8 @@ O `.env.example` traz todas, comentadas. A API valida as variáveis ao subir (`s
 | `npm run dev` | Servidor de desenvolvimento, recarrega ao salvar |
 | `npm run build` | Compila para `dist/` |
 | `npm test` | Testes de unidade (Vitest) |
+| `npm run lint` | ESLint |
+| `npm run check:debt` | knip (arquivo, export e dependência sem uso), lint e TODO ([ADR-035](https://github.com/Guilherme-Ramos-Nepomuceno/Dominio/blob/main/docs/adr/035-checagem-de-debito-tecnico-no-ci.md)) |
 | `npm run test:db:up` | Sobe o banco de teste (porta 5434) |
 | `npm run test:db:migrate` | Aplica as migrations no banco de teste |
 | `npm run test:int` | Testes de integração contra o banco de teste |

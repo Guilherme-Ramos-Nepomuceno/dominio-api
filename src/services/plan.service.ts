@@ -19,7 +19,6 @@ import {
     PlanGroupDTO,
     PlanCategoryDTO,
     UpdatePlanDTO,
-    GroupKindDTO,
     WeekDTO,
     WeekDisabledDTO,
     ClosingSummaryDTO,
@@ -247,7 +246,7 @@ export class PlanService implements IPlanUseCase {
         }
 
         const user = await this.userRepository.findById(userId)
-        const categoryGoals = Array.isArray(settings?.categoryGoals) ? (settings!.categoryGoals as any[]) : []
+        const categoryGoals = Array.isArray(settings?.categoryGoals) ? (settings.categoryGoals as any[]) : []
 
         return {
             userId,
@@ -313,7 +312,7 @@ export class PlanService implements IPlanUseCase {
             .map((group) => ({
                 id: group.id,
                 name: group.name,
-                kind: group.kind as GroupKindDTO,
+                kind: group.kind,
                 order: group.order,
                 countsInWeeklyLimit: group.countsInWeeklyLimit,
                 committed: 0,

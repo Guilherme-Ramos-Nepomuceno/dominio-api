@@ -10,7 +10,7 @@ import { ISavingsUseCase } from '../../types/usecases/savings.usecase'
 import { HttpRequest } from '../../presentation/protocols'
 import { ValidationException } from '../../types/validation-exception'
 
-import { Prisma, SavingsGoal, Card } from '@prisma/client'
+import { Prisma, Card } from '@prisma/client'
 import { SavingsWithCard } from '../../types/protocols/savings-repository.protocol'
 
 const mockDate = new Date()

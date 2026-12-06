@@ -88,7 +88,7 @@ export function buildReadTools(s: ReadToolServices): ReadTool[] {
         async run(ctx, input) {
             const { year, month } = resolvePeriod(ctx, input)
             const breakdown = await s.stats.getCategoryBreakdown(ctx.accountId, year, month)
-            const categorias = (breakdown.categories as any[]).map((c) => ({
+            const categorias = (breakdown.categories).map((c) => ({
                 categoria_id: c.categoryId ?? null,
                 categoria: c.name,
                 tipo: TYPE_LABEL[c.type as 'INCOME' | 'EXPENSE'] ?? c.type,

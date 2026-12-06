@@ -39,7 +39,7 @@ export class UpdateCategoryGroupController implements Controller {
 
             await this.familyAccess.assertCanWrite(request.baseUserId ?? request.userId!, request.userId!)
 
-            return ok(await this.categoryGroupService.update(request.userId!, request.id!, parsed.data))
+            return ok(await this.categoryGroupService.update(request.userId!, request.id, parsed.data))
         } catch (error: any) {
             return handleError(error)
         }

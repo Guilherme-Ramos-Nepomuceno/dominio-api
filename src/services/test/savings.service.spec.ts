@@ -5,7 +5,7 @@ import { ICardRepository } from '../../types/protocols/card-repository.protocol'
 import { IUserRepository } from '../../types/protocols/user-repository.protocol'
 import { IFamilyRepository } from '../../types/protocols/family-repository.protocol'
 import { AppError } from '../../errors/AppError'
-import { SavingsGoal, Card, User } from '@prisma/client'
+import { Card, User } from '@prisma/client'
 
 const mockDate = new Date()
 

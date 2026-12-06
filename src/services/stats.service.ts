@@ -269,10 +269,10 @@ export class StatsService implements IStatsUseCase {
                         id: card.id,
                         name: card.name,
                         bankName: card.bankName,
-                        lastDigits: (card as any).lastDigits,
+                        lastDigits: (card).lastDigits,
                         color: card.color,
                         limit: card.limit ? Number(card.limit) : null,
-                        dueDate: (card as any).dueDate,
+                        dueDate: (card).dueDate,
                     },
                     transactions: monthTransactions.sort(
                         (a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime(),
@@ -331,8 +331,8 @@ export class StatsService implements IStatsUseCase {
         const expenseCategories = categories.filter((c: any) => c.type === 'EXPENSE')
         const totalExpenses = expenseCategories.reduce((sum: number, c: any) => sum + c.total, 0)
 
-        // TODO: Quando categoryGoals for implementado no Setting, comparar com metas por categoria
-        // Por enquanto retorna categorias com maior gasto
+        // Alerta = categorias de maior gasto, em ordem. Não compara com as metas
+        // por categoria (Setting.categoryGoals).
         const alerts = expenseCategories
             .sort((a: any, b: any) => b.total - a.total)
             .map((c: any) => ({

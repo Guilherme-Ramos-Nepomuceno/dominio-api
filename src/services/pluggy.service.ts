@@ -1142,14 +1142,14 @@ export class PluggyService implements IPluggyUseCase {
                     // própria sugestão (transferência/saque reconhecidos acima são
                     // decisão do sistema — continuam como PLUGGY na confirmação).
                     const fromSuggestion = !!suggestion && categoryId === suggestion.categoryId
-                    if (fromSuggestion && suggestion!.source === 'RULE' && suggestion!.ruleId) {
-                        await this.categorizationService.recordRuleHits([suggestion!.ruleId])
+                    if (fromSuggestion && suggestion.source === 'RULE' && suggestion.ruleId) {
+                        await this.categorizationService.recordRuleHits([suggestion.ruleId])
                     }
 
                     await this.pluggyRepository.upsertPendingTransaction({
                         accountMappingId: mapping.id,
                         pluggyCategory: typeof t.category === 'string' ? t.category : null,
-                        suggestionSource: fromSuggestion ? suggestion!.source : null,
+                        suggestionSource: fromSuggestion ? suggestion.source : null,
                         externalId: t.id,
                         pluggyBillId: t.creditCardMetadata?.billId ?? null,
                         date: new Date(t.date),
@@ -1443,7 +1443,7 @@ export class PluggyService implements IPluggyUseCase {
                         paymentMethod: row.accountMapping.paymentMethod ?? null,
                         externalId: row.externalId,
                         originalDescription: row.originalDescription,
-                        ...(!existing.categoryId && row.categoryId ? { categoryId: row.categoryId, categorizedBy: 'MANUAL' as CategorizedBy, categorizedAt: new Date() } : {}),
+                        ...(!existing.categoryId && row.categoryId ? { categoryId: row.categoryId, categorizedBy: 'MANUAL', categorizedAt: new Date() } : {}),
                     })
                     settledCount++
                 } else {

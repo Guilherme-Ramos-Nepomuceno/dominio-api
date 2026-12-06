@@ -32,7 +32,7 @@ export class GetGoalController implements Controller {
 
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
-            const result = await this.goalService.findById(request.userId!, request.id!)
+            const result = await this.goalService.findById(request.userId!, request.id)
             return ok(result)
         } catch (error: any) {
             if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }
@@ -77,7 +77,7 @@ export class UpdateGoalController implements Controller {
             if (!parsed.success) throw new ValidationException(parsed.error.issues)
 
             const data = { ...parsed.data, deadline: parsed.data.deadline ? new Date(parsed.data.deadline) : undefined }
-            const result = await this.goalService.update(request.userId!, request.id!, data)
+            const result = await this.goalService.update(request.userId!, request.id, data)
             return ok(result)
         } catch (error: any) {
             if (error instanceof ValidationException) throw error
@@ -96,7 +96,7 @@ export class DeleteGoalController implements Controller {
 
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
-            await this.goalService.delete(request.userId!, request.id!)
+            await this.goalService.delete(request.userId!, request.id)
             return noContent()
         } catch (error: any) {
             if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }

@@ -11,7 +11,7 @@ export const DATA_EXPORT_VERSION = 1
 // Decimal do Prisma vira número e data vira texto ISO: o arquivo sai pronto
 // para JSON e legível por qualquer pessoa ou planilha.
 function plain(value: unknown): unknown {
-    if (Prisma.Decimal.isDecimal(value)) return (value as Prisma.Decimal).toNumber()
+    if (Prisma.Decimal.isDecimal(value)) return (value).toNumber()
     if (value instanceof Date) return value.toISOString()
     if (Array.isArray(value)) return value.map(plain)
     if (value === null || typeof value !== 'object') return value

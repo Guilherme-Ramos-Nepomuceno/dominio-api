@@ -1,0 +1,12 @@
+// ADR-035 (no docs/adr do Dominio): arquivo, export, tipo e dependência sem uso.
+// Roda em dois modos no `npm run check:debt`:
+//   knip                         projeto todo (testes e scripts contam como uso)
+//   knip --production --exports  só o código do app: export que só teste usa é sem uso
+// Export mantido de propósito leva a tag JSDoc `@public` com o motivo.
+{
+  "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+  // Rodados à mão: backfills e utilitários (`npx tsx scripts/<nome>.ts`).
+  "entry": ["scripts/*.{ts,mjs}"],
+  // Export usado dentro do próprio arquivo: o código está vivo.
+  "ignoreExportsUsedInFile": true
+}

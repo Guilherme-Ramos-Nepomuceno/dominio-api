@@ -12,6 +12,8 @@ export interface UserProfileResponse {
 export interface UpdateProfileDTO {
     name?: string
     email?: string
+    // Senha atual: obrigatória quando o e-mail muda.
+    currentPassword?: string
 }
 
 export interface IUserUseCase {

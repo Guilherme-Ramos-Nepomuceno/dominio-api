@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import express from 'express'
 import { AddressInfo } from 'net'
 import { Server } from 'http'
-import { authRateLimit, authRateLimitKey, AUTH_RATE_LIMIT_MAX } from '../rate-limit.middleware'
+import { authRateLimit, authRateLimitKey, AUTH_RATE_LIMIT_MAX, passwordConfirmRateLimit } from '../rate-limit.middleware'
 
 describe('authRateLimitKey', () => {
     it('combines ip and normalized email', () => {
@@ -60,5 +60,60 @@ describe('authRateLimit', () => {
         const response = await login('someone-else@example.com')
 
         expect(response.status).toBe(401)
+    })
+})
+
+describe('passwordConfirmRateLimit', () => {
+    let server: Server
+    let baseUrl: string
+
+    beforeAll(async () => {
+        const app = express()
+        app.use(express.json())
+        // No lugar do auth: o usuário vem do header, para simular duas sessões.
+        app.use((req, _res, next) => {
+            ;(req as any).userId = req.headers['x-user']
+            next()
+        })
+        app.put('/users/me', passwordConfirmRateLimit, (req, res) => {
+            if (req.body.currentPassword === 'certa') res.status(200).json({ ok: true })
+            else res.status(403).json({ message: 'Senha incorreta' })
+        })
+
+        server = app.listen(0)
+        await new Promise((resolve) => server.once('listening', resolve))
+        baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    })
+
+    afterAll(() => {
+        server.close()
+    })
+
+    const confirm = (user: string, currentPassword: string) =>
+        fetch(`${baseUrl}/users/me`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', 'x-user': user },
+            body: JSON.stringify({ email: 'novo@example.com', currentPassword }),
+        })
+
+    it('não conta as respostas que deram certo', async () => {
+        for (let i = 0; i < AUTH_RATE_LIMIT_MAX + 2; i++) {
+            expect((await confirm('quem-acerta', 'certa')).status).toBe(200)
+        }
+    })
+
+    it('bloqueia com 429 a sessão que erra a senha além do limite', async () => {
+        for (let i = 0; i < AUTH_RATE_LIMIT_MAX; i++) {
+            expect((await confirm('token-roubado', 'chute')).status).toBe(403)
+        }
+
+        const blocked = await confirm('token-roubado', 'certa')
+
+        expect(blocked.status).toBe(429)
+        expect(await blocked.json()).toEqual({ error: 'Muitas tentativas. Tente novamente em alguns minutos.' })
+    })
+
+    it('não bloqueia outra pessoa', async () => {
+        expect((await confirm('outra-pessoa', 'chute')).status).toBe(403)
     })
 })

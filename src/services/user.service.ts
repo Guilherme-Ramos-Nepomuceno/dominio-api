@@ -35,14 +35,23 @@ export class UserService implements IUserUseCase {
         const user = await this.userRepository.findById(userId)
         if (!user) throw new AppError('Usuário não encontrado', 404)
 
-        if (data.email && data.email !== user.email) {
-            const existing = await this.userRepository.findByEmail(data.email)
+        const { currentPassword, ...changes } = data
+        if (changes.email && changes.email !== user.email) {
+            // O e-mail é o login e decide quem é admin (ADMIN_EMAILS): com a
+            // sessão de outra pessoa nas mãos, trocá-lo tomaria a conta. Por
+            // isso pede a senha, como a exclusão da conta.
+            if (!currentPassword) throw new AppError('Confirme sua senha para trocar o e-mail', 400)
+            // 403, não 401: o front trata 401 como sessão vencida e manda para o login.
+            const passwordOk = await bcrypt.compare(currentPassword, user.passwordHash)
+            if (!passwordOk) throw new AppError('Senha incorreta', 403)
+
+            const existing = await this.userRepository.findByEmail(changes.email)
             // A busca ignora maiúsculas: achar a própria conta (ex: conta antiga
             // "Fulano@x.com" normalizando pra "fulano@x.com") não é conflito.
             if (existing && existing.id !== userId) throw new AppError('E-mail já em uso', 409)
         }
 
-        const updated = await this.userRepository.update(userId, data)
+        const updated = await this.userRepository.update(userId, changes)
         return {
             id: updated.id,
             email: updated.email,

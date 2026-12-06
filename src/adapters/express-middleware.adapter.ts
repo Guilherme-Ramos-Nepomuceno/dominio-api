@@ -25,7 +25,15 @@ export const expressMiddlewareAdapter = (middleware: Middleware) => {
             baseUserId: (req as any).baseUserId,
         }
 
-        const result = await middleware.handle(request)
+        // O Express 4 não captura promise rejeitada: sem o next(error), uma
+        // falha do banco dentro do auth derrubava o processo inteiro.
+        let result: MiddlewareResult
+        try {
+            result = await middleware.handle(request)
+        } catch (error) {
+            next(error)
+            return
+        }
 
         if (result.error) {
             res.status(result.statusCode ?? 401).json({ error: result.error })

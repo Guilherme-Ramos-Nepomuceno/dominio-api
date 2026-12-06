@@ -5,9 +5,6 @@ import {
     noContent,
     badRequest,
     unauthorized,
-    forbidden,
-    notFound,
-    conflict,
     serverError
 } from '../http'
 
@@ -30,18 +27,6 @@ describe('HTTP Protocols Helpers', () => {
 
     it('should return 401 Unauthorized', () => {
         expect(unauthorized('unauthorized access')).toEqual({ statusCode: 401, body: { message: 'unauthorized access' } })
-    })
-
-    it('should return 403 Forbidden', () => {
-        expect(forbidden('forbidden')).toEqual({ statusCode: 403, body: { message: 'forbidden' } })
-    })
-
-    it('should return 404 Not Found', () => {
-        expect(notFound('not found')).toEqual({ statusCode: 404, body: { message: 'not found' } })
-    })
-
-    it('should return 409 Conflict', () => {
-        expect(conflict('already exists')).toEqual({ statusCode: 409, body: { message: 'already exists' } })
     })
 
     it('should return 500 Server Error', () => {

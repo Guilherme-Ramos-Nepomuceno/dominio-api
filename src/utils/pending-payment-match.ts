@@ -68,20 +68,6 @@ export function scorePaymentMatch(pending: PendingBill, payment: BankPayment): n
     return (exact ? 100 : 0) + (nameMatch ? 50 : 0) + (pending.cardId ? 10 : 0) + (PAYMENT_MATCH_WINDOW_DAYS - days)
 }
 
-// Melhor lançamento do banco para UMA pendência (usado no sync, linha a linha).
-export function findBestPaymentForPending<T extends BankPayment>(pending: PendingBill, payments: T[]): T | null {
-    let best: T | null = null
-    let bestScore = -Infinity
-    for (const payment of payments) {
-        const score = scorePaymentMatch(pending, payment)
-        if (score !== null && score > bestScore) {
-            best = payment
-            bestScore = score
-        }
-    }
-    return best
-}
-
 // Melhor pendência para UM lançamento do banco (usado no sync, linha a linha).
 export function findBestPendingForPayment<T extends PendingBill>(payment: BankPayment, pendings: T[]): T | null {
     let best: T | null = null

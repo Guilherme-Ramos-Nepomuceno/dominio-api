@@ -38,6 +38,13 @@ As regras:
 4. **docker-compose** com senha e segredo vindos do `.env`, e um `.env.example` sem valores reais.
 5. **Upload**: 1 arquivo e até 10 campos. Arquivo grande demais responde 413, e upload inválido responde 400.
 6. **Dependências**: o CI da API barra vulnerabilidade alta ou crítica nas dependências de produção (`npm audit --audit-level=high --omit=dev`). A correção é com `npm audit fix`, sem `--force`.
+7. **Override só quando o pacote de cima trava a versão.** Nesse caso, a dependência vai para `overrides` no `package.json`, na menor faixa que corrige (`~` quando o pacote de cima pede versão exata). Cada override fica na tabela abaixo, com o motivo e a condição para sair. Quem atualiza o pacote de cima confere a tabela e tira o override que deixou de ser preciso.
+
+| Override | Motivo | Sai quando |
+|---|---|---|
+| `effect ~3.22.6` | GHSA-7589-6fvf-x4pw. O `@prisma/config` 6.19 pede `3.21.0` exato, e o do Prisma 7 pede `3.20.0` | o `@prisma/config` pedir `effect` 3.22.1 ou maior |
+| `deepmerge-ts ^8.0.2` | GHSA-ggr8-5vv4-36mx. O `@prisma/config` 6.19 pede `7.1.5` exato | o projeto subir para o Prisma 7, que já pede a 8.0.2 |
+| `qs ^6.17.1` | DoS no `qs` até 6.16.0. O `express` 4 pede `~6.14.0` e o `body-parser` pede `~6.16.0` | os dois aceitarem `qs` 6.17.1 ou maior |
 
 O token continua no header `Authorization`.
 

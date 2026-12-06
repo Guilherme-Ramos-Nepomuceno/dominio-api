@@ -1,6 +1,7 @@
 # ADR-028: Saúde da conexão, investimentos e webhook completo da Pluggy
 
 - **Data**: 2026-11-14
+- **Revisado**: 2026-12-06
 - **Status**: Aceito
 - **Decisores**: Guilherme Ramos Nepomuceno
 - **Tags**: integração, open-finance, notificações, reservas
@@ -24,6 +25,13 @@ Teste com credenciais reais, 4 itens:
 - `fetchInvestments` funciona: um item do Inter trouxe 18 investimentos (17 resgatados e 1 LCI ativa), com saldo bruto, valor aplicado, taxa (90% do CDI) e vencimento. `fetchInvestmentTransactions` também funciona.
 - **Empréstimos não vêm.** `LOANS` aparece no consentimento, mas não nos produtos do conector, e `fetchLoans` voltou vazio nos 4 itens. Por isso empréstimos ficaram de fora.
 - `createWebhook('all', ...)` é aceito na conta gratuita. O webhook de teste foi criado e apagado na hora.
+
+## Opções consideradas
+
+- **Conexão quebrada**: esperar a pessoa notar que o extrato parou (como era), ou conferir o item a cada sync e avisar por push (escolhida).
+- **Desconectar**: apagar só no Domínio deixaria a Pluggy da pessoa lendo os dados. O item é apagado primeiro na Pluggy (escolhida, LGPD).
+- **Webhook**: um por evento multiplica registros e migrações. Um só, com o evento `all`, ignora o que não usamos (escolhida).
+- **Empréstimos**: ficaram de fora porque o conector do MeuPluggy não os entrega.
 
 ## Decisão
 
@@ -51,10 +59,7 @@ Teste com credenciais reais, 4 itens:
 ### Investimentos e reservas
 
 - Nova tabela `PluggyInvestment`, com upsert por id da Pluggy a cada sync. Uma falha aqui nunca derruba o sync das transações.
-- Um investimento pode ser ligado a uma reserva (`savingsGoalId`). Uma reserva pode ter vários investimentos ligados.
-- Reserva ligada: `currentAmount` passa a ser a soma do saldo dos investimentos ligados, recalculada a cada sync e a cada vínculo. A API recusa (400) um saldo digitado diferente desse.
-- Desligar o último investimento deixa a reserva com o último saldo conhecido, e ela volta a ser manual.
-- "Guardar ou retirar" numa reserva ligada registra a transação, mas não mexe no saldo: o saldo acompanha o banco no próximo sync.
+- Como o investimento entra no saldo das reservas (dividido entre reservas, rendimento, resgate e aviso) está no [ADR-033 (Dominio)](../../../Dominio/docs/adr/033-composicao-do-saldo-das-reservas.md). A ligação antiga, de um investimento inteiro numa reserva (`PluggyInvestment.savingsGoalId`), é convertida pelo ajuste automático e não é mais gravada.
 
 ### Remover banco
 
@@ -82,7 +87,6 @@ Teste com credenciais reais, 4 itens:
 
 - Um `fetchItem` a mais por banco em cada sync.
 - O webhook `all` chama a API também em eventos que ignoramos (respondemos 200 na hora).
-- "Guardar sobra" do plano numa reserva ligada é sobrescrito no próximo sync pelo saldo do banco. Isso é coerente com "o saldo é o do banco", mas a sobra só aparece na reserva depois que o dinheiro é aplicado de fato.
 - As transações de investimento (`fetchInvestmentTransactions`) ainda não são usadas. Elas poderiam marcar sozinhas a "Aplicação RDB" do extrato como transferência para a reserva.
 
 ## Links
@@ -90,3 +94,4 @@ Teste com credenciais reais, 4 itens:
 - [ADR-007](007-sincronizacao-automatica-da-pluggy.md)
 - [ADR-024](024-migrations-somente-aditivas.md)
 - [ADR-025](025-conexao-pluggy-pelo-widget-e-webhook.md)
+- [ADR-033 (Dominio)](../../../Dominio/docs/adr/033-composicao-do-saldo-das-reservas.md)

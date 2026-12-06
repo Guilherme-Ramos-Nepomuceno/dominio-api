@@ -1,6 +1,7 @@
 # ADR-009: Eventos de produto em tabela própria, com tela de admin restrita
 
 - **Data**: 2026-10-30
+- **Revisado**: 2026-12-06
 - **Status**: Aceito
 - **Decisores**: Guilherme Ramos Nepomuceno
 - **Tags**: métricas, banco, segurança
@@ -25,6 +26,7 @@ O PRD define metas de retenção semanal, meses planejados, check-ins, caixa zer
   - a saúde da Pluggy;
   - os eventos recentes, com filtro.
 - A tela mostra só números agregados e nomes de eventos, **nunca** valores ou descrições de transações.
+- Os eventos ficam 12 meses e depois são apagados (retenção no [ADR-039](039-dados-de-quem-usa.md)).
 
 ### Consequências positivas
 
@@ -33,10 +35,10 @@ O PRD define metas de retenção semanal, meses planejados, check-ins, caixa zer
 
 ### Consequências negativas
 
-- A tabela cresce sem limite, e ainda não há uma política de retenção.
 - Funil, coortes e gráficos são feitos à mão, sem os recursos de uma ferramenta de produto.
 - Para mudar quem é admin, é preciso mudar a variável de ambiente e fazer redeploy.
 
 ## Links
 
 - PRD "Domínio: do registro ao planejamento", seção Objetivos e métricas
+- [PRD-002 (Dominio)](../../../Dominio/docs/prd/002-abertura-ao-publico.md), seção 5.8 (retenção)

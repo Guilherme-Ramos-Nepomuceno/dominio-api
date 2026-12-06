@@ -1,6 +1,7 @@
 # ADR-029: Parcelas previstas na fatura aberta e "é a mesma compra?" no cartão ligado ao banco
 
 - **Data**: 2026-11-18
+- **Revisado**: 2026-12-06
 - **Status**: Aceito
 - **Decisores**: Guilherme Ramos Nepomuceno
 - **Tags**: cartões, faturas, open-finance, parcelas
@@ -9,14 +10,15 @@
 
 No cartão do Banco do Brasil ligado pela Pluggy, a fatura aberta de dezembro aparecia com três valores diferentes: um na tela de Cartões, outro na de Faturas e um terceiro no app do banco. Os dados de produção de 2026-11-18 mostraram três causas.
 
-1. **Parcelas de compras antigas.** O BB só manda cada parcela pela Pluggy quando ela é lançada, no meio do ciclo. O app do banco já soma todas na fatura aberta. Em dezembro faltavam GOL 02/03 (R$ 160,97), SEPHORA IBIRA 02/02 (R$ 64,50) e AMAZON 07/09 (R$ 64,29), num total de R$ 289,76.
-2. **Estorno.** A API já descontava estornos no total da tela de Cartões (ADR-027). A tela de Faturas somava só as despesas. A diferença era o estorno de R$ 24,04.
-3. **Compra lançada à mão.** O cartão tinha compras lançadas à mão que eram as mesmas que vieram do banco. Na fatura de outubro, os três lançamentos manuais tinham par no banco:
-   - "kitshampoo" 64,33 com AMAZON PARC 05/09 64,29;
-   - "troca de óleo" 210 com RenatoApareci PARC 02/02 210;
-   - "sephora" 25,48 com SEPHORA STORE PARC 25,48.
+1. **Parcelas de compras antigas.** O BB só manda cada parcela pela Pluggy quando ela é lançada, no meio do ciclo, e o app do banco já soma todas na fatura aberta. Em dezembro faltavam três parcelas (R$ 289,76).
+2. **Estorno.** A tela de Cartões descontava o estorno (ADR-027), e a de Faturas não.
+3. **Compra lançada à mão.** Os três lançamentos manuais da fatura de outubro tinham par no banco ("sephora" 25,48 com SEPHORA STORE PARC 25,48, por exemplo). Pela ADR-027 eles já ficavam fora do total, mas continuavam aparecendo, com as parcelas futuras.
 
-   Pela ADR-027 elas já ficavam fora do total, mas continuavam aparecendo como compras soltas, e as parcelas futuras delas seguiam lá.
+## Opções consideradas
+
+- **Parcelas**: esperar cada parcela chegar do banco (como era) deixa a fatura aberta abaixo da do banco por semanas. Prever a partir da última parcela que chegou, sem gravar nada (escolhida), corrige sozinho quando a parcela de verdade chega.
+- **Compra lançada à mão**: deixá-la fora do total (ADR-027) não basta, porque ela e as parcelas futuras dela continuam na lista. Juntar com a compra do banco, sempre com confirmação, foi a opção escolhida.
+- **Compra atrasada**: aumentar a janela sem lembrar o que a pessoa descartou traria de volta o que ela já tinha tirado. A janela de 10 dias vem junto com a lista de ids ignorados.
 
 ## Decisão
 
@@ -45,9 +47,8 @@ No cartão do Banco do Brasil ligado pela Pluggy, a fatura aberta de dezembro ap
 
 ### Compra que o banco manda atrasada
 
-- Com o print da fatura do BB, faltavam duas compras de 12/11: Ifd*aguia (R$ 55,21) e DL*google (R$ 35,99). Elas não estavam nem nos lançamentos nem na fila de revisão.
-- O BB entrega compras em lotes com até 5,6 dias de atraso. O lote de 17/11 às 21h17 trouxe compras de 13 a 16/11. Como o sync anterior tinha sido às 20h38 e só buscava os últimos 4 dias (`RECONCILIATION_WINDOW_DAYS`), a busca começou em 13/11 e as compras de 12/11 ficaram de fora para sempre.
-- A janela passa a ser de 10 dias.
+- O BB entrega compras em lotes com até 5,6 dias de atraso. Com uma janela de 4 dias, duas compras de 12/11 ficaram de fora para sempre.
+- A janela de busca (`RECONCILIATION_WINDOW_DAYS`) é de 10 dias.
 - Uma janela maior traria de volta o que a pessoa descartou. Por isso entra a tabela `PluggyIgnoredTransaction`, que guarda o id do banco quando a pessoa desmarca a linha na revisão ou apaga um lançamento que veio do banco. O sync pula esses ids, como pula os que já existem.
 - A migração `20261118120000_pluggy_ignored_transaction` só cria a tabela ([ADR-024](024-migrations-somente-aditivas.md)).
 
@@ -57,5 +58,7 @@ No cartão do Banco do Brasil ligado pela Pluggy, a fatura aberta de dezembro ap
 - Se o banco cancelar uma compra parcelada no meio, a previsão continua até a última parcela. O total fica maior que o real até a pessoa notar, porque não há um sinal da Pluggy que diga isso.
 - Duas compras iguais no mesmo comerciante, com o mesmo valor e o mesmo número de parcelas, viram uma série só e a previsão conta só uma delas. É raro.
 - `dismissedPaymentMatchIds` passa a guardar também chaves `series:…` de compras do banco.
-- O que foi descartado antes desta mudança não tem registro. Uma linha desmarcada nos últimos 10 dias pode voltar uma vez para a revisão.
-- Depois do deploy, o primeiro sync busca a partir de 10 dias antes do último e recupera as compras perdidas desse período.
+
+## Links
+
+- [ADR-024](024-migrations-somente-aditivas.md), [ADR-027](027-fatura-aberta-e-pendencias-pagas-pelo-banco.md)

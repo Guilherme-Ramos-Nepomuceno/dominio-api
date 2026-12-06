@@ -33,7 +33,7 @@ export class GetTransactionController implements Controller {
 
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
-            const result = await this.transactionService.findById(request.userId!, request.id!)
+            const result = await this.transactionService.findById(request.userId!, request.id)
             return ok(result)
         } catch (error: any) {
             if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }
@@ -82,7 +82,7 @@ export class UpdateTransactionController implements Controller {
                 date: parsed.data.date ? new Date(parsed.data.date) : undefined
             }
 
-            const result = await this.transactionService.update(request.userId!, request.id!, data)
+            const result = await this.transactionService.update(request.userId!, request.id, data)
             return ok(result)
         } catch (error: any) {
             if (error instanceof ValidationException) throw error
@@ -101,7 +101,7 @@ export class DeleteTransactionController implements Controller {
 
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
-            await this.transactionService.delete(request.userId!, request.id!)
+            await this.transactionService.delete(request.userId!, request.id)
             return noContent()
         } catch (error: any) {
             if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }
@@ -138,7 +138,7 @@ export class MarkAsPaidController implements Controller {
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
             const { cardId, confirmDate, paidByUserId } = request.body || {}
-            const result = await this.transactionService.markAsPaid(request.userId!, request.id!, cardId, confirmDate, paidByUserId)
+            const result = await this.transactionService.markAsPaid(request.userId!, request.id, cardId, confirmDate, paidByUserId)
             return ok(result)
         } catch (error: any) {
             if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }
@@ -156,7 +156,7 @@ export class CancelTransactionController implements Controller {
 
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
-            const result = await this.transactionService.cancel(request.userId!, request.id!)
+            const result = await this.transactionService.cancel(request.userId!, request.id)
             return ok(result)
         } catch (error: any) {
             if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }
@@ -174,7 +174,7 @@ export class CancelRecurrenceController implements Controller {
 
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
-            const result = await this.transactionService.cancelRecurrence(request.userId!, request.id!)
+            const result = await this.transactionService.cancelRecurrence(request.userId!, request.id)
             return ok(result)
         } catch (error: any) {
             if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }

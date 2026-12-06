@@ -269,10 +269,10 @@ export class StatsService implements IStatsUseCase {
                         id: card.id,
                         name: card.name,
                         bankName: card.bankName,
-                        lastDigits: (card as any).lastDigits,
+                        lastDigits: (card).lastDigits,
                         color: card.color,
                         limit: card.limit ? Number(card.limit) : null,
-                        dueDate: (card as any).dueDate,
+                        dueDate: (card).dueDate,
                     },
                     transactions: monthTransactions.sort(
                         (a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime(),

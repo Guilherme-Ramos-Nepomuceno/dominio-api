@@ -1,6 +1,6 @@
 import { inject, injectable } from 'tsyringe'
 import type { Response } from 'express'
-import type { McpToken, Prisma } from '@prisma/client'
+import type { McpToken } from '@prisma/client'
 import type { OAuthServerProvider, AuthorizationParams } from '@modelcontextprotocol/sdk/server/auth/provider.js'
 import type { OAuthRegisteredClientsStore } from '@modelcontextprotocol/sdk/server/auth/clients.js'
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js'
@@ -182,7 +182,7 @@ export class McpAccessService {
             },
             registerClient: async (client) => {
                 const full = client as OAuthClientInformationFull
-                await this.repository.createClient(full.client_id, full as unknown as Prisma.InputJsonValue)
+                await this.repository.createClient(full.client_id, full)
                 return full
             },
         }

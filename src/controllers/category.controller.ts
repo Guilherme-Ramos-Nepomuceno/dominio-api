@@ -32,7 +32,7 @@ export class GetCategoryController implements Controller {
 
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
-            const result = await this.categoryService.findById(request.userId!, request.id!)
+            const result = await this.categoryService.findById(request.userId!, request.id)
             return ok(result)
         } catch (error: any) {
             if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }
@@ -75,7 +75,7 @@ export class UpdateCategoryController implements Controller {
             const parsed = categorySchema.partial().safeParse(request.body)
             if (!parsed.success) throw new ValidationException(parsed.error.issues)
 
-            const result = await this.categoryService.update(request.userId!, request.id!, parsed.data)
+            const result = await this.categoryService.update(request.userId!, request.id, parsed.data)
             return ok(result)
         } catch (error: any) {
             if (error instanceof ValidationException) throw error
@@ -94,7 +94,7 @@ export class DeleteCategoryController implements Controller {
 
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
-            await this.categoryService.delete(request.userId!, request.id!)
+            await this.categoryService.delete(request.userId!, request.id)
             return noContent()
         } catch (error: any) {
             if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }

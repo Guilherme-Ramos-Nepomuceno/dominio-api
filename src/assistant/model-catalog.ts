@@ -53,7 +53,7 @@ export async function listModels(provider: AiProviderId, apiKey: string, deps: M
     try {
         const models: Array<{ id: string; supported_parameters?: string[] }> = []
         for await (const model of client.models.list()) {
-            models.push(model as any)
+            models.push(model)
             if (models.length >= 2000) break
         }
         return models

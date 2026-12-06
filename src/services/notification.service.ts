@@ -4,7 +4,7 @@ import { IPushRepository } from '../types/protocols/push-repository.protocol'
 import { ISettingRepository } from '../types/protocols/setting-repository.protocol'
 import { IUserRepository } from '../types/protocols/user-repository.protocol'
 import { IPlanRepository } from '../types/protocols/plan-repository.protocol'
-import { IPlanUseCase, WeekDTO } from '../types/usecases/plan.usecase'
+import { IPlanUseCase } from '../types/usecases/plan.usecase'
 import { INotificationUseCase, IPushSender, IPushUseCase, NotificationRunResult, PushPayload } from '../types/usecases/push.usecase'
 import { normalizeNotificationPrefs } from '../utils/notification-prefs'
 import { getPeriodKeyForDate, getPlanPeriod, todayInSaoPaulo, addDays, daysInclusive, parseISODate, toISODate, TIME_ZONE } from '../utils/plan-period'
@@ -122,7 +122,7 @@ export class NotificationService implements INotificationUseCase {
         if (prefs.weekStart || prefs.weekly80) {
             const week = await this.planService.getWeek(userId, key.year, key.month, toISODate(today), now)
             if (week.enabled) {
-                const w = week as WeekDTO
+                const w = week
                 if (prefs.weekStart && today.getDay() === firstDayOfWeek) {
                     candidates.push({
                         kind: 'WEEK_START',

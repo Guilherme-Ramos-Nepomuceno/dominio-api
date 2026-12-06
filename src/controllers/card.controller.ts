@@ -32,7 +32,7 @@ export class GetCardController implements Controller {
 
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
-            const result = await this.cardService.findById(request.userId!, request.id!)
+            const result = await this.cardService.findById(request.userId!, request.id)
             return ok(result)
         } catch (error: any) {
             if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }
@@ -75,7 +75,7 @@ export class UpdateCardController implements Controller {
             const parsed = cardUpdateSchema.safeParse(request.body)
             if (!parsed.success) throw new ValidationException(parsed.error.issues)
 
-            const result = await this.cardService.update(request.userId!, request.id!, parsed.data)
+            const result = await this.cardService.update(request.userId!, request.id, parsed.data)
             return ok(result)
         } catch (error: any) {
             if (error instanceof ValidationException) throw error
@@ -97,7 +97,7 @@ export class MergeCardController implements Controller {
             const parsed = mergeCardSchema.safeParse(request.body)
             if (!parsed.success) throw new ValidationException(parsed.error.issues)
 
-            const result = await this.cardService.merge(request.userId!, request.id!, parsed.data.mergeCardId)
+            const result = await this.cardService.merge(request.userId!, request.id, parsed.data.mergeCardId)
             return ok(result)
         } catch (error: any) {
             if (error instanceof ValidationException) throw error
@@ -116,7 +116,7 @@ export class DeleteCardController implements Controller {
 
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
-            await this.cardService.delete(request.userId!, request.id!)
+            await this.cardService.delete(request.userId!, request.id)
             return noContent()
         } catch (error: any) {
             if (error.statusCode) return { statusCode: error.statusCode, body: { message: error.message } }

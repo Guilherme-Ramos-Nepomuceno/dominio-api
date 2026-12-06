@@ -14,13 +14,13 @@ export function parseXlsxTransactions(fileBuffer: Buffer): ParsedOfxTransaction[
     const dataRows = rows.filter((row) => Array.isArray(row) && row.length > 0)
     if (dataRows.length < 2) throw new Error('Planilha vazia ou sem linhas de dados')
 
-    const headers = (dataRows[0] as unknown[]).map((h) => String(h ?? ''))
+    const headers = (dataRows[0]).map((h) => String(h ?? ''))
     const indexes = findColumnIndexes(headers)
     assertColumnsFound(indexes, 'Excel')
 
     const transactions: ParsedOfxTransaction[] = []
     for (let i = 1; i < dataRows.length; i++) {
-        const transaction = rowToTransaction(dataRows[i] as unknown[], indexes, i, 'xlsx')
+        const transaction = rowToTransaction(dataRows[i], indexes, i, 'xlsx')
         if (transaction) transactions.push(transaction)
     }
 

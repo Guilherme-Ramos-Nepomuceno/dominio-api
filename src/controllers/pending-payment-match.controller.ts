@@ -39,7 +39,7 @@ export class SettlePendingWithPaymentController implements Controller {
             const parsed = bodySchema.safeParse(request.body)
             if (!parsed.success) throw new ValidationException(parsed.error.issues)
             await this.familyAccess.assertCanWrite(request.baseUserId ?? request.userId!, request.userId!)
-            await this.service.settle(request.userId!, request.id!, parsed.data.transactionId)
+            await this.service.settle(request.userId!, request.id, parsed.data.transactionId)
             return ok({ settled: true })
         } catch (error: any) {
             return handleError(error)
@@ -59,7 +59,7 @@ export class DismissPendingPaymentMatchController implements Controller {
             const parsed = bodySchema.safeParse(request.body)
             if (!parsed.success) throw new ValidationException(parsed.error.issues)
             await this.familyAccess.assertCanWrite(request.baseUserId ?? request.userId!, request.userId!)
-            await this.service.dismiss(request.userId!, request.id!, parsed.data.transactionId)
+            await this.service.dismiss(request.userId!, request.id, parsed.data.transactionId)
             return ok({ dismissed: true })
         } catch (error: any) {
             return handleError(error)

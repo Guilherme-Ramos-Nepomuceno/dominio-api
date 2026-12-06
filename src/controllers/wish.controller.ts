@@ -64,7 +64,7 @@ export class UpdateWishController implements Controller {
             const parsed = updateWishSchema.safeParse(request.body)
             if (!parsed.success) throw new ValidationException(parsed.error.issues)
             await assertWrite(this.familyAccess, request)
-            return ok(await this.wishService.update(request.userId!, request.id!, parsed.data))
+            return ok(await this.wishService.update(request.userId!, request.id, parsed.data))
         } catch (error: any) {
             return handleError(error)
         }
@@ -81,7 +81,7 @@ export class DeleteWishController implements Controller {
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
             await assertWrite(this.familyAccess, request)
-            return ok(await this.wishService.remove(request.userId!, request.id!))
+            return ok(await this.wishService.remove(request.userId!, request.id))
         } catch (error: any) {
             return handleError(error)
         }
@@ -113,7 +113,7 @@ export class GetWishCandidatesController implements Controller {
 
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
-            return ok(await this.wishService.candidates(request.userId!, request.id!))
+            return ok(await this.wishService.candidates(request.userId!, request.id))
         } catch (error: any) {
             return handleError(error)
         }
@@ -130,7 +130,7 @@ export class WishToGoalController implements Controller {
     async handle(request: HttpRequest): Promise<HttpResponse> {
         try {
             await assertWrite(this.familyAccess, request)
-            return ok(await this.wishService.toGoal(request.userId!, request.id!))
+            return ok(await this.wishService.toGoal(request.userId!, request.id))
         } catch (error: any) {
             return handleError(error)
         }
@@ -149,7 +149,7 @@ export class BuyWishController implements Controller {
             const parsed = buyWishSchema.safeParse(request.body)
             if (!parsed.success) throw new ValidationException(parsed.error.issues)
             await assertWrite(this.familyAccess, request)
-            return ok(await this.wishService.buy(request.userId!, request.id!, parsed.data))
+            return ok(await this.wishService.buy(request.userId!, request.id, parsed.data))
         } catch (error: any) {
             return handleError(error)
         }

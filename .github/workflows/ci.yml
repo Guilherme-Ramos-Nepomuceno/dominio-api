@@ -52,9 +52,9 @@ jobs:
         run: npm run test:db:down
 
   audit:
-    name: Dependências (aviso)
+    # ADR-011: vulnerabilidade alta ou crítica em dependência de produção barra o PR.
+    name: Dependências
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

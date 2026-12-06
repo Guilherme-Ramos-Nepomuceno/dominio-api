@@ -1,6 +1,7 @@
 # ADR-011: Endurecimento de segurança da API
 
 - **Data**: 2026-10-30
+- **Revisado**: 2026-12-06
 - **Status**: Aceito
 - **Decisores**: Guilherme Ramos Nepomuceno
 - **Tags**: segurança, dependências
@@ -29,16 +30,16 @@ Mas havia lacunas:
 
 ## Decisão
 
-Na branch `chore/seguranca`, um commit por ajuste:
+As regras:
 
 1. **Rate limit** no login e no cadastro: 10 tentativas a cada 15 minutos por **IP + e-mail**, para que uma conta atacada não bloqueie os outros. A resposta é 429. `TRUST_PROXY` informa quantos proxies existem na frente da API (no Render, 1).
 2. **CORS** restrito às origens do front, por padrão a da Vercel e o localhost, e configurável em `CORS_ORIGINS`.
 3. **`JWT_SECRET` com 32 caracteres ou mais**. Com menos, a API não sobe.
 4. **docker-compose** com senha e segredo vindos do `.env`, e um `.env.example` sem valores reais.
 5. **Upload**: 1 arquivo e até 10 campos. Arquivo grande demais responde 413, e upload inválido responde 400.
-6. **`npm audit fix`**, sem `--force`, com o Prisma alinhado em 6.19.3. As vulnerabilidades caíram de 20 para 5, nenhuma crítica.
+6. **Dependências**: o CI da API barra vulnerabilidade alta ou crítica nas dependências de produção (`npm audit --audit-level=high --omit=dev`). A correção é com `npm audit fix`, sem `--force`.
 
-A migração para o **zod 4** ficou adiada: ele é usado de verdade nos validators e no `env.ts`. O token continua no header `Authorization`.
+O token continua no header `Authorization`.
 
 ### Consequências positivas
 
@@ -49,7 +50,7 @@ A migração para o **zod 4** ficou adiada: ele é usado de verdade nos validato
 
 - Trocar o segredo para ter 32 caracteres ou mais desloga todo mundo uma vez.
 - Os previews da Vercel ficam bloqueados pelo CORS, a menos que sejam adicionados à lista.
-- Restam 5 vulnerabilidades conhecidas (zod, deepmerge-ts e qs), aceitas até a migração.
+- Uma vulnerabilidade nova numa dependência trava o CI até ser corrigida, mesmo que não tenha relação com a mudança do PR.
 
 ## Links
 

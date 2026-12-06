@@ -1,6 +1,7 @@
 # ADR-024: Migrations somente aditivas, com configurações como colunas com valor padrão
 
 - **Data**: 2026-11-05
+- **Revisado**: 2026-12-06
 - **Status**: Aceito
 - **Decisores**: Guilherme Ramos Nepomuceno
 - **Tags**: banco, deploy
@@ -17,14 +18,13 @@ O app já tem dados reais em produção e o front é publicado separado da API. 
 
 ## Decisão
 
-- Vale desde as migrations das fases 1 a 4 (`fase2_planejamento`, `fase3_semana_push`, `fase4_categorizacao`); a única mudança em coluna existente foi `Transaction.categoryId` deixar de ser obrigatória ([ADR-005](005-categoria-opcional-e-caixa-a-classificar.md)), o que também não reescreve dados.
+- Mudança em coluna existente só pode afrouxar, sem reescrever dados: `Transaction.categoryId` ([ADR-005](005-categoria-opcional-e-caixa-a-classificar.md)) e `SavingsGoal.cardId` ([ADR-032 (Dominio)](../../../Dominio/docs/adr/032-reserva-por-grupo-sem-cartao.md)) passaram a aceitar nulo.
 - Toda migration só **adiciona**: tabela nova, coluna anulável ou coluna com padrão constante, que no Postgres 11+ não reescreve a tabela. Nenhuma altera ou apaga dados existentes.
 - Preferências viram colunas no dono natural:
   - `Setting.weekCarryOver` e `Setting.dismissedRuleKeys`
   - `Family.coupleSplitMode`
 - Enumerações simples usam `TEXT` com padrão, validado na API, para evitar `ALTER TYPE`.
 - Ordem de publicação: **rodar as migrations da API antes** de publicar o front que usa os campos novos (roteiro completo no [ADR-012 (Dominio)](../../../Dominio/docs/adr/012-hospedagem-e-ordem-de-publicacao.md)).
-- Funcionalidade nova só vai para produção depois de compilar e testar localmente por completo. Scripts de correção de dados podem rodar quando preciso.
 
 ### Consequências positivas
 

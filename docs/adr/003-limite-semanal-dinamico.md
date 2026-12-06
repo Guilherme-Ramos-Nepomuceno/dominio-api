@@ -1,7 +1,8 @@
 # ADR-003: Limite semanal dinâmico, calculado a partir do planejado variável
 
 - **Data**: 2026-10-30
-- **Status**: Aceito (complementado pelo [ADR-018](018-sobra-da-semana-configuravel.md))
+- **Revisado**: 2026-12-06
+- **Status**: Aceito
 - **Decisores**: Guilherme Ramos Nepomuceno
 - **Tags**: regra-de-negócio, cálculo
 
@@ -23,6 +24,7 @@ Limite da semana:
 (variável planejado − variável gasto antes da semana) ÷ dias restantes do período × dias da semana dentro do período
 ```
 
+- Essa é a regra padrão (`MONTH`). Quem prefere que o estouro fique na semana em que aconteceu usa o modo `WEEK` ([ADR-018](018-sobra-da-semana-configuravel.md)).
 - O cálculo por dias resolve as semanas quebradas na virada do mês. Durante a semana o limite fica fixo, e o disponível é o limite menos o gasto na semana.
 - **Entra:** o planejado variável dos grupos com `countsInWeeklyLimit` (por padrão, Essenciais e Estilo de vida) e os gastos **sem categoria**, para que não classificar não vire um jeito de esconder gasto.
 - **Fica de fora:** o comprometido, os Desejos, o Futuro e as categorias fora dos totais.
@@ -38,7 +40,7 @@ Limite da semana:
 
 ### Consequências negativas
 
-- Quem estoura cedo vê as semanas seguintes encolherem. Por isso o [ADR-018](018-sobra-da-semana-configuravel.md) depois acrescentou a opção `WEEK`.
+- No modo padrão, quem estoura cedo vê as semanas seguintes encolherem.
 - Sem plano confirmado, o cálculo depende do `spendingGoal` como aproximação.
 
 ## Links

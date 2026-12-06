@@ -1,7 +1,8 @@
 # ADR-006: Categorização num serviço único, com 5 fontes em ordem e nível de confiança
 
 - **Data**: 2026-10-30
-- **Status**: Aceito (complementado pelo [ADR-020](020-regras-sugeridas-pelo-historico.md))
+- **Revisado**: 2026-12-06
+- **Status**: Aceito
 - **Decisores**: Guilherme Ramos Nepomuceno
 - **Tags**: categorização, arquitetura, banco
 
@@ -30,7 +31,7 @@ A sugestão de categoria só acertava com descrição idêntica a uma importaç�
 
 - **`merchantKey`**: a descrição sem prefixo de maquininha, códigos, cidade e parcela, com variações unificadas (`IFD`, `IFOOD`). Fica salva no lançamento, e um script preencheu os lançamentos antigos.
 - **`categorizedBy`** registra a origem de cada categorização.
-- **Regras aprendidas**: classificar o mesmo comerciante igual 2 vezes faz o app perguntar se deve sempre classificar assim. Com dois ou mais comerciantes, a pergunta vem agrupada ("criar regras para 3 comerciantes?") e tem um "ver detalhes" para marcar ou desmarcar cada um.
+- **Regras aprendidas**: classificar o mesmo comerciante igual 2 vezes faz o app perguntar se deve sempre classificar assim. Com dois ou mais comerciantes, a pergunta vem agrupada ("criar regras para 3 comerciantes?") e tem um "ver detalhes" para marcar ou desmarcar cada um. A tela de Regras também sugere regras a partir do histórico ([ADR-020](020-regras-sugeridas-pelo-historico.md)).
 - IA para comerciantes sem histórico ficou para uma fase posterior, por custo e privacidade.
 
 ### Consequências positivas

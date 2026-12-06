@@ -1,6 +1,7 @@
 # ADR-007: Sincronização automática da Pluggy ao entrar no app
 
 - **Data**: 2026-10-30
+- **Revisado**: 2026-12-06
 - **Status**: Aceito
 - **Decisores**: Guilherme Ramos Nepomuceno
 - **Tags**: integração, open-finance
@@ -17,6 +18,7 @@ A sincronização (`POST /pluggy/sync`) só rodava quando a pessoa tocava em "Si
 
 ## Decisão
 
+- **Papel**: o extrato chega principalmente pelo webhook da Pluggy ([ADR-025](025-conexao-pluggy-pelo-widget-e-webhook.md)). A sincronização ao entrar é a rede de segurança para quando o aviso falhou ou atrasou.
 - **Quando**: no login, e ao abrir o app com a sessão ativa, se a última sincronização foi há mais de **6 horas** (`AUTO_SYNC_MIN_INTERVAL_MS`). A chamada é `POST /pluggy/sync?auto=true`.
 - **Trava**: `PluggyConnection.syncStartedAt` impede duas sincronizações ao mesmo tempo, por exemplo com dois dispositivos abertos. Uma trava com mais de **30 minutos** é considerada abandonada.
 - Roda em segundo plano, sem travar a Home. Se chegarem transações novas, aparece um aviso com atalho para a revisão.
@@ -36,4 +38,4 @@ A sincronização (`POST /pluggy/sync`) só rodava quando a pessoa tocava em "Si
 
 ## Links
 
-- [ADR-005](005-categoria-opcional-e-caixa-a-classificar.md)
+- [ADR-005](005-categoria-opcional-e-caixa-a-classificar.md), [ADR-025](025-conexao-pluggy-pelo-widget-e-webhook.md)

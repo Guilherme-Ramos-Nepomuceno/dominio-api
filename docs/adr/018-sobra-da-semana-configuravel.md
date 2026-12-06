@@ -1,7 +1,8 @@
 # ADR-018: Sobra ou excesso da semana configurável (MONTH ou WEEK)
 
 - **Data**: 2026-11-05
-- **Status**: Aceito (complementa o [ADR-003](003-limite-semanal-dinamico.md))
+- **Revisado**: 2026-12-06
+- **Status**: Aceito
 - **Decisores**: Guilherme Ramos Nepomuceno
 - **Tags**: regra-de-negócio, banco
 

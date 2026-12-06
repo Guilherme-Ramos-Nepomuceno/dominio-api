@@ -1,0 +1,2 @@
+# Hooks rodam no sh: com CRLF o shebang e os argumentos quebram.
+.githooks/* text eol=lf

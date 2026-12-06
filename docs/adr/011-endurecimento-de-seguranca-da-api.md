@@ -46,6 +46,8 @@ As regras:
 | `deepmerge-ts ^8.0.2` | GHSA-ggr8-5vv4-36mx. O `@prisma/config` 6.19 pede `7.1.5` exato | o projeto subir para o Prisma 7, que já pede a 8.0.2 |
 | `qs ^6.17.1` | DoS no `qs` até 6.16.0. O `express` 4 pede `~6.14.0` e o `body-parser` pede `~6.16.0` | os dois aceitarem `qs` 6.17.1 ou maior |
 
+8. **Senha de novo para o que toma a conta.** Trocar o e-mail e excluir a conta pedem a senha atual, mesmo com a sessão aberta: o e-mail é o login e decide quem é admin (ADR-009). Senha errada responde 403, porque o front trata 401 como sessão vencida. Erros de senha nessas rotas têm o mesmo limite do login, 10 a cada 15 minutos, contados por pessoa.
+
 O token continua no header `Authorization`.
 
 ### Consequências positivas

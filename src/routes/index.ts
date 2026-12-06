@@ -5,7 +5,7 @@ import { TOKENS } from '../containers/constants'
 import { expressRouteAdapter } from '../adapters/express-route.adapter'
 import { expressMiddlewareAdapter, Middleware } from '../adapters/express-middleware.adapter'
 import { expressSseAdapter, SseController } from '../adapters/express-sse.adapter'
-import { authRateLimit, demoRateLimit, exportRateLimit, assistantRateLimit, assistantKeyRateLimit } from '../middlewares/rate-limit.middleware'
+import { authRateLimit, demoRateLimit, exportRateLimit, assistantRateLimit, assistantKeyRateLimit, passwordConfirmRateLimit } from '../middlewares/rate-limit.middleware'
 import { noDemo } from '../middlewares/no-demo.middleware'
 import { Controller } from '../presentation/protocols'
 
@@ -52,8 +52,8 @@ const registerBankDirectInterestController = container.resolve<Controller>(TOKEN
 const logoutAllController = container.resolve<Controller>(TOKENS.LogoutAllController)
 
 routes.get('/users/me', auth, route(getProfileController))
-routes.put('/users/me', auth, noDemo, route(updateProfileController))
-routes.delete('/users/me', auth, noDemo, route(deleteAccountController))
+routes.put('/users/me', auth, noDemo, passwordConfirmRateLimit, route(updateProfileController))
+routes.delete('/users/me', auth, noDemo, passwordConfirmRateLimit, route(deleteAccountController))
 routes.get('/users/me/export', auth, exportRateLimit, route(exportDataController))
 routes.post('/users/me/terms', auth, route(acceptTermsController))
 routes.post('/users/me/bank-direct-interest', auth, noDemo, route(registerBankDirectInterestController))

@@ -74,3 +74,15 @@ export const assistantKeyRateLimit = rateLimit({
     message: { error: 'Muitas tentativas com a chave. Tente de novo daqui a pouco.' },
 })
 
+// Senha pedida com a sessão aberta (trocar o e-mail, excluir a conta): quem
+// tem só o token não pode ficar adivinhando a senha. Conta só as respostas com
+// erro, então editar o nome não gasta tentativa. Sempre depois de `auth`.
+export const passwordConfirmRateLimit = rateLimit({
+    windowMs: AUTH_RATE_LIMIT_WINDOW_MS,
+    limit: AUTH_RATE_LIMIT_MAX,
+    skipSuccessfulRequests: true,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    keyGenerator: (req: Request) => `password-confirm:${(req as any).baseUserId ?? (req as any).userId}`,
+    message: { error: 'Muitas tentativas. Tente novamente em alguns minutos.' },
+})

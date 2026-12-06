@@ -127,8 +127,8 @@ export class InvoiceService implements IInvoiceUseCase {
         const card = await this.cardRepository.findById(cardId)
         if (!card || !card.hasCredit) return undefined
 
-        let year = date.getFullYear()
-        let month = date.getMonth() + 1
+        const year = date.getFullYear()
+        const month = date.getMonth() + 1
         let invoice = await this.getOrCreateInvoiceForCard(card, year, month)
 
         if (date >= invoice.closingDate) {

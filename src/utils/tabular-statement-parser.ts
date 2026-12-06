@@ -91,7 +91,7 @@ export function resolveType(typeRaw: unknown, amount: number): 'INCOME' | 'EXPEN
 }
 
 export function buildExternalId(sourcePrefix: string, rowIndex: number, dateRaw: unknown, amountRaw: unknown, description: string): string {
-    const key = `${dateRaw}|${amountRaw}|${description}|${rowIndex}`
+    const key = `${String(dateRaw)}|${String(amountRaw)}|${description}|${rowIndex}`
     return `${sourcePrefix}:` + createHash('sha1').update(key).digest('hex').slice(0, 16)
 }
 

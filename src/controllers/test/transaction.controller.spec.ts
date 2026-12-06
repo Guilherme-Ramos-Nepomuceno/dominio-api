@@ -17,7 +17,7 @@ import {
 import { ITransactionUseCase } from '../../types/usecases/transaction.usecase'
 import { HttpRequest } from '../../presentation/protocols'
 import { ValidationException } from '../../types/validation-exception'
-import { Prisma, Transaction, Category, Card } from '@prisma/client'
+import { Prisma, Category, Card } from '@prisma/client'
 import { TransactionWithDetails } from '../../types/protocols/transaction-repository.protocol'
 
 const mockDate = new Date()

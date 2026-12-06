@@ -60,10 +60,10 @@ export function startNotificationsScheduler(deps: NotificationsSchedulerDeps): N
 
     const schedule = (ms: number) => {
         if (stopped) return
-        timer = setTimeout(async () => {
-            await tick()
+        timer = setTimeout(() => {
             // Recalcula a cada rodada em vez de setInterval: não acumula atraso.
-            schedule(msUntilNextRun(now()))
+            // O tick não rejeita: a falha da rodada fica no catch dele.
+            void tick().then(() => schedule(msUntilNextRun(now())))
         }, ms)
         // Não segura o processo vivo sozinho (o servidor HTTP já segura).
         timer.unref?.()

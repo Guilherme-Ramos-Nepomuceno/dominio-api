@@ -331,8 +331,8 @@ export class StatsService implements IStatsUseCase {
         const expenseCategories = categories.filter((c: any) => c.type === 'EXPENSE')
         const totalExpenses = expenseCategories.reduce((sum: number, c: any) => sum + c.total, 0)
 
-        // TODO: Quando categoryGoals for implementado no Setting, comparar com metas por categoria
-        // Por enquanto retorna categorias com maior gasto
+        // Alerta = categorias de maior gasto, em ordem. Não compara com as metas
+        // por categoria (Setting.categoryGoals).
         const alerts = expenseCategories
             .sort((a: any, b: any) => b.total - a.total)
             .map((c: any) => ({

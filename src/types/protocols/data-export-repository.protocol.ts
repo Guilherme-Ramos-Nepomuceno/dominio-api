@@ -22,7 +22,7 @@ export interface RawAccountData {
     family: { name: string; coupleSplitMode: string; createdAt: Date; settlements: unknown[] } | null
     savingsAdjustments: unknown[]
     // Sem a chave: só provedor, modelo, final da chave e quando aceitou enviar os dados.
-    aiConnection: unknown | null
+    aiConnection: unknown
     assistantConversations: unknown[]
     mcpAccesses: unknown[]
 }

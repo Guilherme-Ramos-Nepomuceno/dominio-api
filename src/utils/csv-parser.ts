@@ -43,7 +43,7 @@ function detectDelimiter(headerLine: string): string {
 
 export function parseCsvTransactions(fileContent: string): ParsedOfxTransaction[] {
     // Remove BOM e normaliza quebras de linha.
-    const content = fileContent.replace(/^﻿/, '').replace(/\r\n/g, '\n')
+    const content = fileContent.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n')
     const lines = content.split('\n').map((l) => l.trim()).filter((l) => l.length > 0)
     if (lines.length < 2) throw new Error('Arquivo CSV vazio ou sem linhas de dados')
 

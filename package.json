@@ -2,6 +2,8 @@
   "name": "dominio-api",
   "version": "1.0.0",
   "description": "Backend API for Dominio SaaS - Personal Finance Manager",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "private": true,
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",

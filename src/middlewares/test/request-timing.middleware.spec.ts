@@ -23,6 +23,19 @@ describe('requestTiming', () => {
         expect(log.mock.calls[0][0]).toMatch(/^\[req\] GET \/cards 201 \d+ms$/)
     })
 
+    it('loga o padrão da rota, sem o token do convite nem ids', () => {
+        const log = vi.fn()
+        const res = makeRes(409)
+        const req: any = { method: 'POST', path: '/family/invites/segredo-do-convite/accept', baseUrl: '' }
+
+        requestTiming(log)(req, res, vi.fn())
+        req.route = { path: '/family/invites/:token/accept' }
+        res.emit('finish')
+
+        expect(log.mock.calls[0][0]).toMatch(/^\[req\] POST \/family\/invites\/:token\/accept 409 \d+ms$/)
+        expect(log.mock.calls[0][0]).not.toContain('segredo-do-convite')
+    })
+
     it('ignora as rotas de health check', () => {
         const log = vi.fn()
         const next = vi.fn()

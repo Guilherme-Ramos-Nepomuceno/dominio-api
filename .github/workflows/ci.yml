@@ -9,16 +9,28 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Os jobs só leem o código: o token do CI não escreve no repositório, nem num
+# PR vindo de fork.
+permissions:
+  contents: read
+
 jobs:
   check:
     name: Tipos e testes de unidade
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Histórico inteiro para comparar os commits do PR com a base.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      # ADR-037: formato, tamanho e corpo dos commits do PR. Não precisa de npm ci.
+      - name: Commits do PR
+        if: github.event_name == 'pull_request'
+        run: node scripts/check-commits.mjs origin/${{ github.base_ref }}
       - run: npm ci
       - run: npx prisma generate
       - run: npx tsc --noEmit -p .

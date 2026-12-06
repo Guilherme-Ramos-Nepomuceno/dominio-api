@@ -55,6 +55,18 @@ describe('CategoryGroupService', () => {
         sut = new CategoryGroupService(groupRepo, categoryRepo)
     })
 
+    it('cria as categorias padrão da conta e os grupos do plano', async () => {
+        groupRepo.findByUserId.mockResolvedValue([group('ESSENTIALS', 0)] as any)
+
+        await sut.createDefaultCategories('user-id')
+
+        const created = categoryRepo.create.mock.calls.map((c: any) => c[0])
+        expect(created.map((c: any) => c.name)).toEqual(expect.arrayContaining(['Moradia', 'Mercado', 'Lazer', 'Investimento', 'Salário']))
+        expect(created.every((c: any) => c.userId === 'user-id')).toBe(true)
+        expect(created.filter((c: any) => c.name === 'Transferência').every((c: any) => c.excludedFromTotals)).toBe(true)
+        expect(groupRepo.findByUserId).toHaveBeenCalledWith('user-id')
+    })
+
     it('não faz nada quando a conta já tem grupos (idempotente)', async () => {
         groupRepo.findByUserId.mockResolvedValueOnce([group('ESSENTIALS', 0)] as any)
         const result = await sut.ensureDefaultGroups('user-id')

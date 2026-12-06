@@ -46,6 +46,7 @@ describe('FamilyService', () => {
     let mockFamilyRepository: Mocked<IFamilyRepository>
     let mockUserRepository: Mocked<IUserRepository>
     let mockCardRepository: Mocked<ICardRepository>
+    let mockCategoryGroupService: { createDefaultCategories: ReturnType<typeof vi.fn> }
     let sut: FamilyService
 
     beforeEach(() => {
@@ -81,7 +82,8 @@ describe('FamilyService', () => {
             delete: vi.fn(),
         }
 
-        sut = new FamilyService(mockFamilyRepository, mockUserRepository, mockCardRepository)
+        mockCategoryGroupService = { createDefaultCategories: vi.fn().mockResolvedValue(undefined) }
+        sut = new FamilyService(mockFamilyRepository, mockUserRepository, mockCardRepository, mockCategoryGroupService as any)
     })
 
     describe('createInvite', () => {
@@ -268,6 +270,8 @@ describe('FamilyService', () => {
                 hasCredit: false,
                 hasDebit: true,
             }))
+            // As categorias da conta do casal vêm do backend, não do front (ADR-023).
+            expect(mockCategoryGroupService.createDefaultCategories).toHaveBeenCalledWith('couple-1')
         })
     })
 

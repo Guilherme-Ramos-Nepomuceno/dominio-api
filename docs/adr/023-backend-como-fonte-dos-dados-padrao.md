@@ -1,6 +1,7 @@
 # ADR-023: Backend como única fonte dos dados padrão da conta
 
 - **Data**: 2026-11-05
+- **Revisado**: 2026-12-06
 - **Status**: Aceito
 - **Decisores**: Guilherme Ramos Nepomuceno
 - **Tags**: arquitetura, dados
@@ -17,9 +18,14 @@ Uma conta apareceu com dois cartões "Dinheiro". O backend cria esse cartão no 
 
 ## Decisão
 
-- Os dados padrão da conta são criados **só no backend**, no cadastro ou ao entrar na família.
-- O front não cria nada quando recebe uma lista vazia: `getCards` só mapeia o que a API devolve.
-- Para o cartão "Dinheiro", a mudança já está feita. Para as categorias padrão, a mesma correção fica **pendente**.
+- Os dados padrão da conta (cartão "Dinheiro", categorias e os 4 grupos do plano) são criados **só no backend**, no cadastro e ao criar a conta do casal.
+- As categorias padrão saem de um lugar só: `CategoryGroupService.createDefaultCategories`, com a lista em `src/utils/default-categories.ts`.
+- O front não cria nada quando recebe uma lista vazia: `getCards` e `getCategories` só mapeiam o que a API devolve.
+- Conta que ficou sem categoria antes desta regra recebe as padrão pelo script `npm run backfill:default-categories`.
+
+## Confirmação
+
+`category-group.service.spec.ts`, `auth.service.spec.ts` e `family.service.spec.ts` conferem que o cadastro e a conta do casal criam as categorias padrão pelo mesmo caminho.
 
 ### Consequências positivas
 
@@ -30,7 +36,6 @@ Uma conta apareceu com dois cartões "Dinheiro". O backend cria esse cartão no 
 
 - Contas antigas criadas antes da criação no backend, se existirem, ficam sem "Dinheiro".
 - As duplicatas que já existem no banco **não foram limpas**. Isso exige um script de correção com acesso a produção.
-- As categorias continuam com o risco até a correção pendente.
 
 ## Links
 

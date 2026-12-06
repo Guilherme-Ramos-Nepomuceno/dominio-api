@@ -16,6 +16,9 @@ export interface UpdateCategoryGroupDTO {
 }
 
 export interface ICategoryGroupUseCase {
+    // Cria as categorias padrão e os grupos de uma conta nova (cadastro ou
+    // conta do casal). Só o backend cria dados padrão (ADR-023).
+    createDefaultCategories(userId: string): Promise<void>
     // Cria os 4 grupos padrão (e distribui as categorias de despesa) se a
     // conta ainda não tem nenhum. Devolve os grupos da conta.
     ensureDefaultGroups(userId: string): Promise<CategoryGroupWithCategories[]>

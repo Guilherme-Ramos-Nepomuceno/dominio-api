@@ -30,7 +30,6 @@ const mockUser: User = {
 describe('AuthService', () => {
     let mockUserRepository: Mocked<IUserRepository>
     let mockCardRepository: Mocked<ICardRepository>
-    let mockCategoryRepository: any
     let mockCategoryGroupService: any
     let sut: AuthService
 
@@ -51,9 +50,8 @@ describe('AuthService', () => {
             delete: vi.fn(),
         }
 
-        mockCategoryRepository = { create: vi.fn() }
-        mockCategoryGroupService = { ensureDefaultGroups: vi.fn().mockResolvedValue([]) }
-        sut = new AuthService(mockUserRepository, mockCardRepository, mockCategoryRepository, mockCategoryGroupService)
+        mockCategoryGroupService = { createDefaultCategories: vi.fn().mockResolvedValue(undefined) }
+        sut = new AuthService(mockUserRepository, mockCardRepository, mockCategoryGroupService)
 
         vi.clearAllMocks()
     })
@@ -86,12 +84,7 @@ describe('AuthService', () => {
                 hasCredit: false,
                 hasDebit: true,
             }))
-            // Categorias padrão, já distribuídas nos grupos do plano.
-            const created = mockCategoryRepository.create.mock.calls.map((c: any) => c[0])
-            expect(created.map((c: any) => c.name)).toEqual(expect.arrayContaining(['Moradia', 'Mercado', 'Lazer', 'Investimento', 'Salário']))
-            expect(created.every((c: any) => c.userId === 'user-id')).toBe(true)
-            expect(created.filter((c: any) => c.name === 'Transferência').every((c: any) => c.excludedFromTotals)).toBe(true)
-            expect(mockCategoryGroupService.ensureDefaultGroups).toHaveBeenCalledWith('user-id')
+            expect(mockCategoryGroupService.createDefaultCategories).toHaveBeenCalledWith('user-id')
             expect(response.token).toBe('mocked-token')
             expect(response.user).toEqual({ id: 'user-id', email: 'test@example.com', name: 'Test User', termsVersion: '2026-11-29' })
         })

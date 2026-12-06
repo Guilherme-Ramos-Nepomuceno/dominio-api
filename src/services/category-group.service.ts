@@ -6,6 +6,7 @@ import { ICategoryGroupRepository, CategoryGroupWithCategories } from '../types/
 import { ICategoryRepository } from '../types/protocols/category-repository.protocol'
 import { ICategoryGroupUseCase, CategoryGroupDTO, UpdateCategoryGroupDTO } from '../types/usecases/category-group.usecase'
 import { DEFAULT_GROUPS, defaultKindForCategoryName } from '../utils/category-groups'
+import { DEFAULT_CATEGORIES } from '../utils/default-categories'
 
 function toDTO(group: CategoryGroupWithCategories): CategoryGroupDTO {
     return {
@@ -29,6 +30,17 @@ export class CategoryGroupService implements ICategoryGroupUseCase {
         @inject(TOKENS.CategoryRepository)
         private categoryRepository: ICategoryRepository,
     ) { }
+
+    // Único lugar que cria as categorias padrão (ADR-023): no cadastro e na
+    // conta do casal, nunca no front. Já saem distribuídas nos grupos do plano,
+    // porque o primeiro plano (e o guiado de Planejar) precisa de categoria em
+    // cada grupo.
+    async createDefaultCategories(userId: string): Promise<void> {
+        for (const category of DEFAULT_CATEGORIES) {
+            await this.categoryRepository.create({ ...category, userId })
+        }
+        await this.ensureDefaultGroups(userId)
+    }
 
     async ensureDefaultGroups(userId: string): Promise<CategoryGroupWithCategories[]> {
         const existing = await this.categoryGroupRepository.findByUserId(userId)

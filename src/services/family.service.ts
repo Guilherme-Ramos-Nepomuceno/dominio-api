@@ -5,6 +5,7 @@ import { User, CoupleSettlement } from '@prisma/client'
 import { IFamilyRepository } from '../types/protocols/family-repository.protocol'
 import { IUserRepository } from '../types/protocols/user-repository.protocol'
 import { ICardRepository } from '../types/protocols/card-repository.protocol'
+import { ICategoryGroupUseCase } from '../types/usecases/category-group.usecase'
 import {
     IFamilyUseCase,
     FamilyInviteResponse,
@@ -46,7 +47,9 @@ export class FamilyService implements IFamilyUseCase {
         @inject(TOKENS.UserRepository)
         private userRepository: IUserRepository,
         @inject(TOKENS.CardRepository)
-        private cardRepository: ICardRepository
+        private cardRepository: ICardRepository,
+        @inject(TOKENS.CategoryGroupService)
+        private categoryGroupService: ICategoryGroupUseCase
     ) { }
 
     async createInvite(requesterId: string): Promise<FamilyInviteResponse> {
@@ -157,6 +160,9 @@ export class FamilyService implements IFamilyUseCase {
             kind: 'CHECKING',
             color: '#22c55e',
         })
+        // Antes o front criava as categorias da conta do casal na primeira tela
+        // que as pedia, com uma lista própria (ADR-023).
+        await this.categoryGroupService.createDefaultCategories(coupleUser.id)
 
         return toMember(coupleUser)
     }

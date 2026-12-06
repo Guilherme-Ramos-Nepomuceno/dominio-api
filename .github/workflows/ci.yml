@@ -9,6 +9,11 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Os jobs só leem o código: o token do CI não escreve no repositório, nem num
+# PR vindo de fork.
+permissions:
+  contents: read
+
 jobs:
   check:
     name: Tipos e testes de unidade

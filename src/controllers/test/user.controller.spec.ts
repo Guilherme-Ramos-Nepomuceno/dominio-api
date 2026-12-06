@@ -89,6 +89,14 @@ describe('User Controllers', () => {
             expect(mockUserService.updateProfile).toHaveBeenCalledWith('user-id-123', { name: 'Updated Name' })
         })
 
+        it('repassa a senha atual junto com o e-mail novo, para o serviço conferir', async () => {
+            mockUserService.updateProfile.mockResolvedValueOnce(mockUpdateProfile)
+
+            await sut.handle({ userId: 'user-id-123', body: { email: 'novo@example.com', currentPassword: 'certa' } })
+
+            expect(mockUserService.updateProfile).toHaveBeenCalledWith('user-id-123', { email: 'novo@example.com', currentPassword: 'certa' })
+        })
+
         it('should throw ValidationException on invalid body', async () => {
             const request: HttpRequest = {
                 userId: 'user-id-123',

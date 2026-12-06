@@ -77,6 +77,11 @@ describe('UserService', () => {
     })
 
     describe('updateProfile', () => {
+        const withPassword = async (password: string): Promise<User> => ({
+            ...mockUser,
+            passwordHash: await bcrypt.hash(password, 4),
+        })
+
         it('should throw AppError if user is not found', async () => {
             mockUserRepository.findById.mockResolvedValueOnce(null)
 
@@ -84,11 +89,11 @@ describe('UserService', () => {
         })
 
         it('should throw AppError if email is already in use by another user', async () => {
-            mockUserRepository.findById.mockResolvedValueOnce(mockUser)
+            mockUserRepository.findById.mockResolvedValueOnce(await withPassword('certa'))
             const otherUser = { ...mockUser, id: 'other-id' }
             mockUserRepository.findByEmail.mockResolvedValueOnce(otherUser) // Another user has this email
 
-            await expect(sut.updateProfile('user-id', { email: 'other@example.com' })).rejects.toThrow(new AppError('E-mail já em uso', 409))
+            await expect(sut.updateProfile('user-id', { email: 'other@example.com', currentPassword: 'certa' })).rejects.toThrow(new AppError('E-mail já em uso', 409))
         })
 
         it('should update user and return profile on success', async () => {
@@ -104,17 +109,46 @@ describe('UserService', () => {
         })
 
         it('should update user and return profile on success with null name and new available email', async () => {
-            mockUserRepository.findById.mockResolvedValueOnce(mockUser)
+            mockUserRepository.findById.mockResolvedValueOnce(await withPassword('certa'))
             mockUserRepository.findByEmail.mockResolvedValueOnce(null)
 
             const updatedUser = { ...mockUser, name: null, email: 'new@example.com' }
             mockUserRepository.update.mockResolvedValueOnce(updatedUser)
 
-            const response = await sut.updateProfile('user-id', { email: 'new@example.com' })
+            const response = await sut.updateProfile('user-id', { email: 'new@example.com', currentPassword: 'certa' })
 
+            // A senha confere a troca, mas não vai para o banco.
             expect(mockUserRepository.update).toHaveBeenCalledWith('user-id', { email: 'new@example.com' })
             expect(response.name).toBeNull()
             expect(response.email).toBe('new@example.com')
+        })
+
+        it('pede a senha para trocar o e-mail', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce(await withPassword('certa'))
+
+            await expect(sut.updateProfile('user-id', { email: 'admin@example.com' })).rejects.toThrow(
+                new AppError('Confirme sua senha para trocar o e-mail', 400),
+            )
+            expect(mockUserRepository.update).not.toHaveBeenCalled()
+        })
+
+        it('recusa a troca de e-mail com a senha errada, com 403 para o front não tratar como sessão vencida', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce(await withPassword('certa'))
+
+            await expect(sut.updateProfile('user-id', { email: 'admin@example.com', currentPassword: 'errada' })).rejects.toThrow(
+                new AppError('Senha incorreta', 403),
+            )
+            expect(mockUserRepository.findByEmail).not.toHaveBeenCalled()
+            expect(mockUserRepository.update).not.toHaveBeenCalled()
+        })
+
+        it('não pede senha quando o e-mail enviado é o mesmo de hoje', async () => {
+            mockUserRepository.findById.mockResolvedValueOnce(mockUser)
+            mockUserRepository.update.mockResolvedValueOnce({ ...mockUser, name: 'Outro Nome' })
+
+            await sut.updateProfile('user-id', { name: 'Outro Nome', email: mockUser.email })
+
+            expect(mockUserRepository.update).toHaveBeenCalledWith('user-id', { name: 'Outro Nome', email: mockUser.email })
         })
     })
 

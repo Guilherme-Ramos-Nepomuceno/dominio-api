@@ -1,0 +1,11 @@
+# Fora da imagem: segredos locais, dependências e build da máquina de quem roda.
+.env
+.env.*
+!.env.example
+node_modules
+dist
+coverage
+.git
+.github
+.vscode
+*.log

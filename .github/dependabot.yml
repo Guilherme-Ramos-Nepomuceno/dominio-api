@@ -1,0 +1,13 @@
+# Dependabot só para correções de segurança: atualização de versão fica
+# desligada (limite 0). O prefixo deixa o commit no formato do ADR-037,
+# `chore(deps): bump <pacote> from <x> to <y>`, que o check-commits aceita.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: chore
+      include: scope

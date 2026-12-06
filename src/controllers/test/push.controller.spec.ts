@@ -29,15 +29,16 @@ describe('Push controllers', () => {
     it('POST /push/subscribe usa o baseUserId e o user-agent', async () => {
         const sut = new SubscribePushController(pushService)
         await expect(sut.handle({ userId: 'u', body: { endpoint: 'nao-url', keys: { p256dh: 'p', auth: 'a' } } })).rejects.toThrow(ValidationException)
+        await expect(sut.handle({ userId: 'u', body: { endpoint: 'https://push.example/abc', keys: { p256dh: 'p', auth: 'a' } } })).rejects.toThrow(ValidationException)
 
         const response = await sut.handle({
             userId: 'couple',
             baseUserId: 'u',
             headers: { 'user-agent': 'Chrome' },
-            body: { endpoint: 'https://push.example/abc', keys: { p256dh: 'p', auth: 'a' } },
+            body: { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'p', auth: 'a' } },
         })
         expect(response.statusCode).toBe(204)
-        expect(pushService.subscribe).toHaveBeenCalledWith('u', { endpoint: 'https://push.example/abc', keys: { p256dh: 'p', auth: 'a' } }, 'Chrome')
+        expect(pushService.subscribe).toHaveBeenCalledWith('u', { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'p', auth: 'a' } }, 'Chrome')
     })
 
     it('DELETE /push/subscribe', async () => {

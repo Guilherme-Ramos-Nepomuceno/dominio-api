@@ -5,9 +5,11 @@ on:
   push:
     branches: [main]
 
+# No PR, um push novo cancela o run anterior. Na main não: cancelar o job
+# Publica no meio deixaria uma migration pela metade no banco de produção.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Os jobs só leem o código: o token do CI não escreve no repositório, nem num
 # PR vindo de fork.
@@ -76,3 +78,47 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm audit --audit-level=high --omit=dev
+
+  publish:
+    # ADR-012: com os três checks verdes na main, as migrations vão para o
+    # banco de produção e só depois o Render publica a API. O auto-deploy do
+    # Render fica desligado; quem publica é o deploy hook.
+    name: Publica
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [check, migrations, audit]
+    runs-on: ubuntu-latest
+    # Os segredos ficam no environment production, que só aceita a main.
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Segredos configurados
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          [ -n "$DIRECT_URL" ] || { echo "::error::Falta o segredo DIRECT_URL no environment production"; exit 1; }
+          [ -n "$RENDER_DEPLOY_HOOK" ] || { echo "::error::Falta o segredo RENDER_DEPLOY_HOOK no environment production"; exit 1; }
+      # Endereço direto, sem o pooler: o PgBouncer em modo transação não
+      # aguenta o lock do Prisma Migrate. Se uma migration falha, o Render não
+      # publica, e a versão no ar segue funcionando (ADR-024).
+      - name: Migrations no banco de produção
+        env:
+          DATABASE_URL: ${{ secrets.DIRECT_URL }}
+        run: npx prisma migrate deploy
+      # O hook publica a ponta da main. Se outro merge entrou enquanto este run
+      # rodava, quem publica é o run dele, depois de aplicar as migrations dele.
+      - name: Render publica a API
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          head=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "A main já está em $head: o run desse commit publica."
+            exit 0
+          fi
+          curl -fsS -X POST --retry 3 -o /dev/null "$RENDER_DEPLOY_HOOK"

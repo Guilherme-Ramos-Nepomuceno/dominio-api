@@ -1,7 +1,7 @@
 # ADR-024: Migrations somente aditivas, com configurações como colunas com valor padrão
 
 - **Data**: 2026-11-05
-- **Revisado**: 2026-12-06
+- **Revisado**: 2026-12-07
 - **Status**: Aceito
 - **Decisores**: Guilherme Ramos Nepomuceno
 - **Tags**: banco, deploy
@@ -24,7 +24,7 @@ O app já tem dados reais em produção e o front é publicado separado da API. 
   - `Setting.weekCarryOver` e `Setting.dismissedRuleKeys`
   - `Family.coupleSplitMode`
 - Enumerações simples usam `TEXT` com padrão, validado na API, para evitar `ALTER TYPE`.
-- Ordem de publicação: **rodar as migrations da API antes** de publicar o front que usa os campos novos (roteiro completo no [ADR-012 (Dominio)](../../../Dominio/docs/adr/012-hospedagem-e-ordem-de-publicacao.md)).
+- As migrations vão para produção pelo CI, ao entrar na `main`, antes de o Render publicar a API. Uma migration que falha barra a publicação, e a versão no ar segue funcionando. Ordem de publicação e mecanismo: [ADR-012 (Dominio)](../../../Dominio/docs/adr/012-hospedagem-e-ordem-de-publicacao.md).
 
 ### Consequências positivas
 

@@ -34,3 +34,7 @@ vitest.json
 *.db
 *.sqlite
 *.sqlite-journal
+
+# PRDs: planejamento local, não sobem (regra no README dos ADRs do Dominio)
+/docs/prd/
+/docs/*PRD*.md

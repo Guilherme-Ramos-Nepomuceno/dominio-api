@@ -5,7 +5,6 @@
 - **Decisores**: Guilherme Ramos Nepomuceno
 - **Tags**: LGPD, segurança, dados, casal
 - **Repositórios**: dominio-api + Dominio
-- **Origem**: [PRD-002 (Dominio)](../../../Dominio/docs/prd/002-abertura-ao-publico.md), seções 5.1 e 5.4 a 5.8
 
 ## Contexto e problema
 
@@ -104,4 +103,4 @@ Toda tabela nova com dado de uma pessoa decide, no mesmo PR:
 ## Links
 
 - [ADR-011](011-endurecimento-de-seguranca-da-api.md), [ADR-019](019-divisao-das-contas-do-casal.md), [ADR-024](024-migrations-somente-aditivas.md), [ADR-026](026-job-de-notificacoes-na-api-e-api-acordada.md)
-- [ADR-038 (Dominio)](../../../Dominio/docs/adr/038-entrada-demo-e-primeiro-uso.md), [PRD-002 (Dominio)](../../../Dominio/docs/prd/002-abertura-ao-publico.md)
+- [ADR-038 (Dominio)](../../../Dominio/docs/adr/038-entrada-demo-e-primeiro-uso.md)

@@ -104,7 +104,7 @@ As decisões de arquitetura e de produto ficam em [docs/adr](docs/adr/README.md)
 
 ### Migrations e backfills
 
-As migrations ficam em `prisma/migrations`, são só aditivas ([ADR-024](docs/adr/024-migrations-somente-aditivas.md)) e são aplicadas com `npx prisma migrate deploy`.
+As migrations ficam em `prisma/migrations`, são só aditivas ([ADR-024](docs/adr/024-migrations-somente-aditivas.md)) e são aplicadas com `npx prisma migrate deploy`. Em produção quem roda é o CI, como descrito em [Publicação](#publicação).
 
 Quando um campo novo depende de regra em TypeScript, o preenchimento das linhas antigas é um script à parte, rodado depois da migration. Os scripts usam o `DATABASE_URL` do ambiente, são idempotentes e podem ser interrompidos:
 
@@ -113,6 +113,22 @@ DRY_RUN=1 npm run backfill:merchant-key   # só conta o que faria
 npm run backfill:merchant-key             # grava
 npm run backfill:default-categories
 ```
+
+### Publicação
+
+A API roda no Render, a partir do `Dockerfile`, e quem publica é o job **Publica** do CI ([ADR-012](https://github.com/Guilherme-Ramos-Nepomuceno/Dominio/blob/main/docs/adr/012-hospedagem-e-ordem-de-publicacao.md)). A cada merge na `main`, com os três checks verdes, ele:
+
+1. aplica as migrations no banco de produção com `prisma migrate deploy`;
+2. chama o deploy hook do Render, que publica a `main`.
+
+Se a migration falha, o hook não é chamado e a versão no ar continua. Se outro merge entrou no meio, o run dele é quem publica.
+
+Configuração, uma vez:
+
+- **GitHub** → Settings → Environments → `production`: em *Deployment branches*, só a `main`. Segredos:
+  - `DIRECT_URL`: endereço **direto** do banco, sem o pooler (veja *Pooler* abaixo);
+  - `RENDER_DEPLOY_HOOK`: Render → serviço da API → Settings → Deploy Hook.
+- **Render** → Settings → *Auto-Deploy*: **Off**. Ligado, o Render publicaria junto com o merge, antes da migration.
 
 ### Notificações push
 
@@ -129,7 +145,7 @@ O job é idempotente, só envia entre 8h e 21h de Brasília, respeita as prefer�
 ### Desempenho e banco
 
 - **Logs de tempo.** Cada requisição gera uma linha `[req] GET /cards 200 312ms`, com o padrão da rota, sem query string nem corpo. Consulta acima de `SLOW_QUERY_MS` gera `[slow-query] 450ms SELECT ...`, só com o SQL, nunca os parâmetros. `SLOW_QUERY_MS=0` loga todas.
-- **Pooler.** Com Neon ou outro PgBouncer, o `DATABASE_URL` da aplicação usa o endereço com pooler e `pgbouncer=true&connection_limit=10&pool_timeout=20`. As migrations usam o endereço direto, porque o PgBouncer em modo transação não aguenta o lock do Prisma Migrate.
+- **Pooler.** Com Neon ou outro PgBouncer, o `DATABASE_URL` da aplicação usa o endereço com pooler e `pgbouncer=true&connection_limit=10&pool_timeout=20`. As migrations usam o endereço direto (o segredo `DIRECT_URL` do CI), porque o PgBouncer em modo transação não aguenta o lock do Prisma Migrate.
 - **Banco que dorme.** O `/health` não encosta no banco, e nenhuma rota pública encosta: assim ninguém acorda o banco de fora para gastar compute.
 
 ## Segurança

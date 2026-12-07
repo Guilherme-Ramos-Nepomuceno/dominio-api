@@ -8,7 +8,7 @@
 
 ## Contexto e problema
 
-O PRD define metas de retenção semanal, meses planejados, check-ins, caixa zerada e acerto da sugestão. O app só tinha o Vercel Analytics, que conta visitas de página e não eventos de produto. Sem medir, não dá para saber se a mudança de conceito funcionou.
+As metas do produto são retenção semanal, meses planejados, check-ins, caixa zerada e acerto da sugestão. O app só tinha o Vercel Analytics, que conta visitas de página e não eventos de produto. Sem medir, não dá para saber se a mudança de conceito funcionou.
 
 ## Opções consideradas
 
@@ -37,8 +37,3 @@ O PRD define metas de retenção semanal, meses planejados, check-ins, caixa zer
 
 - Funil, coortes e gráficos são feitos à mão, sem os recursos de uma ferramenta de produto.
 - Para mudar quem é admin, é preciso mudar a variável de ambiente e fazer redeploy.
-
-## Links
-
-- PRD "Domínio: do registro ao planejamento", seção Objetivos e métricas
-- [PRD-002 (Dominio)](../../../Dominio/docs/prd/002-abertura-ao-publico.md), seção 5.8 (retenção)
